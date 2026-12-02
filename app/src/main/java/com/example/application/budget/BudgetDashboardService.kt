@@ -118,6 +118,21 @@ class BudgetDashboardService(
     fun costByProvider(): Flow<List<ProviderCostRow>> =
         database.budgetDashboardDao().costByProviderFlow()
 
+    // ---- D-FIW-4 (FIW Stage 3): the ACTUAL-cost dimension feeds ----
+    // Workspace-scoped, live (Room invalidation), UNKNOWN never summed.
+
+    /** Actual cost by MODEL dimension for one workspace. */
+    fun costByModel(workspaceId: String): Flow<List<com.example.infrastructure.persistence.dao.CostDimensionRow>> =
+        database.costLedgerEntryDao().costByModelFlow(workspaceId)
+
+    /** Actual cost by AGENT dimension for one workspace. */
+    fun costByAgent(workspaceId: String): Flow<List<com.example.infrastructure.persistence.dao.CostDimensionRow>> =
+        database.costLedgerEntryDao().costByAgentFlow(workspaceId)
+
+    /** Actual cost by TASK dimension for one workspace. */
+    fun costByTask(workspaceId: String): Flow<List<com.example.infrastructure.persistence.dao.CostDimensionRow>> =
+        database.costLedgerEntryDao().costByTaskFlow(workspaceId)
+
     /** STAGE 2B (WS-B) — the derived lifecycle state of a balance row. */
     fun lifecycleOf(row: PeriodBalanceRow, nowEpochMs: Long = clock()): PeriodLifecycle = when {
         row.periodStatus == "CLOSED" -> PeriodLifecycle.CLOSED
