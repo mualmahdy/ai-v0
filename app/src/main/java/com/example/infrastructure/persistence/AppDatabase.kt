@@ -280,7 +280,11 @@ import com.example.infrastructure.persistence.entities.MdpQValueEntity
         com.example.infrastructure.persistence.entities.CurrentResourceStateEntity::class,
         com.example.infrastructure.persistence.entities.CurrentResourceStateSourceEntity::class,
         com.example.infrastructure.persistence.entities.ScopeInternalDimensionEntity::class,
-        com.example.infrastructure.persistence.entities.ScopeCustomDimensionEntity::class
+        com.example.infrastructure.persistence.entities.ScopeCustomDimensionEntity::class,
+        // v30 (D-FIW-7 continuation round 2 — RECOVERABLE moves): the durable
+        // in-flight move state (STAGE → REBIND → COMMIT) so an interrupted
+        // move is finished or reversed honestly on the next app start.
+        com.example.infrastructure.persistence.entities.WorkspaceMoveStateEntity::class
     ],
     version = AppDatabase.SCHEMA_VERSION,
     // GAP-01 (Design Closure 2026, ADR-1): schema export is now enabled and
@@ -433,6 +437,9 @@ abstract class AppDatabase : RoomDatabase() {
     // v20 — CLOSURE §8: artifact version history
     abstract fun artifactVersionDao(): com.example.infrastructure.persistence.dao.ArtifactVersionDao
 
+    // v30 — D-FIW-7 (continuation round 2): the durable move-state accessor.
+    abstract fun workspaceMoveStateDao(): com.example.infrastructure.persistence.entities.WorkspaceMoveStateDao
+
     companion object {
         /**
          * SINGLE SOURCE OF TRUTH for the Room schema version (ADR-6 slice 1:
@@ -461,7 +468,7 @@ abstract class AppDatabase : RoomDatabase() {
         // v29 (FIW Stage 1 — result→artifact linkage): one additive nullable
         // column `artifacts.turnId` + the (sessionId, turnId) index. Purely
         // additive; no column is touched, no trigger added, no data rewrite.
-        const val SCHEMA_VERSION = 29
+        const val SCHEMA_VERSION = 30
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -2278,6 +2285,26 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v29 → v30 (D-FIW-7 continuation round 2 — RECOVERABLE moves): the
+         * durable in-flight move state table. Purely ADDITIVE (a brand-new
+         * table; no existing table's shape is touched) — the
+         * STAGE→REBIND→COMMIT protocol's crash-recovery anchor.
+         */
+        private val MIGRATION_29_TO_30: Migration = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `workspace_move_states` " +
+                        "(`moveId` TEXT NOT NULL, `projectId` INTEGER NOT NULL, " +
+                        "`fromPath` TEXT NOT NULL, `toPath` TEXT NOT NULL, " +
+                        "`stagingPath` TEXT NOT NULL, `phase` TEXT NOT NULL, " +
+                        "`reboundRows` INTEGER NOT NULL, " +
+                        "`startedAtEpochMs` INTEGER NOT NULL, " +
+                        "`updatedAtEpochMs` INTEGER NOT NULL, PRIMARY KEY(`moveId`))"
+                )
+            }
+        }
+
         private val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             // FIX R-3: complete the chain from the earliest shipped schema (v1)
             // so upgrades never crash with "migration not found".
@@ -2309,6 +2336,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_26_TO_27,
             MIGRATION_27_TO_28,
             MIGRATION_28_TO_29,
+            MIGRATION_29_TO_30,
         )
 
         fun getInstance(context: Context): AppDatabase {

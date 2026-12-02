@@ -61,7 +61,16 @@ class FilesViewModel(
      * `uploads/`. Null (legacy tests/preview compositions) ⇒ the import
      * action reports its honest unavailability instead of failing dark.
      */
-    private val workspaceImportCoordinator: com.example.application.attachment.ChatAttachmentCoordinator? = null
+    private val workspaceImportCoordinator: com.example.application.attachment.ChatAttachmentCoordinator? = null,
+    /**
+     * D-FIW-7 (continuation round 2): the REFERENCE-REBINDING move
+     * authority. The rename/move path routes through THIS service — a
+     * rename through the bare `moveProjectFile` (disk-only) previously
+     * silently broke every recorded artifact/version/turn reference under
+     * the moved path. Null (legacy tests) ⇒ the move path falls back to the
+     * bare move with its honest degradation note — never silently.
+     */
+    private val workspaceEntryMoveService: com.example.application.usecases.WorkspaceEntryMoveService? = null
 ) : ViewModel() {
 
     /** The resolved workspace id for the version writes. */
@@ -306,10 +315,14 @@ class FilesViewModel(
     }
 
     /**
-     * FIW Stage 2: RENAME/move — a byte-exact move on the storage layer
-     * (the same op the coding toolchain's rename_file uses post-fix). The
-     * [newName] is resolved against the file's CURRENT directory (a bare
-     * rename, not a teleport); a "folder/name" form moves within the tree.
+     * FIW Stage 2 + continuation round 2: RENAME/move — the
+     * REFERENCE-REBINDING path. The [newName] is resolved against the
+     * file's CURRENT directory (a bare rename, not a teleport); a
+     * "folder/name" form moves within the tree. The
+     * [WorkspaceEntryMoveService] rebinds every recorded reference under
+     * the moved path (artifacts + versions + chat-turn attachment copies)
+     * through its recoverable STAGE→REBIND→COMMIT protocol — and the banner
+     * states the number of rebound references, never a bare "done".
      */
     fun renameFile(fromPath: String, newName: String) {
         val clean = newName.trim()
@@ -320,12 +333,28 @@ class FilesViewModel(
         val projectId = projectIdOrInform() ?: return
         val directory = fromPath.substringBeforeLast('/', "")
         val toPath = if (directory.isBlank()) clean else "$directory/$clean"
+        val moveService = workspaceEntryMoveService
+        if (moveService == null) {
+            // Legacy/test composition: the honest degradation note + the
+            // bare disk move (still better than a silent wrong path).
+            _state.update { it.copy(diagnosticBanner = "تنبيه: نقل بلا خدمة إعادة ربط المراجع في هذا التكوين — قد تفقد المراجع المسجّلة مسارها.") }
+        }
         viewModelScope.launch {
-            when (val outcome = manageWorkspaceFilesUseCase.moveProjectFile(projectId, fromPath, toPath)) {
+            val outcome = if (moveService != null) {
+                moveService.moveEntry(projectId, fromPath, toPath)
+            } else {
+                manageWorkspaceFilesUseCase.moveProjectFile(projectId, fromPath, toPath)
+            }
+            when (outcome) {
                 is Outcome.Success -> {
                     _state.update {
                         it.copy(
-                            diagnosticBanner = "أُعيدت تسمية الملف إلى $toPath.",
+                            diagnosticBanner = if (moveService != null) {
+                                "أُعيدت تسمية العنصر إلى $toPath" +
+                                    " — وأُعيد ربط ${outcome.value} مرجعاً مسجّلاً إلى المسار الجديد."
+                            } else {
+                                "أُعيدت تسمية العنصر إلى $toPath (بلا إعادة ربط مراجع — تكوين قديم)."
+                            },
                             selectedFilePath = null,
                             selectedFileContent = null,
                             selectedFileKind = null,

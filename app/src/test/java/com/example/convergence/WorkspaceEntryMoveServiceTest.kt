@@ -14,6 +14,7 @@ import com.example.infrastructure.persistence.entities.ArtifactEntity
 import com.example.infrastructure.persistence.entities.ArtifactVersionEntity
 import com.example.infrastructure.persistence.entities.ConversationSessionEntity
 import com.example.infrastructure.persistence.entities.ConversationTurnEntity
+import com.example.infrastructure.persistence.entities.WorkspaceMoveStateEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,6 +53,8 @@ class WorkspaceEntryMoveServiceTest {
         private val dirs = ConcurrentHashMap<String, Boolean>() // directory markers
         /** When non-null, moveFile to THIS destination fails (commit-phase probe). */
         var failMoveTo: String? = null
+        /** D-FIW-7 continuation: additional failure targets (multi-phase probes). */
+        val extraFailMoveTargets = mutableSetOf<String>()
 
         private fun key(projectId: Long, path: String) = "$projectId/$path"
 
@@ -83,7 +86,9 @@ class WorkspaceEntryMoveServiceTest {
         override suspend fun moveFile(projectId: Long, fromPath: String, toPath: String): Outcome<Unit, StorageFailure> {
             val fromKey = key(projectId, fromPath)
             val toKey = key(projectId, toPath)
-            failMoveTo?.let { if (toPath == it) return Outcome.Error(StorageFailure.AccessDenied(toPath, "محاكاة فشل القرص في مرحلة الإتمام.")) }
+            if (toPath == failMoveTo || toPath in extraFailMoveTargets) {
+                return Outcome.Error(StorageFailure.AccessDenied(toPath, "محاكاة فشل القرص في مرحلة الإتمام."))
+            }
             return when {
                 files.containsKey(fromKey) -> {
                     files[toKey] = files.remove(fromKey)!!
@@ -328,5 +333,176 @@ class WorkspaceEntryMoveServiceTest {
         )
         val turn = db.conversationTurnDao().forSessionOnce("sess-1").first()
         assertTrue(TurnAttachmentJsonCodec.decode(turn.attachmentsJson).any { it.storageUri == "attachments/folder_1/a.txt" })
+        // D-FIW-7 continuation: a fully-compensated move leaves NO durable
+        // state row (nothing is unfinished).
+        assertTrue(db.workspaceMoveStateDao().all().isEmpty())
+    }
+
+    // ------------------------------------------------------------------
+    // D-FIW-7 (continuation round 2) — LIKE-escaping, compensation
+    // verification and the RECOVERY pass.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `percent and underscore in names never cross-match other folders`() = runBlocking {
+        // Two DISTINCT folders whose names differ only in wildcard-sensitive
+        // characters: `folder_1` (with a '_' literal) vs `folder11`…
+        storage.seed(projectId, "docs/folder_1/a.txt", "a")
+        storage.seed(projectId, "docs/folder11/a.txt", "b")
+        storage.seed(projectId, "docs/folderX1/a.txt", "c")
+        storage.seed(projectId, "docs/folde%1/a.txt", "d")
+        db.artifactDao().upsert(
+            ArtifactEntity(
+                id = "art-underscore", workspaceId = "ws", projectId = projectId,
+                type = "FILE", name = "a.txt", mimeType = "text/plain",
+                sizeBytes = 1, storageUri = "docs/folder_1/a.txt",
+                createdAtEpochMs = 1, updatedAtEpochMs = 1
+            )
+        )
+        db.artifactDao().upsert(
+            ArtifactEntity(
+                id = "art-anychar", workspaceId = "ws", projectId = projectId,
+                type = "FILE", name = "a.txt", mimeType = "text/plain",
+                sizeBytes = 1, storageUri = "docs/folder11/a.txt",
+                createdAtEpochMs = 2, updatedAtEpochMs = 2
+            )
+        )
+        db.artifactDao().upsert(
+            ArtifactEntity(
+                id = "art-wildcard", workspaceId = "ws", projectId = projectId,
+                type = "FILE", name = "a.txt", mimeType = "text/plain",
+                sizeBytes = 1, storageUri = "docs/folde%1/a.txt",
+                createdAtEpochMs = 3, updatedAtEpochMs = 3
+            )
+        )
+
+        // Move ONLY `folder_1` — its '_' is a LITERAL (escaped), never a
+        // single-char wildcard.
+        val outcome = service.moveEntry(projectId, "docs/folder_1", "docs/moved_folder")
+        assertTrue(outcome is Outcome.Success)
+
+        // The moved folder's reference followed…
+        assertEquals(
+            "docs/moved_folder/a.txt",
+            db.artifactDao().byId("art-underscore")?.storageUri
+        )
+        // …and the wildcard-lookalike folders' references are UNTOUCHED —
+        // a bare LIKE would have stolen `folder11`/`folderX1` (the '_'
+        // wildcard) and `folde%1`-shaped matches (the '%' wildcard).
+        assertEquals("docs/folder11/a.txt", db.artifactDao().byId("art-anychar")?.storageUri)
+        assertEquals("docs/folde%1/a.txt", db.artifactDao().byId("art-wildcard")?.storageUri)
+        assertEquals("b", storage.content(projectId, "docs/folder11/a.txt"))
+        assertEquals("d", storage.content(projectId, "docs/folde%1/a.txt"))
+    }
+
+    @Test
+    fun `a compensation failure leaves the FAILED state row - never a silent success`() = runBlocking {
+        seedRecordedReferences()
+        // The commit rename fails AND the compensation's staging reversal
+        // fails too — the move lands in the explicit manual-attention state.
+        storage.failMoveTo = "attachments/renamed"
+        storage.extraFailMoveTargets += "attachments/folder_1"
+        val outcome = service.moveEntry(projectId, "attachments/folder_1", "attachments/renamed")
+        assertTrue(outcome is Outcome.Error)
+        assertTrue((outcome as Outcome.Error).diagnosticMessage.contains("يدوياً"))
+        // The durable row stays as the visible manual-attention evidence.
+        val rows = db.workspaceMoveStateDao().all()
+        assertEquals(1, rows.size)
+        assertEquals("FAILED", rows.first().phase)
+        assertEquals("attachments/folder_1", rows.first().fromPath)
+        assertEquals("attachments/renamed", rows.first().toPath)
+    }
+
+    @Test
+    fun `recovery reverses a crash after the staging phase`() = runBlocking {
+        seedRecordedReferences()
+        // Simulate the crash: the staging rename landed, the durable row
+        // was written at phase=STAGED, and the process died right there.
+        val staging = "attachments/.aiv0move_abcd12_renamed"
+        assertTrue(storage.moveFile(projectId, "attachments/folder_1", staging) is Outcome.Success)
+        db.workspaceMoveStateDao().upsert(
+            WorkspaceMoveStateEntity(
+                moveId = "mv_crash1", projectId = projectId,
+                fromPath = "attachments/folder_1", toPath = "attachments/renamed",
+                stagingPath = staging, phase = "STAGED", reboundRows = 0,
+                startedAtEpochMs = 1, updatedAtEpochMs = 1
+            )
+        )
+
+        val (recovered, failed) = service.recoverInterruptedMoves()
+        assertEquals(1, recovered)
+        assertEquals(0, failed)
+        // The disk entry is back at its ORIGINAL path (the DB references
+        // never moved — they still point at `attachments/folder_1`).
+        assertEquals("content-a", storage.content(projectId, "attachments/folder_1/a.txt"))
+        assertFalse(storage.fileExists(projectId, staging))
+        // The state row is cleared (the interrupted move is resolved).
+        assertTrue(db.workspaceMoveStateDao().all().isEmpty())
+    }
+
+    @Test
+    fun `recovery completes a crash between the rebind and the commit`() = runBlocking {
+        seedRecordedReferences()
+        // Simulate the crash: the rebind transaction COMMITTED (the DB now
+        // points at toPath) and the staging rename holds the disk entry.
+        val staging = "attachments/.aiv0move_abcd12_renamed"
+        assertTrue(storage.moveFile(projectId, "attachments/folder_1", staging) is Outcome.Success)
+        val rebound = runCatching {
+            // The rebind half of the protocol, applied directly (the same
+            // rewrite the service performs) — the references now point at
+            // the destination.
+            db.artifactDao().rebindStorageUriPrefix(
+                projectId, "attachments/folder_1", "attachments/renamed", 1,
+                WorkspaceEntryMoveService.escapeLikePattern("attachments/folder_1") + "/%",
+                WorkspaceEntryMoveService.LIKE_ESCAPE
+            )
+        }
+        assertTrue(rebound.isSuccess)
+        db.workspaceMoveStateDao().upsert(
+            WorkspaceMoveStateEntity(
+                moveId = "mv_crash2", projectId = projectId,
+                fromPath = "attachments/folder_1", toPath = "attachments/renamed",
+                stagingPath = staging, phase = "REBOUND", reboundRows = 1,
+                startedAtEpochMs = 1, updatedAtEpochMs = 1
+            )
+        )
+
+        val (recovered, failed) = service.recoverInterruptedMoves()
+        assertEquals(1, recovered)
+        assertEquals(0, failed)
+        // The disk entry landed at the DESTINATION — matching the DB rows.
+        assertEquals("content-a", storage.content(projectId, "attachments/renamed/a.txt"))
+        assertEquals(
+            "attachments/renamed/a.txt",
+            db.artifactDao().byId("art-a")?.storageUri
+        )
+        assertFalse(storage.fileExists(projectId, staging))
+        assertTrue(db.workspaceMoveStateDao().all().isEmpty())
+    }
+
+    @Test
+    fun `recovery of an unrecoverable state keeps the FAILED row visible`() = runBlocking {
+        seedRecordedReferences()
+        // A crash whose staged entry CANNOT be reversed (the disk refuses
+        // the reversal rename) — recovery can neither restore nor complete:
+        // the row stays FAILED, visible manual-attention evidence.
+        val staging = "attachments/.aiv0move_missing_renamed"
+        assertTrue(storage.moveFile(projectId, "attachments/folder_1", staging) is Outcome.Success)
+        storage.extraFailMoveTargets += staging // any reversal OF/FROM it fails
+        storage.extraFailMoveTargets += "attachments/folder_1"
+        db.workspaceMoveStateDao().upsert(
+            WorkspaceMoveStateEntity(
+                moveId = "mv_lost", projectId = projectId,
+                fromPath = "attachments/folder_1", toPath = "attachments/renamed",
+                stagingPath = staging, phase = "STAGED",
+                reboundRows = 0, startedAtEpochMs = 1, updatedAtEpochMs = 1
+            )
+        )
+        val (recovered, failed) = service.recoverInterruptedMoves()
+        assertEquals(0, recovered)
+        assertEquals(1, failed)
+        val rows = db.workspaceMoveStateDao().all()
+        assertEquals(1, rows.size)
+        assertEquals("FAILED", rows.first().phase)
     }
 }

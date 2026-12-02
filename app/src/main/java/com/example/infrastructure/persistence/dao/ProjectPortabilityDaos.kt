@@ -102,18 +102,31 @@ interface ArtifactDao {
     suspend fun forExecutionOrTask(workspaceId: String, executionId: String, taskId: String): List<ArtifactEntity>
 
     /**
-     * D-FIW-7 (FIW Stage 2): reference-rebinding for a sandbox rename/move —
-     * every artifact of the project whose storageUri is the moved path OR
-     * lives under it is repointed to the new path (prefix-rewritten). The
-     * row's bytes/hash are NOT touched (a pointer fix, not a content edit);
-     * the updatedAt stamp records the rebind. Query-only — no schema change.
+     * D-FIW-7 (FIW Stage 2 + continuation round 2): reference-rebinding for
+     * a sandbox rename/move — every artifact of the project whose storageUri
+     * is the moved path OR lives under it is repointed to the new path
+     * (prefix-rewritten). The row's bytes/hash are NOT touched (a pointer
+     * fix, not a content edit); the updatedAt stamp records the rebind.
+     *
+     * The prefix match uses an ESCAPED LIKE pattern (§6.2): '%' and '_' in
+     * file names are LITERALS, never wildcards — moving `folder_1` never
+     * touches `folder 1`/`folderX1`/`fold%r`. The caller passes the
+     * pre-escaped `fromLike` pattern (escaped-from + "/%") and the escape
+     * character; the substr rewrite still measures the RAW fromPath.
      */
     @Query(
         "UPDATE artifacts SET storageUri = :toPath || substr(storageUri, length(:fromPath) + 1), " +
             "updatedAtEpochMs = :now WHERE projectId = :projectId " +
-            "AND (storageUri = :fromPath OR storageUri LIKE :fromPath || '/%')"
+            "AND (storageUri = :fromPath OR storageUri LIKE :fromLike ESCAPE :escape)"
     )
-    suspend fun rebindStorageUriPrefix(projectId: Long, fromPath: String, toPath: String, now: Long): Int
+    suspend fun rebindStorageUriPrefix(
+        projectId: Long,
+        fromPath: String,
+        toPath: String,
+        now: Long,
+        fromLike: String,
+        escape: String
+    ): Int
 
     /** CLOSURE §8 (versioning): the artifact's current version pointer. */
     @Query("UPDATE artifacts SET currentVersion = :version, storageUri = :storageUri, sizeBytes = :sizeBytes, contentHash = :contentHash, updatedAtEpochMs = :now WHERE id = :id")
@@ -161,19 +174,28 @@ interface ArtifactVersionDao {
     suspend fun deleteForProject(projectId: Long)
 
     /**
-     * D-FIW-7 (FIW Stage 2): the version history's pointer fix for a
-     * rename/move — version rows of the PROJECT's artifacts whose storageUri
-     * is the moved path or lives under it are repointed (same prefix rewrite
-     * as the artifacts rebind). Bytes/hashes are untouched: this is a path
-     * POINTER fix, not a history rewrite — the version chain stays append-
-     * only in content and order.
+     * D-FIW-7 (FIW Stage 2 + continuation round 2): the version history's
+     * pointer fix for a rename/move — version rows of the PROJECT's artifacts
+     * whose storageUri is the moved path or lives under it are repointed
+     * (same prefix rewrite as the artifacts rebind). Bytes/hashes are
+     * untouched: this is a path POINTER fix, not a history rewrite — the
+     * version chain stays append-only in content and order.
+     *
+     * The prefix match uses an ESCAPED LIKE pattern (§6.2) — '%'/'_' inside
+     * file names are LITERALS, never wildcards.
      */
     @Query(
         "UPDATE artifact_versions SET storageUri = :toPath || substr(storageUri, length(:fromPath) + 1) " +
             "WHERE artifactId IN (SELECT id FROM artifacts WHERE projectId = :projectId) " +
-            "AND (storageUri = :fromPath OR storageUri LIKE :fromPath || '/%')"
+            "AND (storageUri = :fromPath OR storageUri LIKE :fromLike ESCAPE :escape)"
     )
-    suspend fun rebindStorageUriPrefix(projectId: Long, fromPath: String, toPath: String): Int
+    suspend fun rebindStorageUriPrefix(
+        projectId: Long,
+        fromPath: String,
+        toPath: String,
+        fromLike: String,
+        escape: String
+    ): Int
 }
 
 @Dao

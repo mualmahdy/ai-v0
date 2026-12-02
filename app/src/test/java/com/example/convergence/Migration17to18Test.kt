@@ -153,7 +153,7 @@ class Migration17to18Test {
     fun `the schema version is current and the migration is registered in the chain`() {
         // FUNCTIONAL CLOSURE (Phase 1 §9): the version moved on to 19 — this
         // test pins the 17→18 STEP's registration, not the tip.
-        assertEquals(29, AppDatabase.SCHEMA_VERSION) // v29: FIW Stage-1 result→artifact linkage (turnId) — the chain grew again
+        assertEquals(30, AppDatabase.SCHEMA_VERSION) // v30: D-FIW-7 continuation — the recoverable-move state table (workspace_move_states) — the chain grew again
         val allField = AppDatabase::class.java.getDeclaredField("ALL_MIGRATIONS")
         allField.isAccessible = true
         val migrations = allField.get(null) as Array<androidx.room.migration.Migration>
