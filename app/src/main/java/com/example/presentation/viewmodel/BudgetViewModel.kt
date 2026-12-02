@@ -176,6 +176,37 @@ class BudgetViewModel(
         dashboardService.costByProvider()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // ------------------------------------------------------------------
+    // D-FIW-4 (continuation round 2) — the ACTUAL-cost dimension feeds
+    // (workspace-scoped, live): (dimKey, currency)-grouped rows with the
+    // ACTUAL and ESTIMATED sums in SEPARATE fields. Currencies never
+    // merge; an estimate never wears the "actual" label; UNKNOWN rows
+    // stay counted.
+    //
+    // ONE combined StateFlow (not three): a workspace switch produces ONE
+    // atomic emission per re-query — three independent flows emitting
+    // mid-measure raced the Lazy recomposition (the governance-flow test
+    // pinned the crash: "measure is called on a deactivated node").
+    // ------------------------------------------------------------------
+
+    /** The three cost dimensions as ONE atomic snapshot. */
+    data class CostDimensions(
+        val byModel: List<com.example.infrastructure.persistence.dao.CostDimensionRow> = emptyList(),
+        val byAgent: List<com.example.infrastructure.persistence.dao.CostDimensionRow> = emptyList(),
+        val byTask: List<com.example.infrastructure.persistence.dao.CostDimensionRow> = emptyList()
+    )
+
+    /** The ACTUAL-cost dimensions (by model/agent/task) for the active workspace. */
+    val costDimensions: StateFlow<CostDimensions> =
+        currentWorkspace.flatMapLatest { ws ->
+            if (ws == null) flowOf(CostDimensions())
+            else kotlinx.coroutines.flow.combine(
+                dashboardService.costByModel(ws),
+                dashboardService.costByAgent(ws),
+                dashboardService.costByTask(ws)
+            ) { byModel, byAgent, byTask -> CostDimensions(byModel, byAgent, byTask) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CostDimensions())
+
     /** The selected period's live ledger feed (empty until a period is chosen). */
     val ledgerEntries: StateFlow<List<BudgetLedgerEntryEntity>> =
         state.flatMapLatest { s ->

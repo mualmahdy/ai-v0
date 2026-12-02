@@ -214,6 +214,9 @@ fun StudioScreen(
             sessionsState.searchQuery
         ),
         llmResources = providersState.materializedResources,
+        // D-FIW-10 (continuation round 2): the model picker's per-resource
+        // honest economics cards (the providers feature VM's projection).
+        modelEconomicsCards = providersViewModel.modelEconomicsCards.collectAsState().value,
         agents = agentsState.availableAgents,
         activeAgent = agentsState.activeAgent,
         isSessionBrowserOpen = sessionsState.isSessionBrowserOpen,
@@ -279,6 +282,18 @@ fun StudioScreen(
             // §23 (audit 2026): the user authors the agent's execution
             // capabilities — the contract surface.
             agentsViewModel.createAgent(
+                name = name,
+                role = role,
+                description = description,
+                systemPrompt = systemPrompt,
+                capabilities = capabilities
+            )
+        },
+        // D-FIW-9 (continuation round 2): the EDIT path — the same dialog's
+        // editor routes to the VM's version-raising full-fidelity save.
+        onUpdateAgent = { agentId, name, role, description, systemPrompt, capabilities ->
+            agentsViewModel.updateAgent(
+                agentId = agentId,
                 name = name,
                 role = role,
                 description = description,

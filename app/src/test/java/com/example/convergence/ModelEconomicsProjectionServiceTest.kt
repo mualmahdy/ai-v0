@@ -243,6 +243,124 @@ class ModelEconomicsProjectionServiceTest {
     }
 
     // ------------------------------------------------------------------
+    // D-FIW-10 continuation (round 2) — the PRICE-PRECEDENCE fix: the
+    // offering identity rides the resolution so MODEL > SERVICE > PROVIDER
+    // actually runs (the round-1 call passed null — the defect §5.1).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `a model-scoped price beats the service and provider scopes`() = runBlocking {
+        val now = System.currentTimeMillis()
+        // All three scopes registered — the most specific (MODEL = the
+        // resource's DISCOVERED offering id) MUST win.
+        store.upsertPricing(
+            PricingEntry(
+                id = "price-provider",
+                scope = PricingScope.PROVIDER,
+                providerId = "openai",
+                serviceId = null,
+                modelId = null,
+                inputPricePerMillion = MoneyAmount(1_500_000, "USD"),
+                outputPricePerMillion = MoneyAmount(3_000_000, "USD"),
+                billingClass = BillingClass.PAID,
+                pricingVersion = "v-p",
+                effectiveFromEpochMs = now - 1_000,
+                provenance = "USER_CONFIG"
+            )
+        )
+        store.upsertPricing(
+            PricingEntry(
+                id = "price-service",
+                scope = PricingScope.SERVICE,
+                providerId = "openai",
+                serviceId = "svc-openai",
+                modelId = null,
+                inputPricePerMillion = MoneyAmount(5_000_000, "USD"),
+                outputPricePerMillion = MoneyAmount(10_000_000, "USD"),
+                billingClass = BillingClass.PAID,
+                pricingVersion = "v-s",
+                effectiveFromEpochMs = now - 1_000,
+                provenance = "USER_CONFIG"
+            )
+        )
+        store.upsertPricing(
+            PricingEntry(
+                id = "price-model",
+                scope = PricingScope.MODEL,
+                providerId = "openai",
+                serviceId = "svc-openai",
+                modelId = "off-gpt",
+                inputPricePerMillion = MoneyAmount(10_000_000, "USD"),
+                outputPricePerMillion = MoneyAmount(20_000_000, "USD"),
+                billingClass = BillingClass.PAID,
+                pricingVersion = "v-m",
+                effectiveFromEpochMs = now - 1_000,
+                provenance = "USER_CONFIG"
+            )
+        )
+        val cards = projection.project(
+            workspaceId,
+            listOf(resource("res-openai", "openai", offering = "off-gpt"))
+        )
+        val card = cards["res-openai"]
+        assertNotNull(card)
+        assertTrue(card!!.pricingResolved)
+        assertTrue(card.pricingLine.contains("10.00"))
+        assertTrue(card.pricingLine.contains("20.00"))
+        // The less specific prices must NOT leak into the rendered line.
+        assertFalse(card.pricingLine.contains("1.50"))
+        assertFalse(card.pricingLine.contains("5.00"))
+    }
+
+    @Test
+    fun `an expired model price is not used`() = runBlocking {
+        val now = System.currentTimeMillis()
+        // The MODEL entry EXPIRED yesterday; the PROVIDER entry is live —
+        // the resolution must fall to the LIVE provider price, never the
+        // stale model one.
+        store.upsertPricing(
+            PricingEntry(
+                id = "price-model-expired",
+                scope = PricingScope.MODEL,
+                providerId = "openai",
+                serviceId = "svc-openai",
+                modelId = "off-gpt",
+                inputPricePerMillion = MoneyAmount(10_000_000, "USD"),
+                outputPricePerMillion = MoneyAmount(20_000_000, "USD"),
+                billingClass = BillingClass.PAID,
+                pricingVersion = "v-m-stale",
+                effectiveFromEpochMs = now - 100_000,
+                effectiveToEpochMs = now - 86_400_000,
+                provenance = "USER_CONFIG"
+            )
+        )
+        store.upsertPricing(
+            PricingEntry(
+                id = "price-provider-live",
+                scope = PricingScope.PROVIDER,
+                providerId = "openai",
+                serviceId = null,
+                modelId = null,
+                inputPricePerMillion = MoneyAmount(2_500_000, "USD"),
+                outputPricePerMillion = MoneyAmount(5_000_000, "USD"),
+                billingClass = BillingClass.PAID,
+                pricingVersion = "v-p-live",
+                effectiveFromEpochMs = now - 1_000,
+                provenance = "USER_CONFIG"
+            )
+        )
+        val cards = projection.project(
+            workspaceId,
+            listOf(resource("res-openai", "openai", offering = "off-gpt"))
+        )
+        val card = cards["res-openai"]
+        assertNotNull(card)
+        assertTrue(card!!.pricingResolved)
+        assertTrue(card.pricingLine.contains("2.50"))
+        assertFalse(card.pricingLine.contains("10.00"))
+    }
+
+    // ------------------------------------------------------------------
     // D-FIW-4 — the actual-cost dimension aggregates
     // ------------------------------------------------------------------
 
@@ -254,7 +372,9 @@ class ModelEconomicsProjectionServiceTest {
         amountMicro: Long?,
         status: String,
         workspace: String = workspaceId,
-        tokens: Int = 100
+        tokens: Int = 100,
+        currency: String = "USD",
+        isEstimate: Boolean = false
     ): CostLedgerEntryEntity = CostLedgerEntryEntity(
         id = id,
         executionId = "exec-$id",
@@ -269,13 +389,13 @@ class ModelEconomicsProjectionServiceTest {
         outputTokens = 0,
         cachedTokens = 0,
         totalTokens = tokens,
-        isEstimate = false,
+        isEstimate = isEstimate,
         appliedInputPriceMicroPerMillion = null,
         appliedOutputPriceMicroPerMillion = null,
         appliedCachedInputPriceMicroPerMillion = null,
         appliedPricingVersion = null,
         costAmountMicro = amountMicro,
-        currency = "USD",
+        currency = currency,
         costStatus = status,
         billingClass = "PAID",
         timestampEpochMs = 1
@@ -319,5 +439,44 @@ class ModelEconomicsProjectionServiceTest {
         val foreignByModel = db.costLedgerEntryDao().costByModelFlow(otherWorkspaceId).first()
         assertEquals(1, foreignByModel.size)
         assertEquals(9_000_000L, foreignByModel.first().knownCostMicro)
+    }
+
+    // ------------------------------------------------------------------
+    // D-FIW-4 continuation (round 2) — currency separation + estimate
+    // separation in the dimension aggregates (§5.2/§5.3).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `dimension aggregates never merge different currencies`() = runBlocking {
+        // model-a with BOTH USD (1.00) and EUR (2.00) ACTUAL rows.
+        db.costLedgerEntryDao().insert(ledgerEntry("mx1", "model-a", "a1", "t1", 1_000_000, "ACTUAL"))
+        db.costLedgerEntryDao().insert(
+            ledgerEntry("mx2", "model-a", "a1", "t1", 2_000_000, "ACTUAL", currency = "EUR")
+        )
+        val byModel = db.costLedgerEntryDao().costByModelFlow(workspaceId).first()
+        // TWO rows — one per (dimKey, currency); never one merged number.
+        assertEquals(2, byModel.size)
+        val usd = byModel.first { it.currency == "USD" }
+        val eur = byModel.first { it.currency == "EUR" }
+        assertEquals(1_000_000L, usd.knownCostMicro)
+        assertEquals(2_000_000L, eur.knownCostMicro)
+        assertEquals(1, usd.entries)
+        assertEquals(1, eur.entries)
+    }
+
+    @Test
+    fun `dimension aggregates keep estimated sums separate from actuals`() = runBlocking {
+        db.costLedgerEntryDao().insert(ledgerEntry("ma1", "model-a", "a1", "t1", 1_000_000, "ACTUAL"))
+        db.costLedgerEntryDao().insert(
+            ledgerEntry("me1", "model-a", "a1", "t1", 400_000, "ESTIMATED", isEstimate = true)
+        )
+        val byModel = db.costLedgerEntryDao().costByModelFlow(workspaceId).first()
+        assertEquals(1, byModel.size)
+        val row = byModel.first()
+        // The ACTUAL sum never absorbs the estimate — separate fields.
+        assertEquals(1_000_000L, row.knownCostMicro)
+        assertEquals(400_000L, row.estimatedCostMicro)
+        assertEquals(1, row.estimatedEntries)
+        assertEquals(2, row.entries)
     }
 }

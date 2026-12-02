@@ -235,50 +235,73 @@ interface CostLedgerEntryDao {
     // (This method had no production caller — removal closes the latent
     // hazard documented as EC-1 in the Stage-0 evidence audit.)
 
-    // ---- D-FIW-4 (FIW Stage 3): the ACTUAL-cost dimension aggregates ----
-    // Workspace-scoped GROUP BYs over the attribution ledger. KNOWN costs
-    // sum; UNKNOWN-cost rows are COUNTED (never summed into a number — a
-    // missing amount is evidence, not zero). Rows whose dimension is NULL
-    // stay invisible in that dimension (an unattributed row has no model
-    // to group under — it is not folded into a fabricated "unknown" bucket
-    // that would look like a real identity).
+    // ---- D-FIW-4 (FIW Stage 3 + continuation round 2): the ACTUAL-cost
+    // dimension aggregates ----
+    // Workspace-scoped GROUP BYs over the attribution ledger. The grouping
+    // key includes the CURRENCY (a mixed-currency workspace never merges
+    // USD + EUR + SDG into one number — the continuation review's §5.3
+    // defect) and the sums are SPLIT by cost class: ACTUAL and ESTIMATED
+    // keep SEPARATE fields (an estimate never wears the "actual" label —
+    // §5.2). KNOWN ACTUAL costs sum; UNKNOWN-cost rows are COUNTED (never
+    // summed into a number — a missing amount is evidence, not zero). Rows
+    // whose dimension is NULL stay invisible in that dimension (an
+    // unattributed row has no model to group under — it is not folded into
+    // a fabricated "unknown" bucket that would look like a real identity).
 
     @Query(
-        "SELECT modelId AS dimKey, COUNT(*) AS entries, " +
-            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+        "SELECT modelId AS dimKey, currency AS currency, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus = 'ACTUAL' AND isEstimate = 0 THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN costAmountMicro ELSE 0 END), 0) AS estimatedCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN 1 ELSE 0 END) AS estimatedEntries, " +
             "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
             "COALESCE(SUM(totalTokens), 0) AS tokens " +
             "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND modelId IS NOT NULL " +
-            "GROUP BY modelId ORDER BY knownCostMicro DESC"
+            "GROUP BY modelId, currency ORDER BY knownCostMicro DESC, currency ASC"
     )
     fun costByModelFlow(workspaceId: String): Flow<List<CostDimensionRow>>
 
     @Query(
-        "SELECT agentId AS dimKey, COUNT(*) AS entries, " +
-            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+        "SELECT agentId AS dimKey, currency AS currency, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus = 'ACTUAL' AND isEstimate = 0 THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN costAmountMicro ELSE 0 END), 0) AS estimatedCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN 1 ELSE 0 END) AS estimatedEntries, " +
             "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
             "COALESCE(SUM(totalTokens), 0) AS tokens " +
             "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND agentId IS NOT NULL " +
-            "GROUP BY agentId ORDER BY knownCostMicro DESC"
+            "GROUP BY agentId, currency ORDER BY knownCostMicro DESC, currency ASC"
     )
     fun costByAgentFlow(workspaceId: String): Flow<List<CostDimensionRow>>
 
     @Query(
-        "SELECT taskId AS dimKey, COUNT(*) AS entries, " +
-            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+        "SELECT taskId AS dimKey, currency AS currency, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus = 'ACTUAL' AND isEstimate = 0 THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN costAmountMicro ELSE 0 END), 0) AS estimatedCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN 1 ELSE 0 END) AS estimatedEntries, " +
             "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
             "COALESCE(SUM(totalTokens), 0) AS tokens " +
             "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND taskId IS NOT NULL " +
-            "GROUP BY taskId ORDER BY knownCostMicro DESC"
+            "GROUP BY taskId, currency ORDER BY knownCostMicro DESC, currency ASC"
     )
     fun costByTaskFlow(workspaceId: String): Flow<List<CostDimensionRow>>
 }
 
-/** D-FIW-4: one dimension's actual-cost aggregate (see the DAO queries). */
+/**
+ * D-FIW-4: one dimension's ACTUAL-cost aggregate (see the DAO queries).
+ * Continuation round 2: the row is now (dimKey, CURRENCY)-scoped with the
+ * ACTUAL and ESTIMATED sums in SEPARATE fields — the display layer never
+ * merges currencies and never labels an estimate "actual".
+ */
 data class CostDimensionRow(
     val dimKey: String,
+    /** The currency of THIS aggregate — currencies never merge. */
+    val currency: String,
     val entries: Int,
+    /** Known ACTUAL cost in micro units (this dimKey + this currency). */
     val knownCostMicro: Long,
+    /** Known ESTIMATED cost in micro units (kept separate — §5.2). */
+    val estimatedCostMicro: Long,
+    /** Rows carrying a known ESTIMATE (counted, not folded into entries). */
+    val estimatedEntries: Int,
     val unknownEntries: Int,
     val tokens: Long
 )

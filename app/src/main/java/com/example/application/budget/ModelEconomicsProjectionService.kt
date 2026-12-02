@@ -17,9 +17,14 @@ import kotlinx.coroutines.withContext
  *
  *  - PRICE ......... the REAL resolution the budget form's check uses
  *                    ([EconomicGovernanceService.resolvePricing], precedence
- *                    MODEL > SERVICE > PROVIDER over the pricing repository).
- *                    Unresolved ⇒ the honest «غير مسجل» line + the pointer
- *                    to the verified registration surface.
+ *                    MODEL > SERVICE > PROVIDER over the pricing repository)
+ *                    — fixed in the continuation round: the resource's
+ *                    DISCOVERED offering id is passed as the MODEL identity,
+ *                    so a registered MODEL-scope price actually resolves
+ *                    (before this fix the call passed null and every model
+ *                    fell through to the provider scope — the precedence
+ *                    chain never ran). Unresolved ⇒ the honest «غير مسجل»
+ *                    line + the pointer to the verified registration surface.
  *  - ENTITLEMENTS .. the ACTIVE entitlements whose RECORDED providerId
  *                    matches the resource's provider, with the ENGINE's
  *                    conservative remaining. Workspace-scoped applicability
@@ -77,8 +82,15 @@ class ModelEconomicsProjectionService(
             val offeringId = record.metadata["offeringId"]
 
             // ---- Price: the SAME resolution authority the budget check uses.
+            // D-FIW-10 continuation fix: the offering (model) identity is
+            // passed so the precedence MODEL > SERVICE > PROVIDER actually
+            // runs — a model-scoped price beats the service/provider ones.
             val resolution = runCatching {
-                economics?.resolvePricing(providerId, serviceId, null)
+                economics?.resolvePricing(
+                    providerId = providerId,
+                    serviceId = serviceId,
+                    modelId = offeringId?.takeIf { it.isNotBlank() }
+                )
             }.getOrNull()
             val entry = resolution?.resolvedEntry
             val pricingLine = when {
