@@ -214,4 +214,91 @@ class IsolatedRunnerContractTest {
                 .none { it.action == "ISOLATED_RUN_REQUESTED" && it.resourceId == "exec-today" }
         )
     }
+
+    @Test
+    fun `the declared input files ride the runner request - never a fabricated empty contract`() = runBlocking {
+        // D-FIW-1 continuation (§8.2): when the caller DECLARES input files,
+        // the request carries them (and the entry/target); when none are
+        // declared the list is honestly empty — never invented paths.
+        var captured: IsolatedExecutionRunnerPort.RunnerRequest? = null
+        val recordingRunner = object : IsolatedExecutionRunnerPort {
+            override suspend fun submit(request: IsolatedExecutionRunnerPort.RunnerRequest) =
+                IsolatedExecutionRunnerPort.RunnerSubmission.Refused("اختبار التسجيل فقط").also {
+                    captured = request
+                }
+
+            override fun events(runId: String) = kotlinx.coroutines.flow.emptyFlow<IsolatedExecutionRunnerPort.RunnerEvent>()
+            override suspend fun status(runId: String) = null
+            override suspend fun cancel(runId: String) = false
+        }
+        val parts = GovernedPipelineFactory.build(
+            sandbox = SandboxLifecycleService(hostIsolationLevel = IsolationLevel.TRUE_ISOLATION)
+        )
+        val toolchain = CodingToolchainService(
+            admission = parts.admission,
+            workspaceStorage = parts.storage,
+            isolatedRunner = recordingRunner
+        )
+
+        // Approve the CRITICAL tool once, then submit WITH declared files.
+        val first = toolchain.executeTool(
+            executionId = "exec-files",
+            principalId = "agent-runner-test",
+            principalType = PrincipalType.AGENT,
+            toolName = "run_code",
+            arguments = mapOf(
+                "language" to "python",
+                "code" to "print('hi')",
+                "entry_file" to "src/main.py",
+                "input_files" to listOf("src/main.py", "src/util.py", ""),
+                "task_id" to "task-files",
+                "timeout_ms" to 45_000
+            ),
+            projectId = 7L,
+            workspaceId = "ws-run"
+        )
+        assertTrue(first is Outcome.Error)
+        val pending = parts.approvalGate.pendingApprovals(10)
+            .firstOrNull { it.executionId == "exec-files" && it.toolName == "run_code" }
+        assertNotNull(pending)
+        parts.approvalGate.approve(pending!!.approvalId, "user-runner-test")
+        val token = parts.approvalGate.findApprovedToken("exec-files", "run_code")
+        assertNotNull(token)
+
+        val outcome = toolchain.executeTool(
+            executionId = "exec-files",
+            principalId = "agent-runner-test",
+            principalType = PrincipalType.AGENT,
+            toolName = "run_code",
+            arguments = mapOf(
+                "language" to "python",
+                "code" to "print('hi')",
+                "entry_file" to "src/main.py",
+                "input_files" to listOf("src/main.py", "src/util.py", ""),
+                "task_id" to "task-files",
+                "timeout_ms" to 45_000
+            ),
+            projectId = 7L,
+            workspaceId = "ws-run",
+            approvalTokenId = token
+        )
+        assertTrue(outcome is Outcome.Error)
+
+        // The DECLARED files rode the request (the blank entry dropped)…
+        val request = captured
+        assertNotNull(request)
+        assertEquals(listOf("src/main.py", "src/util.py"), request!!.inputFiles)
+        assertEquals("src/main.py", request.entryFile)
+        assertEquals("task-files", request.taskId)
+        assertEquals(45_000L, request.timeoutMs)
+        assertEquals("python", request.environmentSpec)
+
+        // …and the unit-level extraction is honest in BOTH directions: a
+        // caller that declared NO files sends an honest empty contract (the
+        // schema requires none), never an invented one.
+        assertEquals(
+            emptyList<String>(),
+            CodingToolchainService.declaredInputFilesOf(mapOf("code" to "print('hi')"))
+        )
+    }
 }

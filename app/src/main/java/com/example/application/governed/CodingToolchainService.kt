@@ -132,10 +132,11 @@ class CodingToolchainService(
             "rename_file" -> renameFile(projectId, arguments["from_path"]?.toString() ?: "", arguments["to_path"]?.toString() ?: "")
             "delete_file" -> deleteFile(projectId, arguments["path"]?.toString() ?: "")
             "run_code", "run_tests" -> {
-                // D-FIW-1 (FIW Stage 5): the submission rides the REAL
-                // isolated-runner contract when wired — the honest-unavailable
-                // adapter REFUSES pre-execution WITH the audit trail; a future
-                // real runner executes here. Never a fabricated success.
+                // D-FIW-1 (FIW Stage 5 + continuation round 2): the submission
+                // rides the REAL isolated-runner contract when wired — the
+                // honest-unavailable adapter REFUSES pre-execution WITH the
+                // audit trail; a future real runner executes here. Never a
+                // fabricated success.
                 val runner = isolatedRunner
                 if (runner != null) {
                     val submission = runner.submit(
@@ -149,9 +150,15 @@ class CodingToolchainService(
                             projectId = projectId,
                             taskId = arguments["task_id"]?.toString() ?: "",
                             executionId = executionId,
-                            inputFiles = emptyList(),
-                            entryFile = arguments["entry_file"]?.toString() ?: "",
-                            environmentSpec = arguments["environment"]?.toString(),
+                            // D-FIW-1 continuation fix (§8.2): the DECLARED
+                            // input files the caller actually sent — never a
+                            // fabricated emptyList when files were declared
+                            // (and never invented paths when none were).
+                            inputFiles = declaredInputFilesOf(arguments),
+                            entryFile = arguments["entry_file"]?.toString()
+                                ?: arguments["target"]?.toString() ?: "",
+                            environmentSpec = arguments["environment"]?.toString()
+                                ?: arguments["language"]?.toString(),
                             timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 60_000L,
                             requestedBy = principalId
                         )
@@ -160,7 +167,8 @@ class CodingToolchainService(
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Accepted ->
                             Outcome.Error(
                                 ToolFailure.InternalExecutionError(
-                                    "قُبل الطلب لكن مسار انتظار نتيجة التنفيذ لم يُوصّل بعد في هذه الأداة — لا نجاح زائف."
+                                    "قُبل التشغيل (runId=${submission.runId}) لكن مسار متابعة النتيجة والأحداث غير موصول في واجهة الأداة هذه بعد — لا نجاح زائف. " +
+                                        "الربط القادم: مركز التنفيذ (D-FIW-8) فوق البورت نفسه."
                                 )
                             )
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Refused ->
@@ -409,6 +417,22 @@ class CodingToolchainService(
         /** Static declaration registry so admission can resolve schemas
          *  without constructing the (circularly dependent) service. */
         val declarations: Map<String, ToolDeclaration> = buildDeclarations()
+
+        /**
+         * D-FIW-1 continuation (§8.2): the input files the caller ACTUALLY
+         * declared — the `input_files`/`files` list argument when sent (any
+         * list of strings), else an honest EMPTY list (the tool's schema
+         * declares no required file set today; a fabricated path would be
+         * worse than the honest empty contract). Only REAL caller values
+         * ride the request — never invented ones.
+         */
+        fun declaredInputFilesOf(arguments: Map<String, Any?>): List<String> {
+            val raw = arguments["input_files"] ?: arguments["files"] ?: return emptyList()
+            return when (raw) {
+                is List<*> -> raw.mapNotNull { it?.toString()?.takeIf(String::isNotBlank) }
+                else -> emptyList()
+            }
+        }
 
         private fun buildDeclarations(): Map<String, ToolDeclaration> {
             val pathParam = ToolParameter("path", "string", "المسار النسبي داخل مساحة العمل", isRequired = true)
