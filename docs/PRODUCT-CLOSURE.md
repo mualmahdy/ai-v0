@@ -270,12 +270,13 @@ dropped.
 | Session/project/workspace isolation | pre-existing gapclosure suites (all remain green) |
 | Composer consolidation (no duplicate context chip) | `presentation/ChatInputAcceptanceTest` (updated contract) |
 | Migration v19→v20 | `convergence/Migration18to19Test` + chain validation (version 20) |
-| EXECUTION CENTER (D-FIW-8, 2026-12-02): one-execution aggregation + honest unknowns + workspace-authorized artifact join | `convergence/ExecutionInspectionServiceTest` |
-| Reference-rebinding entry move (D-FIW-7, 2026-12-02): artifacts/versions/turn-attachment rebind in one transaction + full compensation | `convergence/WorkspaceEntryMoveServiceTest` |
-| Model economics card + actual-cost dimensions (D-FIW-10/4, 2026-12-02) | `convergence/ModelEconomicsProjectionServiceTest` |
-| Isolated-runner integration contract (D-FIW-1, 2026-12-02): explicit refusal + audit + reachable wiring | `gapclosure/IsolatedRunnerContractTest` |
-| Multi-select file batches (D-FIW-3, 2026-12-02) | `presentation/FilesViewModelTest` (D-FIW-3 tests) |
-| Agent edit loop (D-FIW-9 / UI-P0-35, 2026-12-02) | `presentation/AgentsViewModelTest` (updateAgent tests) |
+| EXECUTION CENTER (D-FIW-8; رُبط فعلياً 2026-12-03): المسار + المصنع + 3 مداخل (المهام/المحادثة/النشاط) + بوابة نطاق + تكلفة لكل عملة×(فعلي/تقديري) | `convergence/ExecutionInspectionServiceTest` (9) |
+| Reference-rebinding move (D-FIW-7; أُصلح 2026-12-03): LIKE بـESCAPE + حالة دائمة v30 (STAGED/REBOUND/COMMITTED) + تعويض مُتحقَّق + تعافٍ عند الإقلاع + مسار واجهة الملفات عبر الخدمة | `convergence/WorkspaceEntryMoveServiceTest` (10) + `convergence/Migration29to30Test` |
+| Model economics card + actual-cost dimensions (D-FIW-10/4; أُصلح 2026-12-03): أسبقية MODEL>SERVICE>PROVIDER فعّالة + العملة في مفتاح التجميع + انفصال فعلي/تقديري + البطاقة في منتقي النماذج | `convergence/ModelEconomicsProjectionServiceTest` (10) |
+| Isolated-runner contract (D-FIW-1; رُكِّب فعلياً 2026-12-03): المُحوِّل في AppContainer + inputFiles المصرّح بها + رفض صريح مع تدقيق — المشغل الحقيقي يبقى محجوباً | `gapclosure/IsolatedRunnerContractTest` (5) |
+| ~~Multi-select file batches (D-FIW-3, 2026-12-02)~~ **أُعيد تصنيفه OPEN بصدق 2026-12-03 — التنفيذ والاختبارات المزعومة لم تصل للمستودع قط** (كانت في الحزمة غير المدفوعة) | — |
+| Agent edit loop (D-FIW-9 / UI-P0-35; رُبط فعلياً 2026-12-03): وضع تحرير في الباني + أيقونة تحرير على الرقاقات → updateAgent | `presentation/AgentsViewModelTest` (11، منها 3 لتحرير الوكيل) |
+| جولة الاستكمال الكاملة (2026-12-03): `assembleDebug` ناجح + `testDebugUnitTest` = **1699 اختباراً / 0 فشل / 0 تجاوز** على رأس `fiw-continuation` | البناء الكامل في بيئة نظيفة |
 
 ---
 
