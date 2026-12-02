@@ -46,7 +46,15 @@ import java.util.UUID
  */
 class CodingToolchainService(
     private val admission: AdmissionControlService,
-    private val workspaceStorage: WorkspaceStoragePort
+    private val workspaceStorage: WorkspaceStoragePort,
+    /**
+     * D-FIW-1 (FIW Stage 5): the isolated-runner integration contract. When
+     * wired, `run_code`/`run_tests` submissions ride the REAL port (the
+     * honest-unavailable adapter REFUSES with an audit trail; a future real
+     * runner executes). Null (tests/legacy) keeps the hardcoded honest
+     * refusal — never a fabricated execution either way.
+     */
+    private val isolatedRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort? = null
 ) {
 
     /** Declarations of the governed coding tools (schema source of truth). */
@@ -96,13 +104,23 @@ class CodingToolchainService(
         }
 
         // ---- Governed execution -------------------------------------------
-        executeAdmitted(toolName, arguments, projectId)
+        executeAdmitted(
+            toolName = toolName,
+            arguments = arguments,
+            projectId = projectId,
+            executionId = executionId,
+            principalId = principalId,
+            workspaceId = workspaceId
+        )
     }
 
     private suspend fun executeAdmitted(
         toolName: String,
         arguments: Map<String, Any?>,
-        projectId: Long
+        projectId: Long,
+        executionId: String = "",
+        principalId: String = "",
+        workspaceId: String = ""
     ): Outcome<ToolOutput, ToolFailure> {
         return when (toolName) {
             "list_files" -> listFiles(projectId, arguments["sub_directory"]?.toString())
@@ -113,13 +131,56 @@ class CodingToolchainService(
             "apply_patch" -> applyPatch(projectId, arguments)
             "rename_file" -> renameFile(projectId, arguments["from_path"]?.toString() ?: "", arguments["to_path"]?.toString() ?: "")
             "delete_file" -> deleteFile(projectId, arguments["path"]?.toString() ?: "")
-            "run_code", "run_tests" -> Outcome.Error(
-                ToolFailure.CapabilityUnavailable(
-                    capabilityName = toolName,
-                    message = "التنفيذ الحقيقي غير متاح: يتطلب عزلاً حقيقياً على مستوى العملية لا يوفره تشغيل داخل التطبيق. " +
-                        "الرفض صريح — لا محاكاة ولا نجاح زائف."
-                )
-            )
+            "run_code", "run_tests" -> {
+                // D-FIW-1 (FIW Stage 5): the submission rides the REAL
+                // isolated-runner contract when wired — the honest-unavailable
+                // adapter REFUSES pre-execution WITH the audit trail; a future
+                // real runner executes here. Never a fabricated success.
+                val runner = isolatedRunner
+                if (runner != null) {
+                    val submission = runner.submit(
+                        com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerRequest(
+                            runKind = if (toolName == "run_tests") {
+                                com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunKind.TEST
+                            } else {
+                                com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunKind.RUN
+                            },
+                            workspaceId = workspaceId,
+                            projectId = projectId,
+                            taskId = arguments["task_id"]?.toString() ?: "",
+                            executionId = executionId,
+                            inputFiles = emptyList(),
+                            entryFile = arguments["entry_file"]?.toString() ?: "",
+                            environmentSpec = arguments["environment"]?.toString(),
+                            timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 60_000L,
+                            requestedBy = principalId
+                        )
+                    )
+                    when (submission) {
+                        is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Accepted ->
+                            Outcome.Error(
+                                ToolFailure.InternalExecutionError(
+                                    "قُبل الطلب لكن مسار انتظار نتيجة التنفيذ لم يُوصّل بعد في هذه الأداة — لا نجاح زائف."
+                                )
+                            )
+                        is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Refused ->
+                            Outcome.Error(
+                                ToolFailure.CapabilityUnavailable(
+                                    capabilityName = toolName,
+                                    message = submission.reason
+                                )
+                            )
+                    }
+                } else {
+                    Outcome.Error(
+                        ToolFailure.CapabilityUnavailable(
+                            capabilityName = toolName,
+                            message = "التنفيذ الحقيقي غير متاح: يتطلب عزلاً حقيقياً على مستوى العملية لا يوفره تشغيل داخل التطبيق. " +
+                                "الرفض صريح — لا محاكاة ولا نجاح زائف."
+                        )
+                    )
+                }
+            }
             else -> Outcome.Error(ToolFailure.InternalExecutionError("أداة غير معروفة: $toolName"))
         }
     }
@@ -409,13 +470,6 @@ class CodingToolchainService(
                     description = "الأداة المفضلة للتعديل: رقع ذرّية موجهة بالسياق مع تحقق تزامني.",
                     parameters = listOf(
                         pathParam,
-                        // ROUND-4: `hunks` is an ARRAY — Gemini's OpenAPI subset
-                        // requires `items` for array-typed properties; the item
-                        // shape is now declared domain-side (was: bare "array"
-                        // → 400 INVALID_ARGUMENT
-                        // `tools[0].function_declarations[2].parameters
-                        //  .properties[hunks].items: missing field` on every
-                        // Gemini call that advertised the coding toolchain).
                         ToolParameter(
                             "hunks", "array", "قائمة الرُقع [{expect, replaceWith}]",
                             isRequired = true,
