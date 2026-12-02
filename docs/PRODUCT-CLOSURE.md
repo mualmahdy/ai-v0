@@ -159,7 +159,7 @@ Assistant Result → Create Artifact (v1) → Preview → Edit → Save (next ve
 - Rollback creates a NEW version whose bytes equal the target version
   (auditable, non-destructive).
 - Governed file saves in the coding workspace land as artifact versions
-  too (per-save undo through the same pipeline).
+too (per-save undo through the same pipeline).
 - The SmartArtifactCanvas carries the full surface: preview, direct edit,
   save-as-new-version, versions sheet with rollback.
 
@@ -173,7 +173,7 @@ Assistant Result → Create Artifact (v1) → Preview → Edit → Save (next ve
   `CodingToolchainService` declarations; `run_code`/`run_tests` are
   honestly denied on-device).
 - Mobile-first: the editor is the focus; dangerous mutations pass
-  governance; all writes are attributed to the pinned execution scope.
+governance; all writes are attributed to the pinned execution scope.
 
 ---
 
@@ -270,6 +270,12 @@ dropped.
 | Session/project/workspace isolation | pre-existing gapclosure suites (all remain green) |
 | Composer consolidation (no duplicate context chip) | `presentation/ChatInputAcceptanceTest` (updated contract) |
 | Migration v19→v20 | `convergence/Migration18to19Test` + chain validation (version 20) |
+| EXECUTION CENTER (D-FIW-8, 2026-12-02): one-execution aggregation + honest unknowns + workspace-authorized artifact join | `convergence/ExecutionInspectionServiceTest` |
+| Reference-rebinding entry move (D-FIW-7, 2026-12-02): artifacts/versions/turn-attachment rebind in one transaction + full compensation | `convergence/WorkspaceEntryMoveServiceTest` |
+| Model economics card + actual-cost dimensions (D-FIW-10/4, 2026-12-02) | `convergence/ModelEconomicsProjectionServiceTest` |
+| Isolated-runner integration contract (D-FIW-1, 2026-12-02): explicit refusal + audit + reachable wiring | `gapclosure/IsolatedRunnerContractTest` |
+| Multi-select file batches (D-FIW-3, 2026-12-02) | `presentation/FilesViewModelTest` (D-FIW-3 tests) |
+| Agent edit loop (D-FIW-9 / UI-P0-35, 2026-12-02) | `presentation/AgentsViewModelTest` (updateAgent tests) |
 
 ---
 
