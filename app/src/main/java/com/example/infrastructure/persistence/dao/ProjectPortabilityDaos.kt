@@ -86,6 +86,35 @@ interface ArtifactDao {
     @Query("SELECT COUNT(*) FROM artifacts WHERE id = :id")
     suspend fun countById(id: String): Int
 
+    /**
+     * D-FIW-8 (Execution Center): the artifacts one execution/task produced
+     * (workspace-AUTHORIZED — another workspace's artifact is NOT FOUND).
+     * Covers rows written by the save-assistant-result path (executionId,
+     * v29 turnId path) and the governed file-registration path (taskId).
+     * Query-only — no schema change (both columns pre-exist).
+     */
+    @Query(
+        "SELECT * FROM artifacts WHERE workspaceId = :workspaceId " +
+            "AND ((executionId IS NOT NULL AND executionId = :executionId) " +
+            "     OR (taskId IS NOT NULL AND taskId = :taskId)) " +
+            "ORDER BY createdAtEpochMs ASC"
+    )
+    suspend fun forExecutionOrTask(workspaceId: String, executionId: String, taskId: String): List<ArtifactEntity>
+
+    /**
+     * D-FIW-7 (FIW Stage 2): reference-rebinding for a sandbox rename/move —
+     * every artifact of the project whose storageUri is the moved path OR
+     * lives under it is repointed to the new path (prefix-rewritten). The
+     * row's bytes/hash are NOT touched (a pointer fix, not a content edit);
+     * the updatedAt stamp records the rebind. Query-only — no schema change.
+     */
+    @Query(
+        "UPDATE artifacts SET storageUri = :toPath || substr(storageUri, length(:fromPath) + 1), " +
+            "updatedAtEpochMs = :now WHERE projectId = :projectId " +
+            "AND (storageUri = :fromPath OR storageUri LIKE :fromPath || '/%')"
+    )
+    suspend fun rebindStorageUriPrefix(projectId: Long, fromPath: String, toPath: String, now: Long): Int
+
     /** CLOSURE §8 (versioning): the artifact's current version pointer. */
     @Query("UPDATE artifacts SET currentVersion = :version, storageUri = :storageUri, sizeBytes = :sizeBytes, contentHash = :contentHash, updatedAtEpochMs = :now WHERE id = :id")
     suspend fun advanceVersion(id: String, version: Int, storageUri: String, sizeBytes: Long, contentHash: String?, now: Long)
@@ -130,6 +159,21 @@ interface ArtifactVersionDao {
 
     @Query("DELETE FROM artifact_versions WHERE artifactId IN (SELECT id FROM artifacts WHERE projectId = :projectId)")
     suspend fun deleteForProject(projectId: Long)
+
+    /**
+     * D-FIW-7 (FIW Stage 2): the version history's pointer fix for a
+     * rename/move — version rows of the PROJECT's artifacts whose storageUri
+     * is the moved path or lives under it are repointed (same prefix rewrite
+     * as the artifacts rebind). Bytes/hashes are untouched: this is a path
+     * POINTER fix, not a history rewrite — the version chain stays append-
+     * only in content and order.
+     */
+    @Query(
+        "UPDATE artifact_versions SET storageUri = :toPath || substr(storageUri, length(:fromPath) + 1) " +
+            "WHERE artifactId IN (SELECT id FROM artifacts WHERE projectId = :projectId) " +
+            "AND (storageUri = :fromPath OR storageUri LIKE :fromPath || '/%')"
+    )
+    suspend fun rebindStorageUriPrefix(projectId: Long, fromPath: String, toPath: String): Int
 }
 
 @Dao
