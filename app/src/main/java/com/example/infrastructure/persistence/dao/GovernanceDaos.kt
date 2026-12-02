@@ -234,7 +234,54 @@ interface CostLedgerEntryDao {
     // immutable, never pruned; archival happens via export, not deletion.
     // (This method had no production caller — removal closes the latent
     // hazard documented as EC-1 in the Stage-0 evidence audit.)
+
+    // ---- D-FIW-4 (FIW Stage 3): the ACTUAL-cost dimension aggregates ----
+    // Workspace-scoped GROUP BYs over the attribution ledger. KNOWN costs
+    // sum; UNKNOWN-cost rows are COUNTED (never summed into a number — a
+    // missing amount is evidence, not zero). Rows whose dimension is NULL
+    // stay invisible in that dimension (an unattributed row has no model
+    // to group under — it is not folded into a fabricated "unknown" bucket
+    // that would look like a real identity).
+
+    @Query(
+        "SELECT modelId AS dimKey, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
+            "COALESCE(SUM(totalTokens), 0) AS tokens " +
+            "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND modelId IS NOT NULL " +
+            "GROUP BY modelId ORDER BY knownCostMicro DESC"
+    )
+    fun costByModelFlow(workspaceId: String): Flow<List<CostDimensionRow>>
+
+    @Query(
+        "SELECT agentId AS dimKey, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
+            "COALESCE(SUM(totalTokens), 0) AS tokens " +
+            "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND agentId IS NOT NULL " +
+            "GROUP BY agentId ORDER BY knownCostMicro DESC"
+    )
+    fun costByAgentFlow(workspaceId: String): Flow<List<CostDimensionRow>>
+
+    @Query(
+        "SELECT taskId AS dimKey, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus != 'UNKNOWN' THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
+            "COALESCE(SUM(totalTokens), 0) AS tokens " +
+            "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND taskId IS NOT NULL " +
+            "GROUP BY taskId ORDER BY knownCostMicro DESC"
+    )
+    fun costByTaskFlow(workspaceId: String): Flow<List<CostDimensionRow>>
 }
+
+/** D-FIW-4: one dimension's actual-cost aggregate (see the DAO queries). */
+data class CostDimensionRow(
+    val dimKey: String,
+    val entries: Int,
+    val knownCostMicro: Long,
+    val unknownEntries: Int,
+    val tokens: Long
+)
 
 @Dao
 interface BudgetAllocationDao {
