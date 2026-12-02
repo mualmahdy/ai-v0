@@ -337,4 +337,152 @@ class AgentsViewModelTest {
         viewModel.dismissDiagnosticBanner()
         assertNull(viewModel.state.value.diagnosticBanner)
     }
+
+    // ------------------------------------------------------------------
+    // D-FIW-9 (continuation round 2) — the EDIT loop: the VM surface the
+    // builder dialog's editor mode routes to.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `updateAgent persists durably raises the version re-registers and swaps the active copy`() {
+        // Create a target agent (the durable + runtime-registered base).
+        viewModel.createAgent(
+            name = "وكيل قبل التحرير",
+            role = AgentRole.CODER,
+            description = "قبل",
+            systemPrompt = "قبل",
+            capabilities = setOf(CapabilityType.LLM_GENERATION)
+        )
+        awaitUntil { viewModel.state.value.activeAgent?.identity?.name == "وكيل قبل التحرير" }
+        val created = viewModel.state.value.activeAgent!!
+        val versionBefore = kotlinx.coroutines.runBlocking {
+            db.agentDefinitionDao().getAgentById(created.identity.id.value)?.version ?: 0
+        }
+
+        // The EDIT: a new name, role, contract — through the SAME path the
+        // builder dialog's editor mode calls.
+        viewModel.updateAgent(
+            agentId = created.identity.id.value,
+            name = "وكيل بعد التحرير",
+            role = AgentRole.REVIEWER,
+            description = "بعد",
+            systemPrompt = "بعد",
+            capabilities = setOf(CapabilityType.LLM_GENERATION, CapabilityType.CODE_ANALYSIS)
+        )
+        awaitUntil {
+            viewModel.state.value.availableAgents.any { it.identity.name == "وكيل بعد التحرير" }
+        }
+
+        // The catalog row was REPLACED (same id, new definition)…
+        val edited = viewModel.state.value.availableAgents
+            .first { it.identity.id == created.identity.id }
+        assertEquals("وكيل بعد التحرير", edited.identity.name)
+        assertEquals(AgentRole.REVIEWER, edited.identity.role)
+        assertTrue(CapabilityType.CODE_ANALYSIS in edited.allowedCapabilities)
+        // …the ACTIVE agent copy was swapped (it matched the edited id)…
+        assertEquals("وكيل بعد التحرير", viewModel.state.value.activeAgent?.identity?.name)
+        // …the runtime registration was refreshed (the same id, the NEW
+        // definition).
+        assertEquals(
+            "وكيل بعد التحرير",
+            componentRegistry.listAgents().first { it.identity.id == created.identity.id }.identity.name
+        )
+        // …and the durable save RAISED the version (full-fidelity edit, not
+        // a silent overwrite).
+        kotlinx.coroutines.runBlocking {
+            val durable = registry.listAgents().first { it.identity.id == created.identity.id }
+            val durableVersion = db.agentDefinitionDao().getAgentById(created.identity.id.value)?.version
+            assertEquals(versionBefore + 1, durableVersion)
+            assertEquals("وكيل بعد التحرير", durable.identity.name)
+        }
+        // The honest banner surfaced the durable outcome.
+        assertTrue(
+            viewModel.state.value.diagnosticBanner?.contains("وكيل بعد التحرير") == true
+        )
+    }
+
+    @Test
+    fun `updateAgent refuses a canonical platform agent honestly`() {
+        // Seed the durable registry with the canonical catalog (so the
+        // durable-row assertion below reads REAL rows), then a FRESH VM.
+        kotlinx.coroutines.runBlocking {
+            registry.ensureSeeded(CanonicalAgentCatalog.defaults)
+        }
+        viewModel = AgentsViewModel(
+            agentRegistryService = registry,
+            componentRegistry = componentRegistry
+        )
+        awaitUntil {
+            viewModel.state.value.availableAgents.size == CanonicalAgentCatalog.defaults.size
+        }
+        val canonical = viewModel.state.value.availableAgents.first()
+        viewModel.updateAgent(
+            agentId = canonical.identity.id.value,
+            name = "تعديل ممنوع",
+            role = canonical.identity.role,
+            description = "",
+            systemPrompt = "",
+            capabilities = canonical.allowedCapabilities
+        )
+        // The honest refusal the user sees — no silent no-op.
+        assertTrue(viewModel.state.value.errorMessage?.contains("المنصّي") == true)
+        // Nothing changed: the durable row still carries the canonical name…
+        kotlinx.coroutines.runBlocking {
+            val durable = registry.listAgents().first { it.identity.id == canonical.identity.id }
+            assertEquals(canonical.identity.name, durable.identity.name)
+        }
+        // …and the catalog still shows the canonical definition untouched.
+        assertEquals(
+            canonical.identity.name,
+            viewModel.state.value.availableAgents
+                .first { it.identity.id == canonical.identity.id }.identity.name
+        )
+    }
+
+    @Test
+    fun `updateAgent with a blank name or empty contract surfaces the validation error`() {
+        viewModel.createAgent(
+            name = "هدف التحقق",
+            role = AgentRole.CODER,
+            description = "",
+            systemPrompt = "",
+            capabilities = setOf(CapabilityType.LLM_GENERATION)
+        )
+        awaitUntil { viewModel.state.value.activeAgent?.identity?.name == "هدف التحقق" }
+        val target = viewModel.state.value.activeAgent!!
+
+        // A blank name is refused…
+        viewModel.updateAgent(
+            agentId = target.identity.id.value,
+            name = "   ",
+            role = AgentRole.CODER,
+            description = "",
+            systemPrompt = "",
+            capabilities = setOf(CapabilityType.LLM_GENERATION)
+        )
+        assertEquals(
+            "الاسم وقدرة واحدة على الأقل مطلوبان.",
+            viewModel.state.value.errorMessage
+        )
+        // …and an empty capability contract is refused too (fail-closed
+        // execution — an agent with no capabilities is a dead contract).
+        viewModel.clearErrorMessage()
+        viewModel.updateAgent(
+            agentId = target.identity.id.value,
+            name = "اسم سليم",
+            role = AgentRole.CODER,
+            description = "",
+            systemPrompt = "",
+            capabilities = emptySet()
+        )
+        assertEquals(
+            "الاسم وقدرة واحدة على الأقل مطلوبان.",
+            viewModel.state.value.errorMessage
+        )
+        // Neither write landed: the durable row still has the original name.
+        kotlinx.coroutines.runBlocking {
+            val durable = registry.listAgents().first { it.identity.id == target.identity.id }
+            assertEquals("هدف التحقق", durable.identity.name)
+        }
+    }
 }
