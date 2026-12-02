@@ -2,6 +2,11 @@ package com.example.convergence
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.application.usecases.WorkspaceEntryMoveService
+import com.example.domain.core.Outcome
+import com.example.domain.core.storage.StorageFailure
+import com.example.domain.core.storage.WorkspaceFileEntry
+import com.example.domain.ports.storage.WorkspaceStoragePort
 import com.example.domain.core.session.TurnAttachment
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.infrastructure.persistence.TurnAttachmentJsonCodec
@@ -42,7 +47,7 @@ import java.util.concurrent.ConcurrentHashMap
 class WorkspaceEntryMoveServiceTest {
 
     /** Directory-aware in-memory port: prefix moves, prefix existence. */
-    private class FakeDirectoryAwareStorage : com.example.domain.ports.storage.WorkspaceStoragePort {
+    private class FakeDirectoryAwareStorage : WorkspaceStoragePort {
         private val files = ConcurrentHashMap<String, String>()
         private val dirs = ConcurrentHashMap<String, Boolean>() // directory markers
         /** When non-null, moveFile to THIS destination fails (commit-phase probe). */
@@ -53,36 +58,36 @@ class WorkspaceEntryMoveServiceTest {
         private fun keysUnder(projectId: Long, prefix: String): List<String> =
             files.keys.filter { it.startsWith("$projectId/$prefix/") }
 
-        override suspend fun readFile(projectId: Long, relativePath: String): com.example.domain.core.Outcome<String, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun readFile(projectId: Long, relativePath: String): Outcome<String, StorageFailure> {
             val content = files[key(projectId, relativePath)]
-            return if (content == null) com.example.domain.core.Outcome.Error(com.example.domain.core.storage.StorageFailure.FileNotFound(relativePath))
-            else com.example.domain.core.Outcome.Success(content)
+            return if (content == null) Outcome.Error(StorageFailure.FileNotFound(relativePath))
+            else Outcome.Success(content)
         }
 
-        override suspend fun readFileBytes(projectId: Long, relativePath: String): com.example.domain.core.Outcome<ByteArray, com.example.domain.core.storage.StorageFailure> =
+        override suspend fun readFileBytes(projectId: Long, relativePath: String): Outcome<ByteArray, StorageFailure> =
             when (val read = readFile(projectId, relativePath)) {
-                is com.example.domain.core.Outcome.Success -> com.example.domain.core.Outcome.Success(read.value.toByteArray(Charsets.UTF_8))
-                is com.example.domain.core.Outcome.Error -> com.example.domain.core.Outcome.Error(read.failure)
-                is com.example.domain.core.Outcome.Degraded -> com.example.domain.core.Outcome.Degraded(
+                is Outcome.Success -> Outcome.Success(read.value.toByteArray(Charsets.UTF_8))
+                is Outcome.Error -> Outcome.Error(read.failure)
+                is Outcome.Degraded -> Outcome.Degraded(
                     read.partialValue?.toByteArray(Charsets.UTF_8),
                     read.reason,
                     read.diagnosticMessage
                 )
             }
 
-        override suspend fun writeFile(projectId: Long, relativePath: String, content: String): com.example.domain.core.Outcome<Unit, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun writeFile(projectId: Long, relativePath: String, content: String): Outcome<Unit, StorageFailure> {
             files[key(projectId, relativePath)] = content
-            return com.example.domain.core.Outcome.Success(Unit)
+            return Outcome.Success(Unit)
         }
 
-        override suspend fun moveFile(projectId: Long, fromPath: String, toPath: String): com.example.domain.core.Outcome<Unit, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun moveFile(projectId: Long, fromPath: String, toPath: String): Outcome<Unit, StorageFailure> {
             val fromKey = key(projectId, fromPath)
             val toKey = key(projectId, toPath)
-            failMoveTo?.let { if (toPath == it) return com.example.domain.core.Outcome.Error(com.example.domain.core.storage.StorageFailure.AccessDenied(toPath, "محاكاة فشل القرص في مرحلة الإتمام.")) }
+            failMoveTo?.let { if (toPath == it) return Outcome.Error(StorageFailure.AccessDenied(toPath, "محاكاة فشل القرص في مرحلة الإتمام.")) }
             return when {
                 files.containsKey(fromKey) -> {
                     files[toKey] = files.remove(fromKey)!!
-                    com.example.domain.core.Outcome.Success(Unit)
+                    Outcome.Success(Unit)
                 }
                 dirs.containsKey(fromKey) || keysUnder(projectId, fromPath).isNotEmpty() -> {
                     // Directory move: move every file under the prefix.
@@ -92,29 +97,29 @@ class WorkspaceEntryMoveServiceTest {
                     }
                     dirs.remove(fromKey)
                     dirs[toKey] = true
-                    com.example.domain.core.Outcome.Success(Unit)
+                    Outcome.Success(Unit)
                 }
-                else -> com.example.domain.core.Outcome.Error(com.example.domain.core.storage.StorageFailure.FileNotFound(fromPath))
+                else -> Outcome.Error(StorageFailure.FileNotFound(fromPath))
             }
         }
 
-        override suspend fun copyFile(projectId: Long, fromPath: String, toPath: String): com.example.domain.core.Outcome<Unit, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun copyFile(projectId: Long, fromPath: String, toPath: String): Outcome<Unit, StorageFailure> {
             files[key(projectId, toPath)] = files[key(projectId, fromPath)]
-                ?: return com.example.domain.core.Outcome.Error(com.example.domain.core.storage.StorageFailure.FileNotFound(fromPath))
-            return com.example.domain.core.Outcome.Success(Unit)
+                ?: return Outcome.Error(StorageFailure.FileNotFound(fromPath))
+            return Outcome.Success(Unit)
         }
 
-        override suspend fun listFiles(projectId: Long, subDirectory: String?): com.example.domain.core.Outcome<List<com.example.domain.core.storage.WorkspaceFileEntry>, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun listFiles(projectId: Long, subDirectory: String?): Outcome<List<WorkspaceFileEntry>, StorageFailure> {
             val prefix = subDirectory?.trimEnd('/')?.plus("/") ?: ""
             val names = files.keys.filter { it.startsWith("$projectId/$prefix") }
                 .map { it.removePrefix("$projectId/$prefix") }
-            return com.example.domain.core.Outcome.Success(names.map { com.example.domain.core.storage.WorkspaceFileEntry(it, false) })
+            return Outcome.Success(names.map { WorkspaceFileEntry(it, false) })
         }
 
-        override suspend fun deleteFile(projectId: Long, relativePath: String): com.example.domain.core.Outcome<Unit, com.example.domain.core.storage.StorageFailure> {
+        override suspend fun deleteFile(projectId: Long, relativePath: String): Outcome<Unit, StorageFailure> {
             val k = key(projectId, relativePath)
             val removed = files.keys.removeAll { it == k || it.startsWith("$k/") }
-            return if (removed) com.example.domain.core.Outcome.Success(Unit) else com.example.domain.core.Outcome.Error(com.example.domain.core.storage.StorageFailure.FileNotFound(relativePath))
+            return if (removed) Outcome.Success(Unit) else Outcome.Error(StorageFailure.FileNotFound(relativePath))
         }
 
         override suspend fun fileExists(projectId: Long, relativePath: String): Boolean {
@@ -137,7 +142,7 @@ class WorkspaceEntryMoveServiceTest {
 
     private lateinit var db: AppDatabase
     private lateinit var storage: FakeDirectoryAwareStorage
-    private lateinit var service: com.example.application.usecases.WorkspaceEntryMoveService
+    private lateinit var service: WorkspaceEntryMoveService
 
     private val projectId = 1L
 
@@ -148,7 +153,7 @@ class WorkspaceEntryMoveServiceTest {
             .allowMainThreadQueries()
             .build()
         storage = FakeDirectoryAwareStorage()
-        service = com.example.application.usecases.WorkspaceEntryMoveService(db, storage)
+        service = WorkspaceEntryMoveService(db, storage)
     }
 
     @After
@@ -239,8 +244,8 @@ class WorkspaceEntryMoveServiceTest {
     fun `moving a folder rebinds artifacts versions and turn attachments`() = runBlocking {
         seedRecordedReferences()
         val outcome = service.moveEntry(projectId, "attachments/folder_1", "attachments/renamed")
-        assertTrue(outcome is com.example.domain.core.Outcome.Success)
-        assertTrue((outcome as com.example.domain.core.Outcome.Success).value > 0)
+        assertTrue(outcome is Outcome.Success)
+        assertTrue((outcome as Outcome.Success).value > 0)
 
         // Disk: the whole tree moved.
         assertEquals("content-a", storage.content(projectId, "attachments/renamed/a.txt"))
@@ -275,7 +280,7 @@ class WorkspaceEntryMoveServiceTest {
     fun `a single file move rebinds the exact reference`() = runBlocking {
         seedRecordedReferences()
         val outcome = service.moveEntry(projectId, "notes.md", "renamed-notes.md")
-        assertTrue(outcome is com.example.domain.core.Outcome.Success)
+        assertTrue(outcome is Outcome.Success)
         assertEquals("notes", storage.content(projectId, "renamed-notes.md"))
         assertEquals("renamed-notes.md", db.artifactDao().byId("art-c")?.storageUri)
         // The folder references stay untouched.
@@ -287,7 +292,7 @@ class WorkspaceEntryMoveServiceTest {
         seedRecordedReferences()
         // "notes.md" exists at the root — moving the folder to it must fail.
         val outcome = service.moveEntry(projectId, "attachments/folder_1", "notes.md")
-        assertTrue(outcome is com.example.domain.core.Outcome.Error)
+        assertTrue(outcome is Outcome.Error)
         // Disk unchanged.
         assertEquals("content-a", storage.content(projectId, "attachments/folder_1/a.txt"))
         // DB unchanged.
@@ -298,7 +303,7 @@ class WorkspaceEntryMoveServiceTest {
     fun `moving into own subtree is refused`() = runBlocking {
         seedRecordedReferences()
         val outcome = service.moveEntry(projectId, "attachments/folder_1", "attachments/folder_1/inside")
-        assertTrue(outcome is com.example.domain.core.Outcome.Error)
+        assertTrue(outcome is Outcome.Error)
         assertEquals("content-a", storage.content(projectId, "attachments/folder_1/a.txt"))
         assertEquals("attachments/folder_1/a.txt", db.artifactDao().byId("art-a")?.storageUri)
     }
@@ -309,7 +314,7 @@ class WorkspaceEntryMoveServiceTest {
         // The final commit rename fails (the staging rename still succeeds).
         storage.failMoveTo = "attachments/renamed"
         val outcome = service.moveEntry(projectId, "attachments/folder_1", "attachments/renamed")
-        assertTrue(outcome is com.example.domain.core.Outcome.Error)
+        assertTrue(outcome is Outcome.Error)
 
         // The compensation restored EVERYTHING: the disk tree is back…
         assertEquals("content-a", storage.content(projectId, "attachments/folder_1/a.txt"))
