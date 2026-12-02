@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -98,6 +99,12 @@ fun TasksScreen(
     // the durable library and the resume surface left the shared UiState;
     // this screen composes on the feature's own state (its owner).
     workflowsViewModel: com.example.presentation.viewmodel.WorkflowsViewModel,
+    /**
+     * D-FIW-8 (continuation round 2) — opens the unified execution center
+     * for one task row (navigates to EXECUTION_DETAIL/<taskId>). Null =
+     * the board's open affordance is honestly absent in this host.
+     */
+    onOpenExecutionDetail: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // ADR-6 slice 7: the step-agent assignment reads the agents feature's
@@ -145,7 +152,8 @@ fun TasksScreen(
                     TaskBoardCard(
                         board = board,
                         resumingTaskId = resumingTaskId,
-                        onResume = tasksViewModel::resume
+                        onResume = tasksViewModel::resume,
+                        onOpenExecutionDetail = onOpenExecutionDetail
                     )
                 }
             }
@@ -902,7 +910,8 @@ private fun ResumableWorkflowsCard(
 private fun TaskBoardCard(
     board: List<com.example.presentation.viewmodel.TasksViewModel.TaskRow>,
     resumingTaskId: String?,
-    onResume: (String) -> Unit
+    onResume: (String) -> Unit,
+    onOpenExecutionDetail: ((String) -> Unit)? = null
 ) {
     Card(
         modifier = Modifier
@@ -937,7 +946,22 @@ private fun TaskBoardCard(
                         .fillMaxWidth()
                         .padding(vertical = 3.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .let { base ->
+                                // D-FIW-8: the whole row is the center's
+                                // entry point — the task id is the REAL id.
+                                if (onOpenExecutionDetail != null) {
+                                    base.then(
+                                        Modifier.clickable(
+                                            onClickLabel = "فتح مركز التنفيذ"
+                                        ) { onOpenExecutionDetail(row.id) }
+                                    )
+                                } else base
+                            }
+                            .testTag("task_board_row_${row.id}")
+                    ) {
                         Text(
                             text = row.title.ifBlank { row.id },
                             style = MaterialTheme.typography.bodyMedium,
@@ -949,6 +973,19 @@ private fun TaskBoardCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    if (onOpenExecutionDetail != null) {
+                        IconButton(
+                            onClick = { onOpenExecutionDetail(row.id) },
+                            modifier = Modifier.size(28.dp).testTag("btn_open_execution_detail_${row.id}")
+                        ) {
+                            Icon(
+                                Icons.Default.Timeline,
+                                contentDescription = "فتح مركز التنفيذ",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                     if (row.isResumable) {
                         Button(

@@ -50,6 +50,12 @@ class ExecutionDetailViewModel(
     private val operationRegistry: OperationRegistry?,
     private val appContext: Context?,
     private val artifactService: ArtifactService? = null,
+    /**
+     * D-FIW-8 continuation — the ACTIVE workspace scope (null = no
+     * workspace yet / legacy build): the detail load is workspace-gated so
+     * another workspace's execution is an honest not-found, never a leak.
+     */
+    private val activeWorkspaceId: suspend () -> String? = { null },
     private val taskId: String
 ) : ViewModel() {
 
@@ -113,7 +119,8 @@ class ExecutionDetailViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val snapshot = runCatching { inspection.executionDetail(taskId) }.getOrNull()
+            val scope = runCatching { activeWorkspaceId() }.getOrNull()
+            val snapshot = runCatching { inspection.executionDetail(taskId, scope) }.getOrNull()
             _state.value = _state.value.copy(
                 isLoading = false,
                 notFound = snapshot == null,

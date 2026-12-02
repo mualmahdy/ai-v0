@@ -83,6 +83,9 @@ fun UnifiedActivityFeedScreen(
 ) {
     val executionTrace by viewModel.activeExecutionTrace.collectAsState()
     val auditEvents by viewModel.recentAuditEvents.collectAsState()
+    // D-FIW-8 (continuation round 2): the owning task id of the active
+    // execution — the feed's entry point into the unified execution center.
+    val activeExecutionTaskId by viewModel.activeExecutionTaskId.collectAsState()
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.ENGLISH) }
@@ -132,7 +135,33 @@ fun UnifiedActivityFeedScreen(
                         SectionHeader(
                             icon = Icons.Default.Timeline,
                             title = "آثار التنفيذ (Execution Trace)",
-                            subtitle = "خطوات حقيقية من جدول التتبع الدائم"
+                            subtitle = "خطوات حقيقية من جدول التتبع الدائم",
+                            // D-FIW-8: the trace section opens the unified
+                            // execution center for the execution it shows —
+                            // only when the owning task id is REALLY known.
+                            trailing = activeExecutionTaskId?.let { taskId ->
+                                {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            onNavigate(
+                                                com.example.presentation.ui.navigation.WorkspaceRoutes
+                                                    .executionDetail(taskId)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("btn_activity_open_execution_center")
+                                    ) {
+                                        androidx.compose.material3.Icon(
+                                            androidx.compose.material.icons.Icons.Default.Timeline,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        androidx.compose.material3.Text(
+                                            "مركز التنفيذ",
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                    }
+                                }
+                            }
                         )
                     }
                     // HOTFIX (Activity crash after the first conversation):

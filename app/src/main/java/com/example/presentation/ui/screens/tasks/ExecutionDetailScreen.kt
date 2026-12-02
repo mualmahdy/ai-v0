@@ -513,12 +513,35 @@ private fun UsageCostCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
             HonestEmpty("لا قيود استخدام/تكلفة مُسجَّلة لهذا التنفيذ.")
         } else {
             KeyValueRow("قيود الدفتر", "${snap.ledger.size}")
-            when {
-                snap.knownCostMicro != null -> KeyValueRow(
-                    "التكلفة المعروفة",
-                    formatMicro(snap.knownCostMicro, snap.knownCostCurrency ?: "USD")
-                )
-                else -> KeyValueRow("التكلفة المعروفة", "لا قيد بتكلفة معروفة")
+
+            // D-FIW-4/10 continuation: the per-currency ACTUAL/ESTIMATED
+            // split — currencies NEVER merge into one number, an estimate
+            // never wears the "actual" label, UNKNOWN stays counted.
+            if (snap.costTotals.isNotEmpty()) {
+                snap.costTotals.forEach { totals ->
+                    if (totals.actualMicro > 0) {
+                        KeyValueRow(
+                            "التكلفة الفعلية (${totals.currency})",
+                            formatMicro(totals.actualMicro, totals.currency)
+                        )
+                    }
+                    if (totals.estimatedMicro > 0) {
+                        KeyValueRow(
+                            "التكلفة التقديرية (${totals.currency})",
+                            formatMicro(totals.estimatedMicro, totals.currency)
+                        )
+                    }
+                }
+                if (snap.costTotals.size > 1) {
+                    Text(
+                        text = "عملات متعددة — كل عملة معروضة بمجموعها المستقل، دون دمج.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    )
+                }
+            } else {
+                KeyValueRow("التكلفة الفعلية", "لا قيد بتكلفة فعلية معروفة")
             }
             if (snap.unknownCostEntries > 0) {
                 KeyValueRow(

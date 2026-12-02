@@ -440,4 +440,102 @@ class ExecutionInspectionServiceTest {
         assertEquals("PENDING", snap.approvals.first().resolution)
         assertEquals("APPROVED", snap.approvals.last().resolution)
     }
+
+    // ------------------------------------------------------------------
+    // D-FIW-8 continuation (round 2) — scope gate + currency/estimate split
+    // ------------------------------------------------------------------
+
+    /** A known ledger row with explicit amount/status/currency. */
+    private suspend fun ledgerRow(
+        id: String,
+        amountMicro: Long?,
+        currency: String,
+        costStatus: String,
+        isEstimate: Boolean
+    ) {
+        db.costLedgerEntryDao().insert(
+            CostLedgerEntryEntity(
+                id = id,
+                executionId = executionId,
+                taskId = taskId,
+                workspaceId = workspaceId,
+                agentId = agentId,
+                providerId = "prov",
+                serviceId = "svc",
+                modelId = "model-x",
+                resourceId = "res",
+                inputTokens = 10,
+                outputTokens = 5,
+                cachedTokens = 0,
+                totalTokens = 15,
+                isEstimate = isEstimate,
+                appliedInputPriceMicroPerMillion = null,
+                appliedOutputPriceMicroPerMillion = null,
+                appliedCachedInputPriceMicroPerMillion = null,
+                appliedPricingVersion = null,
+                costAmountMicro = amountMicro,
+                currency = currency,
+                costStatus = costStatus,
+                billingClass = "PAID",
+                timestampEpochMs = 50
+            )
+        )
+    }
+
+    @Test
+    fun `a foreign workspace task is an honest not-found under the scope gate`() = runBlocking {
+        seedFullExecution()
+        // Without a scope the row is visible (legacy/global read authority).
+        assertNotNull(service.executionDetail(taskId))
+        // With ANOTHER workspace's scope the row is invisible — the scope
+        // gate never leaks executions, approvals or costs cross-workspace.
+        assertNull(service.executionDetail(taskId, expectedWorkspaceId = "ws-other"))
+        // The OWN workspace sees it.
+        assertNotNull(service.executionDetail(taskId, expectedWorkspaceId = workspaceId))
+    }
+
+    @Test
+    fun `mixed currencies never merge into one number`() = runBlocking {
+        seedFullExecution()
+        // +3.00 EUR ACTUAL on top of the 2.00 USD ACTUAL row.
+        ledgerRow("cle-eur", 3_000_000, "EUR", "ACTUAL", isEstimate = false)
+        val snap = service.executionDetail(taskId)
+        assertTrue(snap != null)
+        snap ?: return@runBlocking
+        // Two per-currency splits, each with its OWN actual total.
+        assertEquals(2, snap.costTotals.size)
+        val usd = snap.costTotals.first { it.currency == "USD" }
+        val eur = snap.costTotals.first { it.currency == "EUR" }
+        assertEquals(2_000_000L, usd.actualMicro)
+        assertEquals(3_000_000L, eur.actualMicro)
+        // The merged single number is honestly NULL — never 5.00 "USD".
+        assertNull(snap.knownCostMicro)
+        assertNull(snap.knownCostCurrency)
+    }
+
+    @Test
+    fun `estimated costs stay separate from actual costs`() = runBlocking {
+        seedFullExecution()
+        // +0.50 USD ESTIMATED (a pre-execution estimate, never an actual).
+        ledgerRow("cle-est", 500_000, "USD", "ESTIMATED", isEstimate = true)
+        val snap = service.executionDetail(taskId)
+        assertTrue(snap != null)
+        snap ?: return@runBlocking
+        val usd = snap.costTotals.first { it.currency == "USD" }
+        assertEquals(2_000_000L, usd.actualMicro)
+        assertEquals(500_000L, usd.estimatedMicro)
+        // The ACTUAL total never absorbs the estimate.
+        assertEquals(2_000_000L, snap.knownCostMicro)
+        assertEquals(500_000L, snap.estimatedCostMicro)
+    }
+
+    @Test
+    fun `the reverse lookup resolves the owning task of an execution`() = runBlocking {
+        seedFullExecution()
+        assertEquals(taskId, service.taskIdForExecution(executionId, workspaceId))
+        // A foreign workspace never resolves another workspace's execution.
+        assertNull(service.taskIdForExecution(executionId, "ws-other"))
+        // An unknown execution id stays null (honest).
+        assertNull(service.taskIdForExecution("exec-unknown", workspaceId))
+    }
 }
