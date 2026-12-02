@@ -63,4 +63,15 @@ interface HumanApprovalRequestDao {
     /** CLOSURE §10 (Governance Center): the FULL decision history. */
     @Query("SELECT * FROM human_approval_requests ORDER BY requestedAtEpochMs DESC LIMIT :limit")
     suspend fun recentHistory(limit: Int = 200): List<HumanApprovalRequestEntity>
+
+    /**
+     * D-FIW-8 (Execution Center): EVERY approval of one execution — pending
+     * first (by request time), then the resolved history. The executionId
+     * index already exists (P1-15); query-only, no schema change.
+     */
+    @Query(
+        "SELECT * FROM human_approval_requests WHERE executionId = :executionId " +
+            "ORDER BY (resolution = 'PENDING') DESC, requestedAtEpochMs ASC"
+    )
+    suspend fun forExecution(executionId: String): List<HumanApprovalRequestEntity>
 }
