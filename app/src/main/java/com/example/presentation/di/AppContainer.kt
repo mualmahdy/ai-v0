@@ -1342,10 +1342,27 @@ class AppContainer(context: Context) {
         )
     }
 
+    /**
+     * D-FIW-1 (FIW Stage 5 + continuation round 2): the PRODUCTION
+     * isolated-runner port instance — the honest-unavailable adapter. Wired
+     * into [codingToolchainService] below so every run_code/run_tests
+     * submission rides the REAL contract: an explicit refusal + the
+     * scope-bound audit trail, never a fabricated run and never a silent
+     * bypass through an ungoverned path. A future real runner replaces this
+     * binding with ZERO interface change.
+     */
+    val isolatedExecutionRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort by lazy {
+        com.example.infrastructure.tools.HonestUnavailableRunnerAdapter(database)
+    }
+
     val codingToolchainService: CodingToolchainService by lazy {
         CodingToolchainService(
             admission = admissionControlService,
-            workspaceStorage = workspaceStorage
+            workspaceStorage = workspaceStorage,
+            // D-FIW-1 continuation: the production runner contract is wired
+            // — an unavailable runner REFUSES through the contract (with the
+            // audit row), which the toolchain surfaces honestly.
+            isolatedRunner = isolatedExecutionRunner
         )
     }
 
@@ -1642,6 +1659,35 @@ class AppContainer(context: Context) {
     }
 
     /**
+     * D-FIW-8 (FIW Stage 4 + continuation round 2): the unified execution
+     * center's read-only aggregation authority — ONE service joining the
+     * records the system ACTUALLY persisted for a single execution, with
+     * the workspace scope gate and the per-currency ACTUAL/ESTIMATED cost
+     * split. Wired into [ExecutionDetailViewModelFactory] below — the
+     * center is reachable from the Tasks board, the live chat banner and
+     * the activity feed (see WorkspaceRoutes.EXECUTION_DETAIL).
+     */
+    val executionInspectionService: com.example.application.execution.ExecutionInspectionService by lazy {
+        com.example.application.execution.ExecutionInspectionService(database)
+    }
+
+    /**
+     * D-FIW-10 (continuation round 2) — the model picker's honest economic
+     * card authority (pricing precedence MODEL > SERVICE > PROVIDER with
+     * the resource's DISCOVERED offering id, entitlement applicability,
+     * context window, configured rate limits). Wired into
+     * [ProvidersViewModelFactory] below — the model picker row now renders
+     * the REAL card instead of a hardcoded «غير مسجل» line.
+     */
+    val modelEconomicsProjectionService: com.example.application.budget.ModelEconomicsProjectionService by lazy {
+        com.example.application.budget.ModelEconomicsProjectionService(
+            database = database,
+            economics = economicGovernanceService,
+            entitlementManagement = entitlementManagementService
+        )
+    }
+
+    /**
      * GAP-11 (Design Closure 2026) — workspace-scoped task board read
      * authority for the tasks surface (TaskDao.getAllTasksFlow /
      * getTasksForWorkspaceFlow previously had zero production callers).
@@ -1786,6 +1832,18 @@ class AppContainer(context: Context) {
 
     val manageWorkspaceFilesUseCase: ManageWorkspaceFilesUseCase by lazy {
         ManageWorkspaceFilesUseCase(workspaceStorage)
+    }
+
+    /**
+     * D-FIW-7 (FIW Stage 2 + continuation round 2): the REFERENCE-REBINDING
+     * move authority — the Files surface's rename/move path routes through
+     * THIS service (never a bare disk move again: a rename through
+     * moveProjectFile alone left every recorded artifact/version/turn
+     * reference silently broken). Recoverable: the durable move-state rows
+     * (DB v30) + the bootstrap recovery pass.
+     */
+    val workspaceEntryMoveService: com.example.application.usecases.WorkspaceEntryMoveService by lazy {
+        com.example.application.usecases.WorkspaceEntryMoveService(database, workspaceStorage)
     }
 
     // GAP-19 (Design Closure 2026, ADR-6 step 2): business rules extracted
@@ -2291,6 +2349,22 @@ class AppContainer(context: Context) {
             // (previously this recovery surface had zero callers).
             runCatching { projectTransferCoordinator.reconcileInterruptedOperations() }
                 .onFailure { recordBootstrapDegradation("TRANSFER_RECONCILIATION_FAILED", it) }
+            // D-FIW-7 (continuation round 2 — RECOVERABLE moves): every app
+            // start finishes or reverses any move interrupted mid-flight
+            // (the durable workspace_move_states rows of DB v30). The
+            // (recovered, failed) counts are surfaced as degradation
+            // diagnostics only — a FAILED row stays in the table as visible
+            // manual-attention evidence, never silently dropped.
+            runCatching { workspaceEntryMoveService.recoverInterruptedMoves() }
+                .onSuccess { counts ->
+                    if (counts.second > 0) {
+                        recordBootstrapDegradation(
+                            "MOVE_RECOVERY_MANUAL_ATTENTION",
+                            IllegalStateException("${counts.second} interrupted moves need manual attention (see workspace_move_states)")
+                        )
+                    }
+                }
+                .onFailure { recordBootstrapDegradation("MOVE_RECOVERY_SWEEP_FAILED", it) }
             runCatching { workflowPersistenceService.resumable() } // surfaces resumable workflows for the UI/log
                 .onFailure { recordBootstrapDegradation("WORKFLOW_RESUMABLE_SCAN_FAILED", it) }
             // GOVERNANCE PHASE: derive the initial radar snapshot AFTER the
@@ -2560,7 +2634,10 @@ class ActivityViewModelFactory(
             return com.example.presentation.viewmodel.ActivityViewModel(
                 telemetryPort = appContainer.telemetryPort,
                 workspaceRuntimeService = appContainer.workspaceRuntimeService,
-                studioSignals = studioSignalBus
+                studioSignals = studioSignalBus,
+                // D-FIW-8 (continuation round 2): the reverse lookup that
+                // powers the feed's "open execution center" affordance.
+                executionInspection = appContainer.executionInspectionService
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -2672,7 +2749,10 @@ class FilesViewModelFactory(
                 artifactService = appContainer.artifactService,
                 // STAGE 7: the phone-storage import rides the SAME governed
                 // transfer pipeline as chat attachments (uploads/ namespace).
-                workspaceImportCoordinator = appContainer.chatAttachmentCoordinator
+                workspaceImportCoordinator = appContainer.chatAttachmentCoordinator,
+                // D-FIW-7 (continuation round 2): the rename/move path rides
+                // the REFERENCE-REBINDING move service (recoverable moves).
+                workspaceEntryMoveService = appContainer.workspaceEntryMoveService
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -2895,7 +2975,14 @@ class ProvidersViewModelFactory(
         if (modelClass.isAssignableFrom(com.example.presentation.viewmodel.ProvidersViewModel::class.java)) {
             return com.example.presentation.viewmodel.ProvidersViewModel(
                 providerControlPlaneService = appContainer.providerControlPlaneService,
-                connectProviderUseCase = appContainer.connectProviderUseCase
+                connectProviderUseCase = appContainer.connectProviderUseCase,
+                // D-FIW-10 (continuation round 2): the honest economics card
+                // projection (the model picker row's real price/entitlement/
+                // context-window/rate-limit lines), workspace-scoped through
+                // the runtime's live active-workspace stream.
+                modelEconomics = appContainer.modelEconomicsProjectionService,
+                activeWorkspace = appContainer.workspaceRuntimeService.activeWorkspace
+                    .map { it?.id }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
@@ -2979,6 +3066,38 @@ class AppLockSettingsViewModelFactory(
                 appLockService = appContainer.appLockService,
                 authenticator = appContainer.appLockAuthenticator,
                 appContext = appContainer.appContext
+            ) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+    }
+}
+
+/**
+ * D-FIW-8 (continuation round 2) — the per-taskId factory of the unified
+ * execution center's ViewModel. ONE instance per taskId (the ViewModelStore
+ * keys it by "execution_detail_<taskId>"), so every entry point — the Tasks
+ * board, the live chat banner, the activity feed — reads the SAME snapshot
+ * behind the SAME route. The workspace scope provider is the container's
+ * workspace runtime (the honest gate: another workspace's execution is a
+ * not-found, never a leak).
+ */
+class ExecutionDetailViewModelFactory(
+    private val appContainer: AppContainer,
+    private val taskId: String
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(com.example.presentation.viewmodel.ExecutionDetailViewModel::class.java)) {
+            return com.example.presentation.viewmodel.ExecutionDetailViewModel(
+                inspection = appContainer.executionInspectionService,
+                orchestrator = appContainer.agentOrchestrator,
+                operationRegistry = appContainer.operationRegistry,
+                appContext = appContainer.appContext,
+                artifactService = appContainer.artifactService,
+                activeWorkspaceId = {
+                    appContainer.workspaceRuntimeService.awaitActiveWorkspaceId()
+                },
+                taskId = taskId
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

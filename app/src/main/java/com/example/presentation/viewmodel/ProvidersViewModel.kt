@@ -13,8 +13,14 @@ import com.example.domain.core.provider.offering.ServiceOffering
 import com.example.domain.core.resource.ResourceId
 import com.example.domain.core.resource.ResourceRecord
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -44,9 +50,18 @@ import kotlinx.coroutines.launch
  * then immediately re-test the connection and promote the service's
  * materialized resources — entering a key ACTIVATES the provider).
  */
+@kotlinx.coroutines.ExperimentalCoroutinesApi
 class ProvidersViewModel(
     private val providerControlPlaneService: ProviderControlPlaneService,
-    private val connectProviderUseCase: ConnectProviderUseCase? = null
+    private val connectProviderUseCase: ConnectProviderUseCase? = null,
+    /**
+     * D-FIW-10 (continuation round 2) — the honest economics card
+     * projection authority (null = the model picker renders its honest
+     * «غير متاح في هذا البناء» line, never a fabricated card).
+     */
+    private val modelEconomics: com.example.application.budget.ModelEconomicsProjectionService? = null,
+    /** The active workspace scope (the entitlements' applicability gate). */
+    private val activeWorkspace: kotlinx.coroutines.flow.Flow<String?>? = null
 ) : ViewModel() {
 
     data class ProvidersUiState(
@@ -98,6 +113,38 @@ class ProvidersViewModel(
 
     private val _state = MutableStateFlow(ProvidersUiState())
     val state: StateFlow<ProvidersUiState> = _state.asStateFlow()
+
+    /**
+     * D-FIW-10 (continuation round 2) — the per-resource HONEST economics
+     * card map, keyed by resourceId, projected over the REAL stores
+     * (pricing chain with MODEL>SERVICE>PROVIDER precedence, recorded
+     * entitlements with the engine's conservative remaining, the discovered
+     * context window, the CONFIGURED rate limits only). Live: re-projected
+     * when the materialized resources or the active workspace change.
+     * Absent authority ⇒ an EMPTY map and the picker says so honestly.
+     */
+    val modelEconomicsCards: StateFlow<Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard>> =
+        combine(
+            state.map { it.materializedResources },
+            activeWorkspace ?: flowOf(null)
+        ) { resources, ws -> resources to ws }
+            .mapLatest { (resources, ws) ->
+                val economics = modelEconomics
+                if (economics == null) {
+                    emptyMap()
+                } else {
+                    val llm = resources.filter {
+                        it.resourceType == com.example.domain.core.resource.ResourceType.LLM
+                    }
+                    runCatching { economics.project(ws, llm) }
+                        .getOrDefault(emptyMap())
+                }
+            }
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5_000),
+                emptyMap()
+            )
 
     init {
         // The control-plane live projections: providers / services /

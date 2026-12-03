@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -99,6 +100,12 @@ fun ChatWorkspace(
     activeSessionTitle: String?,
     sessions: List<ConversationSession>,
     llmResources: List<com.example.domain.core.resource.ResourceRecord>,
+    /**
+     * D-FIW-10 (continuation round 2) — the per-resource honest economics
+     * cards (providers feature VM's projection); empty = the authority is
+     * absent in this build and the rows say so honestly.
+     */
+    modelEconomicsCards: Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard> = emptyMap(),
     agents: List<com.example.domain.core.agent.AgentDefinition>,
     activeAgent: com.example.domain.core.agent.AgentDefinition?,
     isSessionBrowserOpen: Boolean,
@@ -131,6 +138,13 @@ fun ChatWorkspace(
     onNetworkPolicy: (com.example.domain.core.network.NetworkPolicy) -> Unit,
     onAutonomyPolicy: (com.example.domain.core.task.AutonomyPolicy) -> Unit,
     onCreateAgent: (String, com.example.domain.core.agent.AgentRole, String, String, Set<com.example.domain.core.capability.CapabilityType>) -> Unit,
+    /**
+     * D-FIW-9 (continuation round 2): the EDIT path — routes to
+     * AgentsViewModel.updateAgent (version-raising full-fidelity save,
+     * catalog refresh, active-agent swap when it matches). Null-default
+     * keeps older compositions honest.
+     */
+    onUpdateAgent: (String, String, com.example.domain.core.agent.AgentRole, String, String, Set<com.example.domain.core.capability.CapabilityType>) -> Unit = { _, _, _, _, _, _ -> },
     onDeleteAgent: (String) -> Unit,
     /** ---- Task-2 capability wiring ---- */
     onOpenCapabilities: () -> Unit,
@@ -201,6 +215,9 @@ fun ChatWorkspace(
     var settingsSheetOpen by rememberSaveable { mutableStateOf(false) }
     var agentBuilderOpen by rememberSaveable { mutableStateOf(false) }
     var deleteAgentTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    // D-FIW-9 (continuation round 2): the EDIT target — the agent definition
+    // the builder dialog edits (null = the create mode).
+    var editAgentTarget by remember { mutableStateOf<com.example.domain.core.agent.AgentDefinition?>(null) }
     var deleteSessionTarget by rememberSaveable { mutableStateOf<String?>(null) }
     // FRONTIER RENAME: the session being renamed + its draft title (survives
     // rotation mid-edit — rememberSaveable like the delete target).
@@ -492,6 +509,13 @@ fun ChatWorkspace(
                 state = state,
                 capabilityState = capabilityState,
                 agentName = activeAgent?.identity?.name,
+                // D-FIW-8 (continuation round 2): the live card's entry point
+                // into the unified execution center.
+                onOpenExecutionDetail = { taskId ->
+                    onNavigate(
+                        com.example.presentation.ui.navigation.WorkspaceRoutes.executionDetail(taskId)
+                    )
+                },
                 modifier = Modifier
                     .width(panePolicy.contextPaneWidthDp.coerceAtLeast(1).dp)
                     .fillMaxHeight()
@@ -563,11 +587,17 @@ fun ChatWorkspace(
             selectedModelResourceId = state.selectedModelResourceId,
             selectedModelDisplayName = state.selectedModelDisplayName,
             onSelectModel = onSelectModel,
+            // D-FIW-10 (continuation round 2): the REAL economics card of
+            // each row — the providers feature VM's projection.
+            economicsCards = modelEconomicsCards,
             agents = agents,
             activeAgentId = activeAgent?.identity?.id?.value,
             onSelectAgent = onSelectAgent,
             onDeleteAgentRequest = { deleteAgentTarget = it },
             onBuildAgent = { agentBuilderOpen = true },
+            // D-FIW-9 (continuation round 2): the EDIT path entry — opens the
+            // builder dialog PREFILLED with the existing definition.
+            onEditAgent = { editAgentTarget = it },
             onDismiss = { contextSheetOpen = false }
         )
     }
@@ -764,13 +794,26 @@ fun ChatWorkspace(
         )
     }
 
-    if (agentBuilderOpen) {
+    if (agentBuilderOpen || editAgentTarget != null) {
         AgentBuilderDialog(
             onConfirm = { name, role, description, systemPrompt, capabilities ->
                 onCreateAgent(name, role, description, systemPrompt, capabilities)
                 agentBuilderOpen = false
             },
-            onDismiss = { agentBuilderOpen = false }
+            onDismiss = {
+                agentBuilderOpen = false
+                editAgentTarget = null
+            },
+            // D-FIW-9 (continuation round 2): the edit mode — the SAME dialog
+            // prefilled with the EXISTING definition; the confirm routes to
+            // the ViewModel's updateAgent (version raise + catalog refresh +
+            // active-agent swap). A failed save keeps the dialog open with
+            // the fields intact — the edit is never silently lost.
+            editTarget = editAgentTarget,
+            onUpdateAgent = { agentId, name, role, description, systemPrompt, capabilities ->
+                onUpdateAgent(agentId, name, role, description, systemPrompt, capabilities)
+                editAgentTarget = null
+            }
         )
     }
 
@@ -1241,6 +1284,8 @@ private fun ChatContextPane(
     state: StudioViewModel.StudioUiState,
     capabilityState: ChatCapabilitiesViewModel.ChatCapabilitiesUiState,
     agentName: String?,
+    /** D-FIW-8 (continuation round 2): opens the unified execution center. */
+    onOpenExecutionDetail: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -1284,6 +1329,24 @@ private fun ChatContextPane(
                         ContextRow("إجراءات", "${live.actionCount}")
                         ContextRow("أدوات", "${live.toolCount}")
                         ContextRow("المدة", "%.1fs".format((System.currentTimeMillis() - live.startedAtMs) / 1000.0))
+                        // D-FIW-8 (continuation round 2): the live card is an
+                        // entry point into the unified execution center — the
+                        // execution id here IS the ExecutionHost task id.
+                        androidx.compose.material3.TextButton(
+                            onClick = { onOpenExecutionDetail(live.executionId) },
+                            modifier = Modifier.fillMaxWidth().testTag("btn_open_execution_center_chat")
+                        ) {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Default.Timeline,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            androidx.compose.material3.Text(
+                                "فتح مركز التنفيذ",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }

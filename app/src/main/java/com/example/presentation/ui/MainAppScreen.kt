@@ -200,6 +200,13 @@ fun MainAppScreen(
     // settings privacy surface reads and writes the policy only).
     screenshotProtection: Boolean = true,
     onScreenshotProtection: (Boolean) -> Unit = {},
+    /**
+     * D-FIW-8 (continuation round 2) — the per-taskId factory provider of
+     * the unified execution center's ViewModel (null = the route renders
+     * its honest unavailable state, never a fabricated center). The shell
+     * composes it inside the EXECUTION_DETAIL route with the taskId arg.
+     */
+    executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -566,6 +573,8 @@ fun MainAppScreen(
                     onThemeMode = onThemeMode,
                     screenshotProtection = screenshotProtection,
                     onScreenshotProtection = onScreenshotProtection,
+                    // D-FIW-8: the execution center's per-taskId VM factory.
+                    executionDetailViewModelFactory = executionDetailViewModelFactory,
                     modifier = Modifier.weight(1f)
                 )
                 }
@@ -701,6 +710,8 @@ private fun WorkspaceNavHost(
     // STAGE 7 (user round 3): the screenshot-protection policy pair.
     screenshotProtection: Boolean = true,
     onScreenshotProtection: (Boolean) -> Unit = {},
+    /** D-FIW-8: the per-taskId execution-center VM factory provider. */
+    executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
     modifier: Modifier = Modifier
 ) {
     val navigate: (String) -> Unit = { route ->
@@ -835,6 +846,11 @@ private fun WorkspaceNavHost(
                 // ADR-6 slice 6: the builder/library/resume surface composes
                 // on the workflows feature VM — its owner.
                 workflowsViewModel = workflowsViewModel,
+                // D-FIW-8 (continuation round 2): the task board's rows open
+                // the unified execution center with the row's REAL task id.
+                onOpenExecutionDetail = { taskId ->
+                    navigate(WorkspaceRoutes.executionDetail(taskId))
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -934,6 +950,47 @@ private fun WorkspaceNavHost(
                 onNavigate = navigate,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        // ------------------------------------------------------------------
+        // D-FIW-8 (continuation round 2) — THE UNIFIED EXECUTION CENTER
+        // ROUTE: the graph's first (and only) path-argument destination.
+        // Entry points that reach it with the execution's REAL task id:
+        // the Tasks board rows, the chat surface's live-execution card and
+        // the activity feed's trace section. The detail VM is created per
+        // taskId (keyed in the ViewModelStore) through the container
+        // factory — workspace-scoped, so another workspace's execution is
+        // an honest not-found, never a leak.
+        // ------------------------------------------------------------------
+        composable(
+            route = WorkspaceRoutes.EXECUTION_DETAIL_PATTERN,
+            arguments = listOf(
+                androidx.navigation.navArgument("taskId") {
+                    type = androidx.navigation.NavType.StringType
+                }
+            )
+        ) { entry ->
+            val taskId = entry.arguments?.getString("taskId")
+            if (taskId.isNullOrBlank() || executionDetailViewModelFactory == null) {
+                // The defensive no-argument state (never a fabricated
+                // execution) — the screen's own honest fallback.
+                com.example.presentation.ui.screens.tasks.ExecutionDetailNotFound()
+            } else {
+                val detailViewModel: com.example.presentation.viewmodel.ExecutionDetailViewModel =
+                    androidx.lifecycle.viewmodel.compose.viewModel(
+                        key = "execution_detail_$taskId",
+                        factory = executionDetailViewModelFactory(taskId)
+                    )
+                com.example.presentation.ui.screens.tasks.ExecutionDetailScreen(
+                    viewModel = detailViewModel,
+                    onOpenSession = { sessionId ->
+                        studioViewModel.openSession(sessionId)
+                        navigate(WorkspaceRoutes.STUDIO)
+                    },
+                    onBack = { navController.popBackStack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }

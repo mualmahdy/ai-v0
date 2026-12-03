@@ -392,6 +392,13 @@ class MainActivity : FragmentActivity() {
                                     lifecycleScope.launch {
                                         appContainer.privacySettings.saveScreenshotProtection(enabled)
                                     }
+                                },
+                                // D-FIW-8 (continuation round 2): the unified
+                                // execution center's per-taskId VM factory —
+                                // the route composes it inside NavHost with
+                                // the taskId path argument.
+                                executionDetailViewModelFactory = { taskId ->
+                                    com.example.presentation.di.ExecutionDetailViewModelFactory(appContainer, taskId)
                                 }
                             )
                         }

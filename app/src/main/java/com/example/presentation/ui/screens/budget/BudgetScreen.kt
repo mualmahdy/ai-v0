@@ -99,6 +99,9 @@ fun BudgetScreen(
     val state by viewModel.state.collectAsState()
     val periodBalances by viewModel.periodBalances.collectAsState()
     val costByProvider by viewModel.costByProvider.collectAsState()
+    // D-FIW-4 (continuation round 2): the actual-cost dimensions — ONE
+    // atomic snapshot (model/agent/task).
+    val costDimensions by viewModel.costDimensions.collectAsState()
     val ledgerEntries by viewModel.ledgerEntries.collectAsState()
     val holds by viewModel.holds.collectAsState()
 
@@ -329,6 +332,41 @@ fun BudgetScreen(
         } else {
             items(costByProvider, key = { it.providerId }) { row ->
                 ProviderCostCard(row = row)
+            }
+        }
+
+        // ---------- D-FIW-4 (continuation round 2): the ACTUAL-cost
+        // dimensions (model / agent / task) — workspace-scoped,
+        // (dimKey, currency)-grouped, ACTUAL and ESTIMATED sums in
+        // SEPARATE fields, UNKNOWN counted. Currencies never merge.
+        item {
+            SectionTitle(text = "أبعاد التكلفة الفعلية (نطاق مساحة العمل)")
+        }
+        if (costDimensions.byModel.isEmpty() && costDimensions.byAgent.isEmpty() && costDimensions.byTask.isEmpty()) {
+            item {
+                HonestEmptyCard(
+                    text = "لا قيود تكلفة فعلية معزوّة في هذه المساحة بعد — " +
+                        "تظهر الأبعاد (النموذج/الوكيل/المهمة) عند أول استخدام موثّق."
+                )
+            }
+        } else {
+            if (costDimensions.byModel.isNotEmpty()) {
+                item { DimensionSectionHeader("حسب النموذج") }
+                items(costDimensions.byModel, key = { "m_${it.dimKey}_${it.currency}" }) { row ->
+                    CostDimensionCard(row = row, dimKind = "النموذج")
+                }
+            }
+            if (costDimensions.byAgent.isNotEmpty()) {
+                item { DimensionSectionHeader("حسب الوكيل") }
+                items(costDimensions.byAgent, key = { "a_${it.dimKey}_${it.currency}" }) { row ->
+                    CostDimensionCard(row = row, dimKind = "الوكيل")
+                }
+            }
+            if (costDimensions.byTask.isNotEmpty()) {
+                item { DimensionSectionHeader("حسب المهمة") }
+                items(costDimensions.byTask, key = { "t_${it.dimKey}_${it.currency}" }) { row ->
+                    CostDimensionCard(row = row, dimKind = "المهمة")
+                }
             }
         }
 
@@ -1450,6 +1488,77 @@ private fun HoldRow(hold: com.example.infrastructure.persistence.entities.Budget
                     )
                 }
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// D-FIW-4 (continuation round 2) — the ACTUAL-cost dimension cards
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun DimensionSectionHeader(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+    )
+}
+
+@Composable
+private fun CostDimensionCard(
+    row: com.example.infrastructure.persistence.dao.CostDimensionRow,
+    dimKind: String
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("budget_cost_dim_${row.dimKey}_${row.currency}"),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        )
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "$dimKind: ${row.dimKey}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                // The currency label rides the amount — currencies never
+                // merge across rows (each row is ONE currency's aggregate).
+                Text(
+                    text = microToText(row.knownCostMicro, row.currency),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (row.estimatedCostMicro > 0) {
+                Text(
+                    text = "تقديري منفصل: ${microToText(row.estimatedCostMicro, row.currency)} " +
+                        "(${row.estimatedEntries} قيداً تقديرياً) — غير مُدمج في الرقم الفعلي أعلاه.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+            if (row.unknownEntries > 0) {
+                Text(
+                    text = "${row.unknownEntries} قيداً بتكلفة غير معروفة — غير محسوبة لأنها غير مسجلة فعلياً.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = "${row.entries} قيداً · ${row.tokens} رمزاً",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

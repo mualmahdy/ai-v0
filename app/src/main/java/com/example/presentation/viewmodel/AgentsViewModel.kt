@@ -174,6 +174,89 @@ class AgentsViewModel(
         }
     }
 
+    /**
+     * D-FIW-9 (FIW Stage 6): EDITS an EXISTING agent definition through the
+     * canonical durable registry's versioned upsert ([AgentRegistryService.saveAgent]
+     * — full-fidelity, monotonic version bump) and re-registers the runtime
+     * copy so the next execution uses the edited contract.
+     *
+     * The user authors the SAME execution-contract fields the builder
+     * exposes (name/role/description/systemPrompt/capabilities). Everything
+     * else (budget, goals, networkRequirement, locality, authorityLevel,
+     * workspaceScope, enabled) is preserved VERBATIM — no silent rewrite.
+     *
+     * CANONICAL platform agents are REFUSED with the honest reason: their
+     * definitions are reconciled by [AgentRegistryService.ensureSeeded] on
+     * seed (a user edit would be silently clobbered later) — the same
+     * non-editable rule the delete path already applies.
+     */
+    fun updateAgent(
+        agentId: String,
+        name: String,
+        role: AgentRole,
+        description: String,
+        systemPrompt: String,
+        capabilities: Set<CapabilityType>
+    ) {
+        val registry = agentRegistryService ?: run {
+            _state.update { it.copy(errorMessage = "سجل الوكلاء الدائم غير متاح في هذا التكوين.") }
+            return
+        }
+        val current = _state.value.availableAgents.firstOrNull {
+            it.identity.id.value == agentId
+        } ?: run {
+            _state.update { it.copy(errorMessage = "لم يُعثر على الوكيل المطلوب تعديله في الكتالوج.") }
+            return
+        }
+        val canonicalIds = com.example.application.agent.CanonicalAgentCatalog.defaults
+            .map { it.identity.id.value }
+            .toSet()
+        if (agentId in canonicalIds) {
+            _state.update {
+                it.copy(
+                    errorMessage = "لا يمكن تعديل الوكيل المنصّي «${current.identity.name}» — " +
+                        "تعريفات المنصة تُوحَّد مركزياً عند التهيئة. أنشئ نسخة خاصة بك إن أردت تخصيصاً."
+                )
+            }
+            return
+        }
+        if (name.isBlank() || capabilities.isEmpty()) {
+            _state.update { it.copy(errorMessage = "الاسم وقدرة واحدة على الأقل مطلوبان.") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val edited = current.copy(
+                    identity = current.identity.copy(
+                        name = name.trim(),
+                        role = role,
+                        description = description.trim().ifBlank { role.displayName },
+                        systemPrompt = systemPrompt.trim().ifBlank { role.defaultSystemPrompt }
+                    ),
+                    allowedCapabilities = capabilities
+                )
+                val saved = registry.saveAgent(edited)
+                componentRegistry.registerAgent(saved)
+                saved
+            }.onSuccess { saved ->
+                _state.update { state ->
+                    state.copy(
+                        availableAgents = state.availableAgents.map {
+                            if (it.identity.id.value == agentId) saved else it
+                        },
+                        activeAgent = state.activeAgent
+                            ?.takeIf { it.identity.id.value == agentId }
+                            ?.let { saved }
+                            ?: state.activeAgent,
+                        diagnosticBanner = "تم حفظ تعديلات الوكيل «${saved.identity.name}» في السجل الدائم — يسري على التنفيذ القادم."
+                    )
+                }
+            }.onFailure { e ->
+                _state.update { it.copy(errorMessage = "تعذر حفظ تعديلات الوكيل: ${e.localizedMessage}") }
+            }
+        }
+    }
+
     /** The selection seam — the picked agent IS the executed agent. */
     fun selectAgent(agent: AgentDefinition) {
         _state.update { it.copy(activeAgent = agent) }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RateReview
@@ -216,11 +217,25 @@ fun ChatContextSheet(
     selectedModelResourceId: String?,
     selectedModelDisplayName: String?,
     onSelectModel: (String?, String?) -> Unit,
+    /**
+     * D-FIW-10 (continuation round 2) — the per-resource HONEST economics
+     * cards (keyed by resourceId) from [ModelEconomicsProjectionService]
+     * via the providers feature VM. Empty map = the projection authority
+     * is absent in this build — the rows say so honestly, never fabricate.
+     */
+    economicsCards: Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard> = emptyMap(),
     agents: List<AgentDefinition>,
     activeAgentId: String?,
     onSelectAgent: (AgentDefinition) -> Unit,
     onDeleteAgentRequest: (String) -> Unit,
     onBuildAgent: () -> Unit,
+    /**
+     * D-FIW-9 (continuation round 2): opens the agent editor (the SAME
+     * builder dialog, prefilled with the existing definition) for one
+     * NON-CANONICAL agent — canonical platform agents are refused by the
+     * VM (and honestly hidden here: they are centrally unified).
+     */
+    onEditAgent: (AgentDefinition) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -286,7 +301,8 @@ fun ChatContextSheet(
                         resources = llmResources,
                         selectedResourceId = selectedModelResourceId,
                         selectedDisplayName = selectedModelDisplayName,
-                        onSelect = onSelectModel
+                        onSelect = onSelectModel,
+                        economicsCards = economicsCards
                     )
                 }
 
@@ -296,7 +312,8 @@ fun ChatContextSheet(
                         activeAgentId = activeAgentId,
                         onSelect = onSelectAgent,
                         onDeleteRequest = onDeleteAgentRequest,
-                        onBuildAgent = onBuildAgent
+                        onBuildAgent = onBuildAgent,
+                        onEditRequest = onEditAgent
                     )
                 }
             }
@@ -307,13 +324,18 @@ fun ChatContextSheet(
 /**
  * The exact-model list (§7): Auto (the decision layer) + every
  * ENABLED/ACTIVE LLM resource, with the current binding visibly marked.
+ * D-FIW-10 (continuation round 2): each row renders its REAL economics
+ * card — the resolved price (precedence MODEL > SERVICE > PROVIDER), the
+ * active entitlements, the discovered context window and the CONFIGURED
+ * rate limits — instead of round 1's hardcoded «غير مسجل» line.
  */
 @Composable
 private fun ModelPickerList(
     resources: List<ResourceRecord>,
     selectedResourceId: String?,
     selectedDisplayName: String?,
-    onSelect: (String?, String?) -> Unit
+    onSelect: (String?, String?) -> Unit,
+    economicsCards: Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard> = emptyMap()
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -331,23 +353,10 @@ private fun ModelPickerList(
                 val label = record.metadata["displayName"]
                     ?: record.metadata["offeringId"]
                     ?: record.resourceId.value
+                val card = economicsCards[record.resourceId.value]
                 ModelPickerRowItem(
                     title = label,
-                    subtitle = buildString {
-                        append(if (record.isLocal) "محلي" else "سحابي")
-                        append(" • ")
-                        append(record.providerId)
-                        // FIW Stage 3 (honest economics): the offering/access
-                        // identity when known, and the honest pricing state —
-                        // UNKNOWN stays UNKNOWN with a pointer to the surface
-                        // where a VERIFIED price can be registered. Never a
-                        // fabricated "free" or invented number.
-                        record.metadata["offeringId"]?.let { offering ->
-                            append(" • العرض: ")
-                            append(offering)
-                        }
-                        append(" • السعر: غير مسجل — يمكن تسجيله مُتحقَّقاً من شاشة الميزانية")
-                    },
+                    subtitle = modelEconomicsSubline(record, card),
                     selected = record.resourceId.value == selectedResourceId,
                     onClick = { onSelect(record.resourceId.value, label) },
                     tag = "model_option_${record.resourceId.value}"
@@ -364,6 +373,38 @@ private fun ModelPickerList(
             color = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.padding(top = 4.dp)
         )
+    }
+}
+
+/**
+ * The honest economics subline of one model row (the card's REAL lines when
+ * the projection is wired; the explicit absent-authority note when it is
+ * not — never a fabricated price).
+ */
+private fun modelEconomicsSubline(
+    record: ResourceRecord,
+    card: com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard?
+): String = buildString {
+    append(if (record.isLocal) "محلي" else "سحابي")
+    append(" • ")
+    append(record.providerId)
+    record.metadata["offeringId"]?.let { offering ->
+        append(" • العرض: ")
+        append(offering)
+    }
+    append('\n')
+    if (card != null) {
+        append(card.pricingLine)
+        if (card.contextWindowTokens != null) {
+            append(" • نافذة السياق: ")
+            append(card.contextWindowTokens)
+        }
+        card.rateLimitLine?.let { append('\n').append(it) }
+        card.entitlementLines.take(2).forEach { line ->
+            append('\n').append(line)
+        }
+    } else {
+        append("البطاقة الاقتصادية غير متاحة في هذا البناء — لا أرقام مختلقة.")
     }
 }
 
@@ -423,7 +464,8 @@ private fun AgentCatalogSection(
     activeAgentId: String?,
     onSelect: (AgentDefinition) -> Unit,
     onDeleteRequest: (String) -> Unit,
-    onBuildAgent: () -> Unit
+    onBuildAgent: () -> Unit,
+    onEditRequest: (AgentDefinition) -> Unit = {}
 ) {
     val canonicalIds = remember {
         CanonicalAgentCatalog.defaults.map { it.identity.id.value }.toSet()
@@ -457,7 +499,11 @@ private fun AgentCatalogSection(
                 isSelected = agent.identity.id.value == activeAgentId,
                 isDeletable = agent.identity.id.value !in canonicalIds,
                 onSelect = { onSelect(agent) },
-                onDelete = { onDeleteRequest(agent.identity.id.value) }
+                onDelete = { onDeleteRequest(agent.identity.id.value) },
+                // D-FIW-9: user agents are EDITABLE in place (the canonical
+                // platform agents are centrally unified — edit refused).
+                isEditable = agent.identity.id.value !in canonicalIds,
+                onEdit = { onEditRequest(agent) }
             )
         }
     }
@@ -520,7 +566,9 @@ private fun AgentChip(
     isSelected: Boolean,
     isDeletable: Boolean,
     onSelect: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    isEditable: Boolean = false,
+    onEdit: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier
@@ -573,6 +621,21 @@ private fun AgentChip(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (isEditable) {
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .testTag("btn_edit_agent_${agent.identity.id.value}")
+                ) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "تحرير الوكيل",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
             }
             if (isDeletable) {
                 IconButton(
@@ -670,22 +733,53 @@ private fun <T : Enum<T>> PolicyDropdown(
 @Composable
 fun AgentBuilderDialog(
     onConfirm: (String, AgentRole, String, String, Set<CapabilityType>) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /**
+     * D-FIW-9 (continuation round 2): when non-null the dialog is the
+     * EDITOR — every field prefilled from the EXISTING definition and the
+     * confirm button routes to [onUpdateAgent] (AgentsViewModel.updateAgent:
+     * the version-raising full-fidelity save). Canonical platform agents
+     * are refused by the VM — they never reach the editor here.
+     */
+    editTarget: AgentDefinition? = null,
+    onUpdateAgent: (String, String, AgentRole, String, String, Set<CapabilityType>) -> Unit = { _, _, _, _, _, _ -> }
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
-    var role by rememberSaveable { mutableStateOf(AgentRole.GENERAL_ASSISTANT) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var systemPrompt by rememberSaveable { mutableStateOf("") }
+    val target = editTarget
+    var name by rememberSaveable(target?.identity?.id?.value) {
+        mutableStateOf(target?.identity?.name ?: "")
+    }
+    var role by rememberSaveable(target?.identity?.id?.value) {
+        mutableStateOf(target?.identity?.role ?: AgentRole.GENERAL_ASSISTANT)
+    }
+    var description by rememberSaveable(target?.identity?.id?.value) {
+        mutableStateOf(target?.identity?.description ?: "")
+    }
+    var systemPrompt by rememberSaveable(target?.identity?.id?.value) {
+        mutableStateOf(target?.identity?.systemPrompt ?: "")
+    }
     // §23 (audit 2026 — Agent Builder = Execution Contract Builder): the
     // user authors the capability contract. LLM generation + streaming are
-    // pre-selected sensible defaults; the rest are explicit opt-ins.
-    var selectedCapabilities by rememberSaveable {
-        mutableStateOf(setOf(CapabilityType.LLM_GENERATION.name, CapabilityType.STREAMING.name))
+    // pre-selected sensible defaults; the rest are explicit opt-ins. In
+    // EDIT mode the contract starts from the agent's CURRENT capabilities.
+    var selectedCapabilities by rememberSaveable(target?.identity?.id?.value) {
+        mutableStateOf<Set<String>>(
+            target?.allowedCapabilities?.mapTo(mutableSetOf()) { it.name }
+                ?: setOf(CapabilityType.LLM_GENERATION.name, CapabilityType.STREAMING.name)
+        )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("بناء وكيل جديد (يُحفظ في السجل الدائم)", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                if (target != null) {
+                    "تحرير الوكيل «${target.identity.name}» (يُحفظ برفع إصداري في السجل الدائم)"
+                } else {
+                    "بناء وكيل جديد (يُحفظ في السجل الدائم)"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -746,11 +840,29 @@ fun AgentBuilderDialog(
                     val capabilities = selectedCapabilities
                         .mapNotNull { capName -> runCatching { CapabilityType.valueOf(capName) }.getOrNull() }
                         .toSet()
-                    onConfirm(name.trim(), role, description.trim(), systemPrompt.trim(), capabilities)
+                    if (target != null) {
+                        // D-FIW-9: the EDIT path — AgentsViewModel.updateAgent
+                        // (the version-raising full-fidelity save). A failure
+                        // keeps the dialog open with the fields intact — the
+                        // user never loses their edit.
+                        onUpdateAgent(
+                            target.identity.id.value,
+                            name.trim(),
+                            role,
+                            description.trim(),
+                            systemPrompt.trim(),
+                            capabilities
+                        )
+                    } else {
+                        onConfirm(name.trim(), role, description.trim(), systemPrompt.trim(), capabilities)
+                    }
                 },
                 enabled = name.isNotBlank() && selectedCapabilities.isNotEmpty()
             ) {
-                Text("إنشاء وتفعيل", fontWeight = FontWeight.Bold)
+                Text(
+                    if (target != null) "حفظ التعديلات" else "إنشاء وتفعيل",
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }

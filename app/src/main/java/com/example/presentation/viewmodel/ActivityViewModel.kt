@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -51,7 +52,15 @@ class ActivityViewModel(
      */
     private val telemetryPort: TelemetryPort?,
     workspaceRuntimeService: WorkspaceRuntimeService,
-    studioSignals: StudioSignalSource? = null
+    studioSignals: StudioSignalSource? = null,
+    /**
+     * D-FIW-8 (continuation round 2) — the execution center's inspection
+     * authority: the reverse lookup (kernel executionId → owning taskId,
+     * workspace-scoped) that lets the feed's trace section open the
+     * EXECUTION CENTER for the execution it is displaying. Nullable =
+     * the affordance is honestly absent, never a fabricated task id.
+     */
+    private val executionInspection: com.example.application.execution.ExecutionInspectionService? = null
 ) : ViewModel() {
 
     /**
@@ -92,6 +101,27 @@ class ActivityViewModel(
                 .flatMapLatest { ws -> port.auditEvents(ws?.id, 100) }
                 .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
         } ?: MutableStateFlow(emptyList<AuditEvent>()).asStateFlow()
+
+    /**
+     * D-FIW-8: the owning TASK id of the active execution (the route
+     * argument of EXECUTION_DETAIL), resolved through the inspection
+     * service's reverse lookup whenever the active execution changes —
+     * null when no task in the ACTIVE workspace claims the execution
+     * (the honest absent affordance).
+     */
+    val activeExecutionTaskId: StateFlow<String?> =
+        combine(activeExecutionId, workspaceRuntimeService.activeWorkspace) { execId, ws -> execId to ws?.id }
+            .mapLatest { (execId, wsId) ->
+                val inspection = executionInspection
+                if (execId.isNullOrBlank() || inspection == null) {
+                    null
+                } else {
+                    runCatching {
+                        inspection.taskIdForExecution(execId, wsId)
+                    }.getOrNull()
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         // (Moved verbatim from MainViewModel.observeStudioSignals — after

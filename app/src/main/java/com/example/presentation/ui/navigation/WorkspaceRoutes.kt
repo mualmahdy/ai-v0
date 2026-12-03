@@ -45,6 +45,20 @@ object WorkspaceRoutes {
     /** UNIFIED OBJECT EXPLORER (report gap: discoverability). */
     const val EXPLORER = "explorer"
 
+    /**
+     * D-FIW-8 (FIW Stage 4): the unified EXECUTION CENTER — one destination
+     * per task/execution (nav argument: the taskId, the ExecutionHost
+     * registry key). The first (and only) route in the graph that carries a
+     * path argument.
+     */
+    const val EXECUTION_DETAIL = "execution_detail"
+
+    /** The full route pattern for [EXECUTION_DETAIL] with its taskId argument. */
+    const val EXECUTION_DETAIL_PATTERN = "$EXECUTION_DETAIL/{taskId}"
+
+    /** Builds the concrete route for one execution's detail destination. */
+    fun executionDetail(taskId: String): String = "$EXECUTION_DETAIL/$taskId"
+
     val topLevel: List<String> = listOf(HOME, STUDIO, PROJECTS, ACTIVITY, MORE)
 
     fun isTopLevel(route: String?): Boolean = topLevel.contains(route)

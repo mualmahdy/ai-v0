@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.Executor
 import com.example.application.budget.BudgetDashboardService
 import com.example.application.budget.BudgetLedgerService
 import com.example.application.budget.BudgetPolicyManagementService
@@ -77,12 +78,38 @@ class BudgetScreenGovernanceFlowTest {
     private val refreshSignal = MutableSharedFlow<Unit>(replay = 1).apply { tryEmit(Unit) }
     private val workspaceStream = MutableStateFlow("ws-a")
 
+    /** Runs each posted task on the CALLING thread — see the setUp comment. */
+    private val SAME_THREAD_EXECUTOR = Executor { task -> task.run() }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         val context = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
+            // MERGE BLOCKER (PR #4) — root cause of the CI flake
+            // "measure is called on a deactivated node" (+ the
+            // UncaughtExceptionsBeforeTest attribution it produced when the
+            // same crash landed during a previous test's teardown frames):
+            //
+            // The test main is an UnconfinedTestDispatcher, so a Room DAO
+            // flow's emission (queried on Room's BACKGROUND query executor)
+            // resumes its collector INLINE on that executor thread — the
+            // ViewModel's StateFlow/Compose-state writes then happen OFF the
+            // main thread, CONCURRENT with the main-thread Compose measure
+            // passes. A write landing mid-measure advances the global
+            // snapshot while LazyLayout's item provider is still measuring,
+            // deactivating nodes the in-flight pass then measures.
+            //
+            // PRODUCTION never has this concurrency: viewModelScope is
+            // Dispatchers.Main.immediate, so Room emissions are re-dispatched
+            // through the main looper and every state write is serialized
+            // with the frame clock. Confining the harness's query and
+            // transaction executors to a SYNCHRONOUS executor restores that
+            // same invariant (emissions resume on the collecting/main
+            // thread). No assertion, wait or product behavior is touched.
+            .setQueryExecutor(SAME_THREAD_EXECUTOR)
+            .setTransactionExecutor(SAME_THREAD_EXECUTOR)
             .addCallback(object : androidx.room.RoomDatabase.Callback() {
                 override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     BudgetCoreMigrationSql.TRIGGERS.forEach(db::execSQL)
