@@ -80,12 +80,20 @@ class ComponentRegistry(
         // authoritative ResourceRegistry. This is consistent with how MCP tools
         // are materialized via the Control Plane.
         val resId = ResourceId(key)
+        // RCTEVD §4.1 — register the capabilities the tool ACTUALLY declares
+        // (tool.declaration.providedCapabilities) instead of the fixed
+        // TOOL_EXECUTION-only set. TOOL_EXECUTION is retained because a
+        // ToolPort registered in-process is by definition executable as a
+        // tool — but a tool that only reads files no longer inflates the
+        // registry with capabilities it does not provide, and a
+        // file-reading tool now genuinely contributes to FILE_READ (the
+        // radar's resource facts previously never saw it).
         val record = ResourceRecord(
             resourceId = resId,
             providerId = tool.declaration.name,
             serviceId = tool.declaration.name,
             resourceType = ResourceType.TOOL,
-            capabilities = setOf(CapabilityType.TOOL_EXECUTION),
+            capabilities = tool.declaration.providedCapabilities + CapabilityType.TOOL_EXECUTION,
             configurationVersion = 1L,
             lifecycleState = ResourceLifecycleState.ENABLED,
             runtimeSupported = true,

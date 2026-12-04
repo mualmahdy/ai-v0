@@ -67,6 +67,14 @@ enum class CapabilityType(
     MEMORY_RETRIEVAL("memory_retrieval", "استرجاع الذاكرة الذكية طويلة المدى", CapabilityCategory.KNOWLEDGE_RETRIEVAL, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.READ_ONLY),
     TOOL_EXECUTION("tool_execution", "تنفيذ الأدوات المبرمجة", CapabilityCategory.TOOL_OPERATION, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
     SHELL_EXECUTION("shell_execution", "الأوامر الآمنة المعزولة", CapabilityCategory.SYSTEM_EXECUTION, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
+    // RCTEVD §4.3/§4.4 — the capability vocabulary previously could not even
+    // REPRESENT build/test/orchestration operations (the §4.4 decision-gate
+    // table names them; the D-FIW-1 isolated-runner contract needs them).
+    // They are declared HONESTLY: until a real isolated runner exists the
+    // radar derives them as PLANNED (implemented=false) and the decision
+    // gate REPLANs any operation that depends on them.
+    BUILD_EXECUTION("build_execution", "بناء المشروع وتشغيل أدوات البناء", CapabilityCategory.CODE_ENGINEERING, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
+    TEST_EXECUTION("test_execution", "تشغيل اختبارات المشروع وجمع نتائجها", CapabilityCategory.CODE_ENGINEERING, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
     SYSTEM_EXECUTION("system_execution", "التشخيص وفحص موارد النظام", CapabilityCategory.SYSTEM_EXECUTION, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.READ_ONLY),
     FILE_STORAGE("file_storage", "إدارة وتخزين ملفات المشروع", CapabilityCategory.STORAGE_IO, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
     FILE_READ("file_read", "قراءة الملفات والمستندات", CapabilityCategory.STORAGE_IO, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.READ_ONLY),
@@ -76,6 +84,7 @@ enum class CapabilityType(
     SECURITY_AUDIT("security_audit", "الفحص الأمني واكتشاف الثغرات", CapabilityCategory.SECURITY_GOVERNANCE, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.READ_ONLY),
     MCP_INVOCATION("mcp_invocation", "استدعاء بروتوكول MCP المعياري", CapabilityCategory.TOOL_OPERATION, NetworkRequirement.HYBRID, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
     AGENT_DELEGATION("agent_delegation", "تفويض المهام وتنسيق وكلاء فرعيين", CapabilityCategory.TOOL_OPERATION, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
+    WORKFLOW_ORCHESTRATION("workflow_orchestration", "تخطيط وتنسيق سير العمل وتنفيذ خططه", CapabilityCategory.PLANNING, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.STATE_MUTATION),
     INTEGRATION_SYNC("integration_sync", "المزامنة مع الخدمات الخارجية", CapabilityCategory.NETWORK_IO, NetworkRequirement.ONLINE_ONLY, Locality.REMOTE_CLOUD, SideEffectClassification.STATE_MUTATION),
     HASH_COMPUTATION("hash_computation", "حساب البصمات والتحقق الرقمي", CapabilityCategory.SYSTEM_EXECUTION, NetworkRequirement.LOCAL_ONLY, Locality.LOCAL_ON_DEVICE, SideEffectClassification.READ_ONLY);
 
@@ -275,6 +284,25 @@ object CapabilityEvidenceRegistry {
             requiredEvidenceKeys = listOf("shellOutput", "exitCode", "toolOutput"),
             description = "Isolated shell process execution output and exit status"
         ),
+        // RCTEVD §4.3 — evidence contracts for the build/test/orchestration
+        // capabilities. A successful run of a real isolated runner is the
+        // ONLY legitimate source of these keys; the model's text output is
+        // never build/test evidence.
+        CapabilityType.BUILD_EXECUTION to EvidenceContract(
+            capability = CapabilityType.BUILD_EXECUTION,
+            requiredEvidenceKeys = listOf("buildReport", "buildOutput", "exitCode", "toolOutput"),
+            description = "Project build execution report with exit status"
+        ),
+        CapabilityType.TEST_EXECUTION to EvidenceContract(
+            capability = CapabilityType.TEST_EXECUTION,
+            requiredEvidenceKeys = listOf("testReport", "testResults", "exitCode", "toolOutput"),
+            description = "Test execution report with pass/fail counts and exit status"
+        ),
+        CapabilityType.WORKFLOW_ORCHESTRATION to EvidenceContract(
+            capability = CapabilityType.WORKFLOW_ORCHESTRATION,
+            requiredEvidenceKeys = listOf("workflowPlan", "executionReport", "toolOutput"),
+            description = "Workflow orchestration plan and its execution report"
+        ),
         CapabilityType.SYSTEM_EXECUTION to EvidenceContract(
             capability = CapabilityType.SYSTEM_EXECUTION,
             requiredEvidenceKeys = listOf("systemMetrics", "diagnosticOutput", "toolOutput"),
@@ -427,4 +455,3 @@ data class CapabilityGapAnalysis(
     val gapReport: String = "",
     val isFullySatisfied: Boolean = requiredCapabilities.isEmpty() || (satisfiedCapabilities.containsAll(requiredCapabilities) && conflictingCapabilities.isEmpty())
 )
-

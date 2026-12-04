@@ -103,16 +103,28 @@ class AdmissibleActionSetTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `QUICK_CHAT mode resolves to the quick chat contract regardless of prompt keywords`() {
-        // Even a prompt that LOOKS like a tool task resolves QUICK_CHAT mode
-        // to the generation-only contract (Quick Chat is a legitimate mode,
-        // not a place where tool semantics sneak in).
-        val category = contractResolver.classify(
+    fun `QUICK_CHAT mode keeps actionable requests' contracts - no requirement bypass`() {
+        // RCTEVD §5 rule 6 — Quick Chat must NOT bypass the requirements of
+        // an actionable task: an imperative file/tool/search request keeps
+        // its OWN contract even in QUICK_CHAT mode (the mode may constrain
+        // the UX, never the task's true requirements). The previous behavior
+        // (generation-only regardless of an actionable prompt) silently
+        // downgraded a coding/file request to plain conversation.
+        val actionable = contractResolver.classify(
             chatMode = "QUICK_CHAT",
             agent = null,
             rawPrompt = "create file and run the tool and search the web"
         )
-        assertEquals(TaskIntentCategory.QUICK_CHAT, category)
+        assertEquals(TaskIntentCategory.FILE_TASK, actionable)
+
+        // A genuinely CONVERSATIONAL prompt still takes the generation-only
+        // quick-chat contract (Quick Chat remains one legitimate mode).
+        val conversational = contractResolver.classify(
+            chatMode = "QUICK_CHAT",
+            agent = null,
+            rawPrompt = "hello, how are you?"
+        )
+        assertEquals(TaskIntentCategory.QUICK_CHAT, conversational)
     }
 
     @Test

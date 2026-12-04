@@ -123,7 +123,13 @@ class DecisionEconomicGateTest {
         )
         radar = CapabilityRadarService(
             persistence = FakeRadarPersistence(),
-            resourceSnapshotProvider = { emptyList() },
+            // RCTEVD §4.4 — the strict capability gate now derives the
+            // LLM_GENERATION state from the REAL registered resources
+            // (production wiring: the durable registry snapshot), not an
+            // empty-snapshot lie that made the capability state PARTIAL —
+            // under the strict matrix that would REPLAN before the economic
+            // gate, breaking these tests' economic semantics.
+            resourceSnapshotProvider = { registry.resourceRegistry.listResources() },
             embeddingSemanticProvisioned = { null },
             scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
         )

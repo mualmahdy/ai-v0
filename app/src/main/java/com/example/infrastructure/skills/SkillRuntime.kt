@@ -95,14 +95,53 @@ class CleanArchitectureScaffolderSkill(
                 "PROJECT_CONTEXT_REQUIRED: لا يوجد مشروع مرتبط بمساحة العمل الحالية — ترفض المهارة إنشاء الملفات بدلاً من الكتابة في مشروع مشترك قديم."
             )
         }
+        // RCTEVD §7 (المرحلة السابعة) — HONEST per-file results: every write
+        // outcome is recorded; a failed write NEVER hides behind a full
+        // Success (previously even 0/3 files written returned "تم بنجاح").
+        val writeResults = mutableListOf<Triple<String, Boolean, String>>()
         for ((path, content) in filesToCreate) {
-            when (storagePort.writeFile(projectId, path, content)) {
-                is Outcome.Success -> createdCount++
-                else -> Unit
+            when (val write = storagePort.writeFile(projectId, path, content)) {
+                is Outcome.Success -> {
+                    createdCount++
+                    writeResults.add(Triple(path, true, ""))
+                }
+                is Outcome.Degraded -> writeResults.add(
+                    Triple(path, false, write.diagnosticMessage.ifBlank { write.reason.userFriendlyLabel })
+                )
+                is Outcome.Error -> writeResults.add(
+                    Triple(
+                        path,
+                        false,
+                        write.diagnosticMessage.ifBlank { write.failure.toString().take(160) }
+                    )
+                )
             }
         }
-
-        Outcome.Success("تم بنجاح إنشاء هيكل Clean Architecture للوحدة '$moduleName' ($createdCount ملفات تم حفظها في مساحة العمل).")
+        val succeededPaths = writeResults.filter { it.second }.map { it.first }
+        val failedEntries = writeResults.filter { !it.second }
+        // RCTEVD corrective round: a bare `return` is illegal inside the
+        // non-inline withContext lambda (this exact line prevented the whole
+        // branch from compiling — the acceptance suites had never compiled);
+        // the labeled form returns the honest per-file verdict to the caller.
+        return@withContext when {
+            createdCount == filesToCreate.size -> Outcome.Success(
+                "اكتمل إنشاء هيكل Clean Architecture للوحدة '$moduleName' بنجاح كامل: " +
+                    "$createdCount/${filesToCreate.size} ملفاً حُفظ في مساحة العمل (${succeededPaths.joinToString("، ")})."
+            )
+            createdCount > 0 -> Outcome.Degraded(
+                partialValue = "إنشاء جزئي لهيكل Clean Architecture للوحدة '$moduleName': " +
+                    "$createdCount/${filesToCreate.size} ملفاً فقط حُفظ. الملفات الفاشلة: " +
+                    failedEntries.joinToString("، ") { "${it.first} (${it.third})" },
+                reason = com.example.domain.core.DegradedReason.TOOL_WARNING,
+                diagnosticMessage = "فشلت كتابة ${failedEntries.size} من ${filesToCreate.size} ملفات — " +
+                    "النتيجة جزئية وليست نجاحاً كاملاً."
+            )
+            else -> Outcome.Error(
+                "فشل إنشاء هيكل Clean Architecture للوحدة '$moduleName': فشلت كتابة جميع الملفات — " +
+                    failedEntries.joinToString("؛ ") { "${it.first} (${it.third})" },
+                diagnosticMessage = "SKILL_SCAFFOLD_ALL_WRITES_FAILED: لم يُحفظ أي ملف — لا نجاح زائف."
+            )
+        }
     }
 }
 
@@ -154,14 +193,18 @@ class SecurityAuditorSkill : ExecutableSkill {
         }
 
         val summary = buildString {
-            appendLine("=== تقرير التدقيق الأمني (Security Audit Report) ===")
-            appendLine("مستوى الخطورة الإجمالي: $riskScore / 100")
+            appendLine("=== تقرير فحص أمني استدلالي محدود (Heuristic Security Scan) ===")
+            appendLine("مستوى الخطورة النسبي للأنماط المفحوصة: $riskScore / 100")
             if (findings.isEmpty()) {
-                appendLine("✅ لم يتم اكتشاف ثغرات أمنية واضحة أو مفاتيح مسربة في الشيفرة المفحوصة.")
+                appendLine("ℹ️ لم تطابق الأنماط المفحوصة أي ثغرة معروفة — هذا لا يعني أن الشيفرة آمنة.")
             } else {
-                appendLine("الملاحظات المكتشفة:")
+                appendLine("الملاحظات المكتشفة (ضمن حدود الأنماط):")
                 findings.forEach { appendLine("- $it") }
             }
+            appendLine()
+            appendLine("حدود هذا الفحص: يعتمد على مطابقة Regex لأنماط نصية معرفة مسبقاً؛ " +
+                "لا يغطي الثغرات المنطقية ولا تحليل التبعيات ولا سلاسل الاستغلال خارج مجموعة الأنماط، " +
+                "ولا يُعد تدقيقاً أمنياً شاملاً.")
         }
 
         Outcome.Success(summary)

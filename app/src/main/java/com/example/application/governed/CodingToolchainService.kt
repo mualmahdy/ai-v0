@@ -563,7 +563,10 @@ class CodingToolchainService(
                     sideEffects = SideEffectClassification.IRREVERSIBLE,
                     isSensitive = true,
                     requiresHumanConsent = true,
-                    providedCapabilities = setOf(CapabilityType.SHELL_EXECUTION),
+                    // RCTEVD §4.4 — تشغيل الاختبارات يثبت TEST_EXECUTION
+                    // (وليس SHELL_EXECUTION العام)؛ تظل غير متاحة بصدق حتى
+                    // يوجد مشغّل معزول حقيقي.
+                    providedCapabilities = setOf(CapabilityType.TEST_EXECUTION),
                     locality = Locality.LOCAL_ON_DEVICE
                 )
             )

@@ -175,12 +175,27 @@ class CapabilityRadarService(
                     is com.example.domain.core.Outcome.Error<*> -> EvidenceOutcome.FAILURE
                     else -> EvidenceOutcome.NEUTRAL
                 }
-                recordEvidenceSuspend(
-                    CapabilityType.TOOL_EXECUTION, outcome, EvidenceSource.TOOL_EXECUTION,
-                    event.executionId, null, null, null,
-                    event.toolName.lowercase(),
-                    "نتيجة أداة ${event.toolName}: $outcome"
-                )
+                // RCTEVD §4.2 — evidence follows the capabilities the EXECUTED
+                // tool actually declares (a successful `read_file` proves
+                // FILE_READ; a failed write never proves FILE_WRITE). A
+                // generic tool call with no resolvable declaration proves
+                // TOOL_EXECUTION only — never CODE_ENGINEERING or any other
+                // capability the tool does not declare.
+                val declared = runCatching {
+                    toolCapabilitiesProvider?.invoke(event.toolName)
+                }.getOrNull().orEmpty()
+                    .ifEmpty { declaredToolCapabilitiesFromSnapshot(event.toolName) }
+                val evidenceCapabilities: Set<CapabilityType> =
+                    if (declared.isEmpty()) setOf(CapabilityType.TOOL_EXECUTION)
+                    else declared + CapabilityType.TOOL_EXECUTION
+                for (capability in evidenceCapabilities) {
+                    recordEvidenceSuspend(
+                        capability, outcome, EvidenceSource.TOOL_EXECUTION,
+                        event.executionId, null, null, null,
+                        event.toolName.lowercase(),
+                        "نتيجة أداة ${event.toolName} (قدرة ${capability.code}): $outcome"
+                    )
+                }
             }
             is ExecutionEvent.BudgetGateDecision -> {
                 if (event.decision != com.example.domain.core.budget.EconomicGateDecision.ALLOWED.name) {
@@ -242,6 +257,31 @@ class CapabilityRadarService(
 
     /** Late-bound active workspace provider (wired by the AppContainer). */
     var workspaceIdProvider: (() -> String?)? = null
+
+    /**
+     * RCTEVD §4.2 — late-bound tool-declaration lookup (an OVERRIDE point:
+     * focused tests wire their own). Execution evidence is attributed to
+     * the capabilities the EXECUTED tool actually declares (a successful
+     * `read_file` proves FILE_READ). When no provider is wired, the radar's
+     * own AUTHORITATIVE resource snapshot supplies the tool's declared
+     * capabilities (the registered tool record carries exactly what the
+     * tool declares); when the tool is unknown either way, evidence falls
+     * back honestly to TOOL_EXECUTION only — never an invented capability.
+     */
+    var toolCapabilitiesProvider: ((toolName: String) -> Set<CapabilityType>)? = null
+
+    /**
+     * RCTEVD corrective round — the executed tool's declared capabilities
+     * from the radar's own AUTHORITATIVE resource snapshot (the registered
+     * tool record carries exactly what the tool declares). The production
+     * default when no explicit [toolCapabilitiesProvider] is wired.
+     */
+    private suspend fun declaredToolCapabilitiesFromSnapshot(toolName: String): Set<CapabilityType> =
+        runCatching {
+            resourceSnapshotProvider().firstOrNull {
+                it.serviceId.equals(toolName, ignoreCase = true)
+            }?.capabilities ?: emptySet()
+        }.getOrDefault(emptySet())
 
     /**
      * Control-plane lifecycle evidence sink (late-bound var, following the
@@ -603,7 +643,6 @@ class CapabilityRadarService(
     ): List<RadarRecommendation> {
         val out = mutableListOf<RadarRecommendation>()
         val byCode = statuses.associateBy { it.capabilityKey }
-        val gapByCode = gaps.associateBy { it.capabilityKey }
 
         for (gap in gaps) {
             val cap = CapabilityType.fromCode(gap.capabilityKey) ?: continue
@@ -788,7 +827,11 @@ class CapabilityRadarService(
         "RETRIEVE_KNOWLEDGE" -> CapabilityType.EMBEDDING
         "EXECUTE_TOOL", "SELECT_TOOL" -> CapabilityType.TOOL_EXECUTION
         "EXECUTE_MCP" -> CapabilityType.MCP_INVOCATION
-        "EXECUTE_SKILL" -> CapabilityType.CODE_ENGINEERING
+        // RCTEVD §4.2 — a generic skill invocation proves TOOL_EXECUTION only;
+        // it must NOT fabricate CODE_ENGINEERING evidence (a skill that
+        // genuinely provides it declares so — §4.1's registration carries
+        // that into the resource facts instead).
+        "EXECUTE_SKILL" -> CapabilityType.TOOL_EXECUTION
         "USE_INTEGRATION" -> CapabilityType.INTEGRATION_SYNC
         "DELEGATE" -> CapabilityType.AGENT_DELEGATION
         else -> null
@@ -851,6 +894,15 @@ class CapabilityRadarService(
         CapabilityType.MEMORY_RETRIEVAL to RadarDeclarationInternal(implemented = true, uiExposed = true),
         CapabilityType.TOOL_EXECUTION to RadarDeclarationInternal(implemented = true, uiExposed = true),
         CapabilityType.SHELL_EXECUTION to RadarDeclarationInternal(implemented = false, uiExposed = false),
+        // RCTEVD §4.3 — the new vocabulary entries, declared HONESTLY:
+        // build/test execution have NO production implementation until a
+        // real isolated runner exists (D-FIW-1) → PLANNED, and the decision
+        // gate REPLANs dependent operations. Workflow orchestration IS real
+        // (WorkflowEngine: validation, durable resume, workspace pinning,
+        // measured usage) with a first-class builder/run surface.
+        CapabilityType.BUILD_EXECUTION to RadarDeclarationInternal(implemented = false, uiExposed = false),
+        CapabilityType.TEST_EXECUTION to RadarDeclarationInternal(implemented = false, uiExposed = false),
+        CapabilityType.WORKFLOW_ORCHESTRATION to RadarDeclarationInternal(implemented = true, uiExposed = true),
         CapabilityType.SYSTEM_EXECUTION to RadarDeclarationInternal(implemented = false, uiExposed = false),
         CapabilityType.FILE_STORAGE to RadarDeclarationInternal(implemented = true, uiExposed = true),
         CapabilityType.FILE_READ to RadarDeclarationInternal(implemented = true, uiExposed = true),
