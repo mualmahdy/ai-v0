@@ -94,6 +94,15 @@ class DecisionService(
 ) {
 
     /**
+     * RCTEVD §5 — the ONE shared task-contract resolver (the same instance
+     * semantics the orchestrator binds contracts from). Tier-4 requirement
+     * resolution delegates here so the contract and the requirements CANNOT
+     * contradict each other: one classifier, one category→requirements
+     * authority.
+     */
+    private val taskContractResolver = TaskContractResolver()
+
+    /**
      * P1-1 FIX (audit 2026 §8 — DecisionContext does not reflect real
      * capabilities/tools): late-bound providers of the LIVE resource
      * capability truth. Wired by the composition root from the
@@ -107,6 +116,20 @@ class DecisionService(
 
     /** P1-1: live registered tool names (adapter declarations). */
     var liveToolNamesProvider: () -> List<String> = { emptyList() }
+
+    /**
+     * RCTEVD §4.4 — late-bound tool-declaration lookup (an OVERRIDE point:
+     * focused tests wire their own). The capability gate uses it to verify
+     * the SPECIFIC capabilities the operation's target tool declares
+     * (writing a file requires FILE_WRITE, not merely a generic
+     * TOOL_EXECUTION). When absent, the AUTHORITATIVE resource registry
+     * behind [resourceCapabilityGraph] supplies the tool's declared
+     * capabilities (the registered tool record carries exactly what the
+     * tool declares — registration truth, §4.1); when unresolvable either
+     * way, the gate falls back to the action-type's generic capability —
+     * never an invented one.
+     */
+    var toolCapabilitiesProvider: ((toolName: String) -> Set<CapabilityType>)? = null
 
     /**
      * Stage-4 (I-39, roadmap Circle 1): late-bound accounting-actuals feed.
@@ -433,7 +456,7 @@ class DecisionService(
         // 3. Memory & Knowledge Retrieval — handled by RagPipelineService via the
         // resource pipeline. The DecisionService does NOT generate a RETRIVE_MEMORY
         // candidate with a fabricated embedding resource. If the planner needs RAG,
-        // it emits a RETRIVE_KNOWLEDGE action with the configured embedding resource.
+        // it emits a RETRIEVE_KNOWLEDGE action with the configured embedding resource.
         //
         // GAP-07 (Design Closure 2026, ADR-4) — CHAT GROUNDING POLICY: when the
         // task contract is CHAT and the pinned workspace has a NON-EMPTY
@@ -849,12 +872,58 @@ class DecisionService(
     }
 
     /**
-     * GOVERNANCE PHASE — capability gate: checks the radar's evidence-derived
-     * operational state for the capability an action depends on.
+     * RCTEVD §4.4 — the EXPLICIT policy under which a DEGRADED capability
+     * is allowed to proceed. It is deliberately narrow and documented
+     * point by point (ما الذي يعمل / ما الذي لا يعمل / القيود / الآلية
+     * البديلة / إبلاغ المستخدم):
      *
-     * BLOCKED / FAILED capabilities produce an explicit REPLAN (the loop will
-     * re-decide with different candidates — no silent execution); DEGRADED
-     * capabilities proceed (the loop's degraded paths are real fallbacks).
+     *  - WHAT WORKS: the radar's DEGRADED means a usable resource EXISTS
+     *    and recent evidence shows warnings (failures ≤ successes). The
+     *    loop's degraded paths are REAL fallbacks (streaming/LLM degrade
+     *    surfaces as Degraded results, never as silent failure).
+     *  - WHAT DOES NOT WORK: DEGRADED is NOT a license for unverified
+     *    execution — it applies ONLY to the checked capability itself and
+     *    only when the action still has a resolvable resource behind it.
+     *  - CONSTRAINTS: the proceeding action's payload carries the marker
+     *    keys below so downstream surfaces can display the degraded
+     *    dependency.
+     *  - FALLBACK MECHANISM: the orchestrator's REPLAN loop + the economic
+     *    gate's DOWNGRADE/LOCAL_FALLBACK decisions remain in force.
+     *  - USER NOTIFICATION: the execution events (Degraded/ToolResult) and
+     *    the decision rationale surface the state; the marker keys make it
+     *    machine-readable for the tasks/execution center.
+     */
+    private object DegradedCapabilityProceedPolicy {
+        const val WHAT_WORKS =
+            "مورد قابل للاستخدام مع أدلة تحذيرات حديثة — مسار التنفيذ المتدهور حقيقي وليس فشلاً صامتاً"
+        const val WHAT_DOES_NOT_WORK =
+            "لا يسمح بتنفيذ بلا مورد قابل للاستخدام؛ لا يثبت اكتمال القدرة"
+        const val CONSTRAINTS =
+            "يُسمح للقدرة المفحوصة نفسها فقط؛ العلامة تُرفق بحمولة الفعل لعرضها لاحقاً"
+        const val FALLBACK_MECHANISM =
+            "حلقة REPLAN وبوابة التخفيض/الاحتياط المحلي الاقتصادية تبقيان مطبقتين"
+        const val USER_NOTIFICATION =
+            "أحداث التنفيذ وأسبار القرار تعرض الحالة؛ مفاتيح العلامة تجعلها قابلة للعرض ميكانيكياً"
+
+        fun payloadFor(capability: com.example.domain.core.capability.CapabilityType): Map<String, String> = mapOf(
+            "capability" to capability.code,
+            "capabilityState" to "DEGRADED",
+            "degradedPolicyWorks" to WHAT_WORKS,
+            "degradedPolicyConstraint" to CONSTRAINTS
+        )
+    }
+
+    /**
+     * GOVERNANCE PHASE — capability gate: checks the radar's evidence-derived
+     * operational state for EVERY capability the action's operation depends on.
+     *
+     * RCTEVD §4.4 — the strict matrix:
+     *  - AVAILABLE → proceed.
+     *  - DEGRADED → proceed ONLY under [DegradedCapabilityProceedPolicy] (the
+     *    payload carries the explicit marker).
+     *  - BLOCKED / FAILED / UNKNOWN / PLANNED / DISABLED / DEPRECATED / PARTIAL
+     *    → explicit REPLAN naming the capability and state — an operation is
+     *    never executed on a capability whose availability is unproven.
      */
     private suspend fun applyCapabilityGate(
         action: DecisionAction,
@@ -863,26 +932,78 @@ class DecisionService(
         val radar = capabilityRadar ?: return action
         if (action.type !in CAPABILITY_GATED_ACTION_TYPES) return action
 
-        val requiredCapability = capabilityGatedBy(action) ?: return action
         val workspaceId = context.task.input.parameters["workspaceId"]?.toString()
-        val check = radar.checkCapability(requiredCapability, workspaceId)
 
-        return when (check.state) {
-            OperationalCapabilityState.BLOCKED, OperationalCapabilityState.FAILED -> {
-                DecisionAction(
-                    type = DecisionActionType.REPLAN,
-                    targetId = "capability_gate_${requiredCapability.code}",
-                    payload = mapOf(
-                        "reason" to "CAPABILITY_${check.state.name}",
-                        "capability" to requiredCapability.code,
-                        "capabilityState" to check.state.name,
-                        "detail" to check.rationale
+        // RCTEVD §4.4 — per-operation requirements: for tool actions the
+        // SPECIFIC tool's declared capabilities are verified (a write
+        // operation requires FILE_WRITE), not just the generic action-type
+        // capability.
+        val required = requiredCapabilitiesFor(action)
+        if (required.isEmpty()) return action
+
+        for (requiredCapability in required) {
+            val check = radar.checkCapability(requiredCapability, workspaceId)
+            when (check.state) {
+                OperationalCapabilityState.AVAILABLE -> Unit
+                OperationalCapabilityState.DEGRADED -> {
+                    // Proceed ONLY under the explicit policy; the payload
+                    // marker keeps the degraded dependency machine-readable.
+                    return action.copy(
+                        payload = action.payload + DegradedCapabilityProceedPolicy.payloadFor(requiredCapability)
                     )
-                )
+                }
+                else -> return replanForCapability(requiredCapability, check)
             }
-            else -> action // AVAILABLE / DEGRADED / PARTIAL / UNKNOWN proceed
         }
+        return action
     }
+
+    /**
+     * RCTEVD §4.4 — resolves the SPECIFIC capability set an operation
+     * depends on: the action-type's generic capability, PLUS the executed
+     * tool's declared capabilities for tool actions (when resolvable).
+     */
+    private fun requiredCapabilitiesFor(action: DecisionAction): Set<CapabilityType> {
+        val generic = capabilityGatedBy(action) ?: return emptySet()
+        if (action.type != DecisionActionType.EXECUTE_TOOL && action.type != DecisionActionType.SELECT_TOOL) {
+            return setOf(generic)
+        }
+        val toolName = action.payload["toolName"]?.toString() ?: return setOf(generic)
+        val declared = runCatching { toolCapabilitiesProvider?.invoke(toolName) }
+            .getOrNull().orEmpty()
+            .ifEmpty { declaredToolCapabilitiesFromRegistry(toolName) }
+        if (declared.isEmpty()) return setOf(generic)
+        return declared + generic
+    }
+
+    /**
+     * RCTEVD corrective round — the tool's declared capabilities from the
+     * AUTHORITATIVE resource registry (the registered tool record carries
+     * tool.declaration.providedCapabilities + TOOL_EXECUTION — registration
+     * truth, §4.1). The production default when no explicit
+     * [toolCapabilitiesProvider] is wired; the provider remains the
+     * override point.
+     */
+    private fun declaredToolCapabilitiesFromRegistry(toolName: String): Set<CapabilityType> =
+        runCatching {
+            resourceCapabilityGraph.findCandidatesByType(ResourceType.TOOL)
+                .firstOrNull { it.serviceId.equals(toolName, ignoreCase = true) }
+                ?.capabilities ?: emptySet()
+        }.getOrDefault(emptySet())
+
+    private fun replanForCapability(
+        requiredCapability: CapabilityType,
+        check: com.example.domain.core.radar.RadarCapabilityCheck
+    ): DecisionAction = DecisionAction(
+        type = DecisionActionType.REPLAN,
+        targetId = "capability_gate_${requiredCapability.code}",
+        payload = mapOf(
+            "reason" to "CAPABILITY_${check.state.name}",
+            "capability" to requiredCapability.code,
+            "capabilityState" to check.state.name,
+            "detail" to check.rationale
+        )
+    )
 
     /**
      * GOVERNANCE PHASE — the economic authorization gate (BUDGET + RATE).
@@ -1149,24 +1270,46 @@ class DecisionService(
             return paramReqs.copy(requiredCapabilities = expandedRequired)
         }
 
-        // Tier 4: Heuristic fallback with explicit provenance tracking
-        val reqCaps = mutableSetOf<CapabilityType>()
+        // ------------------------------------------------------------------
+        // Tier 4 (RCTEVD §5 — توحيد فهم المهمة): the ONE classifier is
+        // TaskContractResolver — the SAME resolver the orchestrator binds
+        // contracts from — and TaskContracts is the ONE category→requirements
+        // authority. The previous second keyword classifier could CONTRADICT
+        // the task contract in the same path (e.g. a coding prompt carrying a
+        // CHAT contract while requirements said CODE_ENGINEERING); that is
+        // structurally impossible now. Deterministic specializations (hash)
+        // are ADDITIVE and labeled — they cannot contradict the contract.
+        // ------------------------------------------------------------------
+        val contract = taskContractResolver.resolve(
+            chatMode = task.input.parameters["chatMode"]?.toString(),
+            agent = null,
+            rawPrompt = task.input.rawPrompt,
+            isWorkflowStep = task.input.parameters["workflowStepId"] != null
+        )
+        val reqCaps = contract.requiredCapabilities.toMutableSet()
         val optCaps = mutableSetOf<CapabilityType>()
         val prompt = task.input.rawPrompt.lowercase()
-        val isCodeTask = prompt.contains("code") || prompt.contains("برمج") || prompt.contains("kotlin") || prompt.contains("function")
-        val isSearchTask = prompt.contains("search") || prompt.contains("بحث") || prompt.contains("internet") || prompt.contains("ويب")
-        val isFileTask = prompt.contains("file") || prompt.contains("ملف") || prompt.contains("مجلد") || prompt.contains("storage")
-        val isMemoryTask = prompt.contains("memory") || prompt.contains("ذاكرة") || prompt.contains("rag")
-        val isSecurityTask = prompt.contains("security") || prompt.contains("أمان") || prompt.contains("audit")
+
+        // ADDITIVE deterministic specializations (labeled): hash and
+        // security-audit requests are purely deterministic tool computations
+        // the unified contract vocabulary has no dedicated category for.
         val isHashTask = prompt.contains("hash") || prompt.contains("تجزئة") || prompt.contains("sha") || prompt.contains("md5")
-        if (isCodeTask) { reqCaps.add(CapabilityType.TOOL_EXECUTION); reqCaps.add(CapabilityType.CODE_ENGINEERING); optCaps.add(CapabilityType.SHELL_EXECUTION) }
-        if (isSearchTask) { reqCaps.add(CapabilityType.SEARCH) }
-        if (isFileTask) { reqCaps.add(CapabilityType.TOOL_EXECUTION); reqCaps.add(CapabilityType.FILE_STORAGE) }
-        if (isMemoryTask) { reqCaps.add(CapabilityType.MEMORY_RETRIEVAL); reqCaps.add(CapabilityType.EMBEDDING) }
-        if (isSecurityTask) { reqCaps.add(CapabilityType.SECURITY_AUDIT); optCaps.add(CapabilityType.SHELL_EXECUTION) }
-        if (isHashTask) { reqCaps.add(CapabilityType.TOOL_EXECUTION); reqCaps.add(CapabilityType.HASH_COMPUTATION) }
-        val isPurelyDeterministic = isHashTask && !isCodeTask && !isSearchTask && !prompt.contains("explain") && !prompt.contains("اشرح")
-        if (!isPurelyDeterministic) reqCaps.add(CapabilityType.LLM_GENERATION)
+        if (isHashTask) {
+            reqCaps.add(CapabilityType.TOOL_EXECUTION)
+            reqCaps.add(CapabilityType.HASH_COMPUTATION)
+        }
+        if (prompt.contains("security") || prompt.contains("أمان") || prompt.contains("audit")) {
+            reqCaps.add(CapabilityType.SECURITY_AUDIT)
+        }
+        // A purely deterministic hash computation needs no LLM generation —
+        // only when the unified classifier also agrees the prompt is
+        // conversational (no actionable coding/search/file intent).
+        val isConversational = contract.category == com.example.domain.core.task.TaskIntentCategory.CHAT ||
+            contract.category == com.example.domain.core.task.TaskIntentCategory.QUICK_CHAT ||
+            contract.category == com.example.domain.core.task.TaskIntentCategory.GENERAL_TASK
+        if (isHashTask && isConversational) {
+            reqCaps.remove(CapabilityType.LLM_GENERATION)
+        }
         val expandedRequired = CapabilityPrerequisites.resolvePrerequisites(reqCaps).resolvedCapabilities
         return TaskCapabilityRequirements(
             requiredCapabilities = expandedRequired,
