@@ -119,7 +119,11 @@ class CleanArchitectureScaffolderSkill(
         }
         val succeededPaths = writeResults.filter { it.second }.map { it.first }
         val failedEntries = writeResults.filter { !it.second }
-        return when {
+        // RCTEVD corrective round: a bare `return` is illegal inside the
+        // non-inline withContext lambda (this exact line prevented the whole
+        // branch from compiling — the acceptance suites had never compiled);
+        // the labeled form returns the honest per-file verdict to the caller.
+        return@withContext when {
             createdCount == filesToCreate.size -> Outcome.Success(
                 "اكتمل إنشاء هيكل Clean Architecture للوحدة '$moduleName' بنجاح كامل: " +
                     "$createdCount/${filesToCreate.size} ملفاً حُفظ في مساحة العمل (${succeededPaths.joinToString("، ")})."
