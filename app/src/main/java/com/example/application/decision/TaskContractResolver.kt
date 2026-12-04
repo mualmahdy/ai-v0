@@ -33,6 +33,19 @@ import com.example.domain.core.task.TaskContracts
 class TaskContractResolver {
 
     /**
+     * RCTEVD corrective round §4.4 — the classification and its SOURCE are
+     * produced by ONE decision (a dedicated structure — the task permits
+     * "بنية مخصصة إذا كان ذلك أنسب معمارياً"), so the category and its
+     * provenance can never disagree (the previous implementation re-derived
+     * the provenance with a second keyword pass that could diverge from the
+     * classifier's actual path).
+     */
+    private data class PromptClassification(
+        val category: TaskIntentCategory,
+        val source: String
+    )
+
+    /**
      * @param chatMode the user-facing execution mode (QUICK_CHAT vs AGENT).
      * @param agent the resolved agent definition (capability binding).
      * @param rawPrompt the task prompt (semantic hints).
@@ -44,12 +57,12 @@ class TaskContractResolver {
         rawPrompt: String,
         isWorkflowStep: Boolean = false
     ): TaskContract {
-        val category = classify(chatMode, agent, rawPrompt, isWorkflowStep)
-        val contract = TaskContracts.forCategory(category)
+        val classification = classifyWithSource(chatMode, agent, rawPrompt, isWorkflowStep)
+        val contract = TaskContracts.forCategory(classification.category)
         // RCTEVD §5 rule 8 — the classification SOURCE rides the contract so
         // every downstream consumer can explain WHY the task was classified.
         return contract.copy(
-            rationale = contract.rationale + " [مصدر التصنيف: ${provenance(chatMode, agent, category)}]"
+            rationale = contract.rationale + " [مصدر التصنيف: ${classification.source}]"
         )
     }
 
@@ -58,9 +71,23 @@ class TaskContractResolver {
         agent: AgentDefinition?,
         rawPrompt: String,
         isWorkflowStep: Boolean = false
-    ): TaskIntentCategory {
+    ): TaskIntentCategory = classifyWithSource(chatMode, agent, rawPrompt, isWorkflowStep).category
+
+    private fun classifyWithSource(
+        chatMode: String?,
+        agent: AgentDefinition?,
+        rawPrompt: String,
+        isWorkflowStep: Boolean = false
+    ): PromptClassification {
         // Workflow steps are contract-bound to the orchestrated plan space.
-        if (isWorkflowStep) return TaskIntentCategory.WORKFLOW_TASK
+        if (isWorkflowStep) {
+            return PromptClassification(
+                TaskIntentCategory.WORKFLOW_TASK,
+                "خطوة داخل سير عمل منسّق ← عقد سير العمل"
+            )
+        }
+
+        val byPrompt = classifyByPrompt(rawPrompt, agent)
 
         // RCTEVD §5 rule 6 — Quick Chat is generation-only for CONVERSATIONAL
         // prompts, but must NOT bypass the requirements of an actionable task:
@@ -68,54 +95,114 @@ class TaskContractResolver {
         // even in QUICK_CHAT mode. Only genuinely conversational prompts
         // (CHAT / GENERAL_TASK) take the generation-only quick-chat contract.
         if (chatMode.equals("QUICK_CHAT", ignoreCase = true)) {
-            val byPrompt = classifyByPrompt(rawPrompt, agent)
-            return if (byPrompt == TaskIntentCategory.CHAT || byPrompt == TaskIntentCategory.GENERAL_TASK) {
-                TaskIntentCategory.QUICK_CHAT
+            return if (byPrompt.category == TaskIntentCategory.CHAT ||
+                byPrompt.category == TaskIntentCategory.GENERAL_TASK
+            ) {
+                PromptClassification(
+                    TaskIntentCategory.QUICK_CHAT,
+                    "وضع المحادثة السريعة + ${byPrompt.source} ← طلب محادثاتي (توليد فقط)"
+                )
             } else {
-                byPrompt
+                PromptClassification(
+                    byPrompt.category,
+                    "وضع المحادثة السريعة + ${byPrompt.source} ← طلب قابل للتنفيذ يحتفظ بعقده (لا تجاوز للمتطلبات)"
+                )
             }
         }
 
-        return classifyByPrompt(rawPrompt, agent)
+        return byPrompt
     }
 
     /**
      * The ONE prompt classifier (RCTEVD §5 — a single source of truth; the
      * decision layer's Tier-4 requirement resolution delegates here and can
      * no longer contradict the contract).
+     *
+     * RCTEVD corrective round §4.1 — INTENT FIRST: the explicit intent in
+     * the user's text classifies the request; the AGENT'S SPECIALIZATION is
+     * only a tiebreaker for genuinely ambiguous prompts (it may refine an
+     * otherwise-unclassifiable request, NEVER override an explicit intent:
+     * a coder asked to EXPLAIN gets CHAT; a researcher asked to EXPLAIN gets
+     * CHAT; a coder asked to edit a file gets FILE_TASK).
+     *
+     * Rule ordering (documented, deterministic):
+     *  1. Explanation frame + news/recency subject (and NO imperative
+     *     execution verb) → SEARCH_TASK — "ما هي أخبار السودان؟" /
+     *     "What is the latest news?" are INFORMATION requests, not
+     *     conversation. The news rule applies ONLY inside the explanation
+     *     frame: a mere "news"/"search" word in an imperative context
+     *     ("add news feature") is NOT a search request.
+     *  2. An imperative EXECUTION verb present → the composite explain+act
+     *     request keeps its execution part ("اشرح لي الاختبار ثم أصلح
+     *     الاختبار الفاشل" → CODING_TASK); the specific category is then
+     *     resolved by the when-chain below (file > search > knowledge >
+     *     coding > complex).
+     *  3. Pure explanation frame (no imperative verb, no news subject) →
+     *     CHAT — explanation ≠ execution (rule 4).
+     *  4. Non-imperative specific intents (file / search / knowledge /
+     *     coding / complex), then the chat heuristics (length LAST).
+     *  5. Ambiguous (no signal at all) → the agent specialization refines
+     *     (coder → CODING_TASK, researcher → SEARCH_TASK); without an
+     *     agent, GENERAL_TASK.
      */
-    private fun classifyByPrompt(rawPrompt: String, agent: AgentDefinition?): TaskIntentCategory {
-        val prompt = rawPrompt.trim()
+    private fun classifyByPrompt(rawPrompt: String, agent: AgentDefinition?): PromptClassification {
+        val prompt = stripAttachmentEvidence(rawPrompt).trim()
 
-        // Coding agents bind coding contracts (capability binding first).
-        val agentId = agent?.identity?.id?.value?.lowercase()
-        if (agentId != null) {
-            if (agentId.contains("coder") || agentId.contains("craftsman")) {
-                return TaskIntentCategory.CODING_TASK
-            }
-            if (agentId.contains("researcher")) {
-                return TaskIntentCategory.SEARCH_TASK
-            }
+        // RCTEVD corrective round §4.2 — an explanation-framed question about
+        // news / current events is an INFORMATION request → SEARCH_TASK,
+        // never CHAT. Checked inside the explanation frame only (rule 1).
+        if (looksLikeExplanation(prompt) && !looksLikeImperativeExecution(prompt) &&
+            isNewsRecencyQuery(prompt)
+        ) {
+            return PromptClassification(
+                TaskIntentCategory.SEARCH_TASK,
+                "سؤال شرح عن مستجدات/أخبار ← طلب معلومات (مهمة بحث)، ليس محادثة"
+            )
         }
 
         // RCTEVD §5 rule 4 — a request to EXPLAIN is conversation, never an
-        // execution request. Checked BEFORE the coding heuristics so
-        // "اشرح لي الكود" / "explain this function" is never classified as a
-        // coding EXECUTION task — unless the prompt also carries an imperative
-        // verb that makes it genuinely actionable.
+        // execution request — UNLESS the prompt also carries an imperative
+        // verb that makes it genuinely actionable (composite requests keep
+        // their execution part: "اشرح لي الاختبار ثم أصلح الاختبار الفاشل").
         if (looksLikeExplanation(prompt) && !looksLikeImperativeExecution(prompt)) {
-            return TaskIntentCategory.CHAT
+            return PromptClassification(
+                TaskIntentCategory.CHAT,
+                "طلب شرح ← محادثة، لا تنفيذ"
+            )
         }
 
-        return when {
+        val byPrompt = when {
             looksLikeFileTask(prompt) -> TaskIntentCategory.FILE_TASK
             looksLikeSearchTask(prompt) -> TaskIntentCategory.SEARCH_TASK
             looksLikeKnowledgeTask(prompt) -> TaskIntentCategory.KNOWLEDGE_TASK
             looksLikeCodingTask(prompt) -> TaskIntentCategory.CODING_TASK
             looksLikeComplexTask(prompt, agent) -> TaskIntentCategory.COMPLEX_TASK
             looksLikeChat(prompt) -> TaskIntentCategory.CHAT
-            else -> TaskIntentCategory.GENERAL_TASK
+            else -> null // genuinely ambiguous — agent tiebreaker below
         }
+        if (byPrompt != null) {
+            return PromptClassification(
+                byPrompt,
+                "تحليل الطلب (كلمات مفتاحية معلنة — النية الصريحة أولاً، أنماط أمرة قبل حد الطول)"
+            )
+        }
+
+        // RCTEVD corrective round §4.1 — the agent's specialization refines
+        // ONLY an ambiguous request (no explicit intent signals above); it
+        // can never override an explicit intent, because every explicit
+        // category has already returned.
+        val byAgent = agentSpecializationOf(agent)
+        if (byAgent != null) {
+            return PromptClassification(
+                byAgent,
+                "طلب غامض + تخصص الوكيل (${agent?.identity?.id?.value}) ← " +
+                    "التخصص يعايِر الطلب الغامض فقط ولا يغيّر نية صريحة"
+            )
+        }
+        return PromptClassification(
+            TaskIntentCategory.GENERAL_TASK,
+            "لا إشارة نية صريحة ولا تخصص وكيل ← مهمة عامة"
+        )
     }
 
     // ------------------------------------------------------------------
@@ -124,6 +211,27 @@ class TaskContractResolver {
     // RCTEVD §5: imperative execution verbs and build/test phrases are
     // matched BEFORE any length-based chat heuristic.
     // ------------------------------------------------------------------
+
+    /**
+     * RCTEVD corrective round (P5 regression fix) — classify the USER'S
+     * REQUEST: the app-generated attachment-evidence digest (the documented
+     * `<user_attachment>`/`<user_folder>` markup ChatAttachmentCoordinator
+     * appends to the LLM-side prompt) is EVIDENCE for the model step, never
+     * intent. Everything from the FIRST evidence tag on is stripped before
+     * the heuristics: the digest's newlines (and its size — up to 24k chars)
+     * used to promote a short "لخص الملف المرفق" to the COMPLEX contract,
+     * whose REASONING requirement the strict capability gate then enforced
+     * against LLM resources that do not declare REASONING (the ALL-gate) —
+     * the send ended with "لا يوجد مورد LLM متاح" and ZERO LLM calls
+     * (StudioGroundingScopePinningTest P5). The digest still reaches the
+     * LLM user message verbatim (it lives in rawPrompt); only the
+     * CLASSIFICATION ignores it.
+     */
+    private fun stripAttachmentEvidence(rawPrompt: String): String {
+        val firstEvidenceTag = evidenceMarkupStart.find(rawPrompt)?.range?.first
+            ?: return rawPrompt
+        return rawPrompt.substring(0, firstEvidenceTag)
+    }
 
     /** Rule 4 — explanation requests (شرح، لا تنفيذ). */
     private fun looksLikeExplanation(prompt: String): Boolean {
@@ -136,6 +244,38 @@ class TaskContractResolver {
     private fun looksLikeImperativeExecution(prompt: String): Boolean {
         val lower = prompt.lowercase()
         return imperativeVerbs.any { lower.contains(it) }
+    }
+
+    /**
+     * RCTEVD corrective round §4.2 — a NEWS/RECENCY subject inside an
+     * explanation-framed question ("ما هي أخبار…؟" / "What is the latest
+     * news?") is an information request, not conversation. Deliberately
+     * NARROW: it is only consulted inside the explanation frame (see
+     * [classifyByPrompt]) — the mere presence of "news"/"search" in an
+     * imperative context ("add news feature", "write a news summary") is
+     * NOT a search request.
+     */
+    private fun isNewsRecencyQuery(prompt: String): Boolean {
+        val lower = prompt.lowercase()
+        return newsRecencyPhrases.any { lower.contains(it) }
+    }
+
+    /**
+     * RCTEVD corrective round §4.1 — the agent specialization TIEBREAKER:
+     * applies only to genuinely ambiguous prompts (no explicit intent
+     * signal matched). The agent's specialty refines what the request would
+     * benefit from; it NEVER overrides an explicit user intent.
+     */
+    private fun agentSpecializationOf(agent: AgentDefinition?): TaskIntentCategory? {
+        val agentId = agent?.identity?.id?.value?.lowercase() ?: return null
+        return when {
+            agentId.contains("architect") || agentId.contains("orchestrator") ->
+                TaskIntentCategory.COMPLEX_TASK
+            agentId.contains("coder") || agentId.contains("craftsman") ->
+                TaskIntentCategory.CODING_TASK
+            agentId.contains("researcher") -> TaskIntentCategory.SEARCH_TASK
+            else -> null
+        }
     }
 
     private fun looksLikeChat(prompt: String): Boolean {
@@ -167,21 +307,17 @@ class TaskContractResolver {
         return multiStep || complexAgent
     }
 
-    /** RCTEVD §5 rule 8 — the decision source, preserved on the contract. */
-    private fun provenance(
-        chatMode: String?,
-        agent: AgentDefinition?,
-        category: TaskIntentCategory
-    ): String = when {
-        agent?.identity?.id?.value?.lowercase()?.let {
-            it.contains("coder") || it.contains("craftsman") || it.contains("researcher")
-        } == true -> "ربط الوكيل (${agent.identity.id.value}) ← $category"
-        chatMode.equals("QUICK_CHAT", ignoreCase = true) ->
-            "وضع المحادثة السريعة + تحليل الطلب ← $category (طلب غير محادثاتي يحتفظ بعقده)"
-        else -> "تحليل الطلب (كلمات مفتاحية معلنة — أنماط أمرة قبل حد الطول) ← $category"
-    }
+    /**
+     * RCTEVD §5 rule 8 — the classification source is now produced by the
+     * SAME decision that produces the category (see [classifyByPrompt] /
+     * [PromptClassification]), so no separate provenance re-derivation
+     * exists that could disagree with the classifier's actual path.
+     */
 
     private companion object {
+        /** RCTEVD corrective round — where the app-generated evidence digest starts. */
+        val evidenceMarkupStart = Regex("""<user_attachment\b|<user_folder\b""")
+
         val chatStarters = listOf(
             "مرحبا", "السلام", "أهلا", "قل لي", "ما رأيك",
             "hi", "hello", "hey", "tell me", "what do you think", "chat"
@@ -199,6 +335,18 @@ class TaskContractResolver {
         )
         val explanationPhrases = listOf(
             "الفرق بين", "difference between", "meaning of", "معنى "
+        )
+        /**
+         * RCTEVD corrective round §4.2 — news/recency subjects, consulted ONLY
+         * inside the explanation frame: an explanation-framed question about
+         * these subjects is an information (SEARCH) request, not a chat.
+         * NOT a general search rule: an imperative prompt mentioning "news"
+         * ("add news feature") never matches, because the news check runs
+         * only in the explanation branch of [classifyByPrompt].
+         */
+        val newsRecencyPhrases = listOf(
+            "أخبار", "النشرات", "آخر المستجدات", "المستجدات",
+            "latest news", "the news", "today's news", "current news", "news today"
         )
         /** Rule 4 — imperative execution verbs make the prompt actionable. */
         val imperativeVerbs = listOf(
