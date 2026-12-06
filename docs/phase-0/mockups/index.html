@@ -3,31 +3,28 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI-V0 — المرحلة صفر: نماذج مقارنة بدائل التنقل (A-E)</title>
+<title>AI-V0 — المرحلة صفر: نماذج أنماط التنقل المعتمدة الثلاثة</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body class="alt-e">
+<body class="mode-adaptive">
   <div class="doc-head">
-    <h1 data-ar="AI-V0 — المرحلة صفر: نماذج مقارنة بدائل التنقل" data-en="AI-V0 — Phase 0: navigation alternatives comparison models">AI-V0 — المرحلة صفر: نماذج مقارنة بدائل التنقل</h1>
-    <p class="sub" data-ar="البدائل الخمسة (A-E) من المواصفة §5.1.1، بست شاشات (الرئيسية/المحادثة/المشاريع/مركز التنفيذ/صفحة ثانوية/الإعدادات)، في ستة عروض أجهزة (360 حتى 1280dp)، وباتجاهي اللغة (RTL/LTR). التحليل الكامل والمعايير الـ14 في NAVIGATION-ALTERNATIVES-ANALYSIS.md." data-en="The five alternatives (A-E) from spec §5.1.1, six screens, six device widths (360-1280dp), both language directions (RTL/LTR). Full analysis and the 14 criteria live in NAVIGATION-ALTERNATIVES-ANALYSIS.md.">البدائل الخمسة (A-E) من المواصفة §5.1.1، بست شاشات، في ستة عروض أجهزة (360 حتى 1280dp)، وباتجاهي اللغة (RTL/LTR).</p>
-    <div class="altdescs">
-    <p class="altdesc altdesc-a" data-ar="البديل A — شريط سفلي مُعاد الهيكلة: التنقل الأولي في شريط سفلي في كل المقاسات، بعدد وجهات معدّل وتجميع الثانويات في «المزيد». أعلى اتساق وأدنى كلفة؛ يحجز ارتفاعاً دائماً حتى على الشاشات الواسعة." data-en="Alt A — restructured bottom bar: primary nav in a bottom bar at EVERY size, re-tuned destination count, secondaries under More. Highest consistency, lowest cost; permanently consumes vertical space even wide.">البديل A — شريط سفلي مُعاد الهيكلة: التنقل الأولي في شريط سفلي في كل المقاسات، بعدد وجهات معدّل وتجميع الثانويات في «المزيد». أعلى اتساق وأدنى كلفة؛ يحجز ارتفاعاً دائماً حتى على الشاشات الواسعة.</p>
-    <p class="altdesc altdesc-b" data-ar="البديل B — شريط سفلي قابل للتصغير: يطوي إلى حالة مصغرة (زر «طي/فتح الشريط» فوق الإطارات) فيحرر ارتفاعاً للمحادثة مقابل خطر قابلية الاكتشاف — سياسة تفضيل الطي تُحسم قبل التنفيذ." data-en="Alt B — collapsible bottom bar: collapses to a minimal dock (collapse button above the frames), freeing chat height at a discoverability cost; the collapse-preference policy must be decided first.">البديل B — شريط سفلي قابل للتصغير: يطوي إلى حالة مصغرة (زر «طي/فتح الشريط» فوق الإطارات) فيحرر ارتفاعاً للمحادثة مقابل خطر قابلية الاكتشاف — سياسة تفضيل الطي تُحسم قبل التنفيذ.</p>
-    <p class="altdesc altdesc-c" data-ar="البديل C — شريط جانبي واحد: لا شريط سفلي؛ على الهاتف درج بزر ☰ (جرّبه في الإطارات الضيقة)، ومن 600dp شريط جانبي يوسّع تسمياته من 840dp. موقعه يتبع الاتجاه تلقائياً — بدّل اللغة وراقب الانعكاس." data-en="Alt C — single side rail: no bottom bar; a ☰ drawer on phones, a side rail from 600dp expanding labels at 840dp. Its side follows direction automatically — switch the language and watch it mirror.">البديل C — شريط جانبي واحد: لا شريط سفلي؛ على الهاتف درج بزر ☰ (جرّبه في الإطارات الضيقة)، ومن 600dp شريط جانبي يوسّع تسمياته من 840dp. موقعه يتبع الاتجاه تلقائياً — بدّل اللغة وراقب الانعكاس.</p>
-    <p class="altdesc altdesc-d" data-ar="البديل D — شريطان جانبيان بمنطقتين وظيفيتين مختلفتين: شريط التنقل العام (من 600dp) + لوحة سياق للمجال الحالي (زر «لوحة السياق» — ثابتة من 840dp وطبقة عند الطلب قبله). القاعدة: لا يظهران معاً إلا إذا برر سير العمل ذلك." data-en="Alt D — dual side zones: a global nav rail (from 600dp) + a current-domain context panel (context button — static from 840dp, on-demand layer below). Rule: both together only when the workflow justifies it.">البديل D — شريطان جانبيان بمنطقتين وظيفيتين مختلفتين: شريط التنقل العام (من 600dp) + لوحة سياق للمجال الحالي (زر «لوحة السياق» — ثابتة من 840dp وطبقة عند الطلب قبله). القاعدة: لا يظهران معاً إلا إذا برر سير العمل ذلك.</p>
-    <p class="altdesc altdesc-e" data-ar="البديل E — نموذج تكيفي هجين: شريط سفلي تحت 600dp، شريط مختصر 600-839dp، شريط موسّع بالتسميات + لوحة سياق اختيارية من 840dp (زر «لوحة السياق"). أقرب امتداد للقائم (الشريطان بعتبتي 600/840 موجودان في الإنتاج) — قواعد ثبات المواضع شرط اعتماده." data-en="Alt E — hybrid adaptive: bottom bar under 600dp, icon rail 600-839dp, label-expanded rail + optional context panel from 840dp. The closest EXTENSION of the current production shell; adopted only with written position-consistency rules.">البديل E — نموذج تكيفي هجين: شريط سفلي تحت 600dp، شريط مختصر 600-839dp، شريط موسّع بالتسميات + لوحة سياق اختيارية من 840dp (زر «لوحة السياق"). أقرب امتداد للقائم (الشريطان بعتبتي 600/840 موجودان في الإنتاج) — قواعد ثبات المواضع شرط اعتماده.</p>
+    <h1 data-ar="AI-V0 — المرحلة صفر: أنماط التنقل المعتمدة الثلاثة" data-en="AI-V0 — Phase 0: the three approved navigation modes">AI-V0 — المرحلة صفر: أنماط التنقل المعتمدة الثلاثة</h1>
+    <p class="sub" data-ar="المعمارية المعتمدة (تجميد 2026-12-07): ثلاثة أنماط فقط — Bottom Navigation وSide Navigation وAdaptive Navigation (الافتراضي الموصى به). ست شاشات × ستة عروض أجهزة (360 حتى 1280dp) × اتجاها اللغة (RTL/LTR). المرجع الحاكم: NAVIGATION-ALTERNATIVES-ANALYSIS.md §0." data-en="The approved architecture (frozen 2026-12-07): exactly three modes — Bottom Navigation, Side Navigation, Adaptive Navigation (the default recommended). Six screens × six device widths (360-1280dp) × both directions (RTL/LTR). Governing reference: NAVIGATION-ALTERNATIVES-ANALYSIS.md §0.">المعمارية المعتمدة (تجميد 2026-12-07): ثلاثة أنماط فقط — Bottom Navigation وSide Navigation وAdaptive Navigation (الافتراضي الموصى به).</p>
+    <div class="modedescs">
+    <p class="modedesc modedesc-bottom" data-ar="النمط 1 — Bottom Navigation (دمج البديلين المدروسين A وB في نمط واحد): شريط سفلي في كل المقاسات + إعداد «قفل الشريط (Lock Taskbar)»: مقفلاً يبقى مثبتاً ظاهراً؛ وبإلغاء القفل يمكن طيه أو إخفاؤه واستدعائه (جرّب زرَي «قفل الشريط» و«طي/إخفاء الشريط» فوق الإطارات — وعند الإخفاء يظهر زر استدعاء واضح داخل الإطار). لا يوجد نمط مستقل باسم B." data-en="Mode 1 — Bottom Navigation (merges studied alternatives A + B into ONE mode): a bottom bar at every size + a 'Lock Taskbar' setting: locked = pinned and visible; unlocked = collapse / hide / recall it (try the lock &amp; collapse buttons above the frames — when hidden, a clear recall button appears inside the frame). No separate mode named B.">النمط 1 — Bottom Navigation (دمج A وB): شريط سفلي في كل المقاسات + إعداد «قفل الشريط».</p>
+    <p class="modedesc modedesc-side" data-ar="النمط 2 — Side Navigation (دمج البديلين C وD في نمط واحد): شريط رئيسي للتنقل العام (على الهاتف درج ☌ بزر ☰، ومن 600dp شريط قابل للتوسيع) + شريط ثانوي اختياري على الجهة المقابلة بقسمين: قسم سياقي يتغير مع الشاشة الحالية، وعناصر وأدوات مثبتة تبقى متاحة بين الشاشات. حالته مستقلة عن الرئيسي، وفتحه أو إغلاقه لا يغير الوجهة الأساسية ولا يفسد المكدس — ومن 840dp يجلس ثابتاً بجانب الرئيسي دون فرضهما معاً فوق مساحة العمل في الأصغر. لا يوجد نمط مستقل باسم D." data-en="Mode 2 — Side Navigation (merges C + D into ONE mode): a primary sidebar for general navigation (a ☰ drawer on phones, an expandable rail from 600dp) + an OPTIONAL secondary sidebar on the opposite side with two sections: a contextual section that follows the current screen, and pinned items/tools that persist across screens. Its state is independent of the primary; opening/closing it changes no base destination and corrupts no back stack — from 840dp it sits statically beside the primary, while smaller screens never force both over the workspace. No separate mode named D.">النمط 2 — Side Navigation (دمج C وD): شريط رئيسي + شريط ثانوي اختياري بقسمين.</p>
+    <p class="modedesc modedesc-adaptive" data-ar="النمط 3 — Adaptive Navigation (البديل E كنمط مستقل — الاختيار الافتراضي الموصى به): عرض سفلي مناسب تحت 600dp، شريط مختصر 600-839dp، شريط موسّع بالتسميات + لوحة ثانوية اختيارية (خاضعة لتفضيل المستخدم) من 840dp. تغيير حجم الشاشة أو الاتجاه لا يفقد الوجهة الحالية أو حالة مساحة العمل أو الإعدادات. عتبتا 600/840 قيم أولية للاختبار والتحقق لا قيود ثابتة." data-en="Mode 3 — Adaptive Navigation (alternative E kept as its own mode — the DEFAULT RECOMMENDED choice): a suitable bottom presentation under 600dp, an icon rail 600-839dp, a label-expanded rail + optional secondary panel (user preference) from 840dp. Size/orientation changes lose no current destination, workspace state, or user settings. The 600/840 breakpoints are initial values for testing and validation, not immutable constraints.">النمط 3 — Adaptive Navigation (البديل E — الافتراضي الموصى به): تكيف كامل مع المقاس.</p>
     </div>
   </div>
-  <div class="honesty" data-ar="⚠ نموذج بنيوي مستقل (Wireframe) لأغراض المقارنة فقط: خارج التطبيق كلياً، لا يمثل الهوية البصرية (المواصفة §11)، ولا يجوز دمجه في التطبيق. جرّب: تبديل البدائل الخمسة، وتبديل اللغة (AR/EN) لملاحظة الانعكاس الكامل للتخطيط والأشرطة والأسهم الاتجاهية، وتبديل الشاشات الست، وأزرار الطي/اللوحات فوق كل إطار." data-en="⚠ Standalone structural WIREFRAME for comparison only: entirely outside the app, NOT the visual identity (spec §11), never merged into the app. Try: switching the five alternatives, the AR/EN toggle (full layout/chrome/directional-arrow mirroring), the six screens, and the per-frame collapse/panel buttons.">⚠ نموذج بنيوي مستقل (Wireframe) لأغراض المقارنة فقط — جرّب تبديل البدائل واللغة والشاشات وأزرار الطي/اللوحات.</div>
+  <div class="decision" data-ar="✔ قرار معماري معتمد ومجمّد (2026-12-07 — سجل القرار D-14): ثلاثة أنماط فقط — Bottom Navigation وSide Navigation وAdaptive Navigation (الاختيار الافتراضي الموصى به). «Lock Taskbar» إعداد ضمن Bottom Navigation، و«الشريط الثانوي» ميزة اختيارية ضمن Side Navigation وAdaptive Navigation — كلاهما ليس نمطاً مستقلاً، ولا يوجد نمط مستقل باسم B أو D. هذه نماذج مقارنة بنيوية للأنماط الثلاثة المعتمدة." data-en="✔ APPROVED &amp; FROZEN architectural decision (2026-12-07 — record D-14): exactly three modes — Bottom Navigation, Side Navigation, Adaptive Navigation (the default recommended). 'Lock Taskbar' is a setting inside Bottom Navigation; the 'Secondary Sidebar' is an optional feature inside Side Navigation and Adaptive — neither is a separate mode, and no independent mode named B or D exists. These are structural comparison models of the three approved modes.">✔ قرار معماري معتمد ومجمّد (2026-12-07 — D-14): ثلاثة أنماط فقط؛ «Lock Taskbar» إعداد و«الشريط الثانوي» ميزة — لا أنماطاً مستقلة.</div>
+  <div class="honesty" data-ar="⚠ نموذج بنيوي مستقل (Wireframe) لأغراض المقارنة فقط: خارج التطبيق كلياً، لا يمثل الهوية البصرية (المواصفة §11)، ولا يجوز دمجه في التطبيق — وتحديثه ليس تنفيذاً داخل التطبيق. جرّب: تبديل الأنماط الثلاثة، وتبديل اللغة (AR/EN) لملاحظة الانعكاس الكامل للتخطيط والأشرطة (الرئيسي على جهة Start والثانوي على End)، وتبديل الشاشات الست، وأزرار القفل/الطي/اللوحات فوق كل إطار." data-en="⚠ Standalone structural WIREFRAME for comparison only: entirely outside the app, NOT the visual identity (spec §11), never merged into the app — updating it is NOT in-app implementation. Try: switching the three modes, the AR/EN toggle (full layout/chrome mirroring — primary at Start, secondary at End), the six screens, and the per-frame lock/collapse/panel buttons.">⚠ نموذج بنيوي مستقل (Wireframe) لأغراض المقارنة فقط — جرّب تبديل الأنماط واللغة والشاشات وأزرار القفل/الطي/اللوحات.</div>
 
   <div class="controls">
-    <span class="ctl-label" data-ar="البديل:" data-en="Alternative:">البديل:</span>
+    <span class="ctl-label" data-ar="النمط:" data-en="Mode:">النمط:</span>
     <span class="seg">
-      <button class="alt-btn" data-alt="a" data-ar="A — شريط سفلي" data-en="A — bottom bar">A — شريط سفلي</button>
-        <button class="alt-btn" data-alt="b" data-ar="B — سفلي قابل للطي" data-en="B — collapsible">B — سفلي قابل للطي</button>
-        <button class="alt-btn" data-alt="c" data-ar="C — جانبي واحد" data-en="C — single side">C — جانبي واحد</button>
-        <button class="alt-btn" data-alt="d" data-ar="D — شريطان جانبيان" data-en="D — dual side">D — شريطان جانبيان</button>
-        <button class="alt-btn on" data-alt="e" data-ar="E — هجين تكيفي" data-en="E — hybrid">E — هجين تكيفي</button>
+      <button class="mode-btn" data-mode="bottom" data-ar="Bottom — شريط سفلي" data-en="Bottom — bottom bar">Bottom — شريط سفلي</button>
+        <button class="mode-btn" data-mode="side" data-ar="Side — جانبي" data-en="Side — sidebar">Side — جانبي</button>
+        <button class="mode-btn on" data-mode="adaptive" data-ar="Adaptive — تكيفي (الافتراضي)" data-en="Adaptive (default)">Adaptive — تكيفي (الافتراضي)</button>
     </span>
     <span class="ctl-label" data-ar="اللغة والاتجاه:" data-en="Language &amp; direction:">اللغة والاتجاه:</span>
     <span class="seg">
@@ -48,69 +45,99 @@
   <div class="frames">
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="هاتف صغير 360dp" data-en="small phone 360dp">هاتف صغير 360dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:364px"></div>
       </div>
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="هاتف اعتيادي 412dp" data-en="regular phone 412dp">هاتف اعتيادي 412dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:416px"></div>
       </div>
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="هاتف كبير 480dp" data-en="large phone 480dp">هاتف كبير 480dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:484px"></div>
       </div>
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="متوسط/لوحي 620dp" data-en="medium/tablet 620dp">متوسط/لوحي 620dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:624px"></div>
       </div>
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="لوحي كبير 840dp" data-en="large tablet 840dp">لوحي كبير 840dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:844px"></div>
       </div>
       <div class="frame-wrap">
         <div class="frame-label"><b data-ar="واسعة 1280dp" data-en="wide/desktop 1280dp">واسعة 1280dp</b>
-          <button class="mini-btn" data-toggle="collapse" data-ar="طي/فتح الشريط" data-en="collapse/expand bar">طي/فتح الشريط</button>
-          <button class="mini-btn" data-toggle="context" data-ar="لوحة السياق" data-en="context panel">لوحة السياق</button>
+          <button class="mini-btn" data-toggle="lock" data-ar="قفل الشريط" data-en="Lock taskbar">قفل الشريط</button>
+          <button class="mini-btn" data-toggle="collapse" data-ar="طي/إخفاء الشريط" data-en="collapse/hide bar">طي/إخفاء الشريط</button>
+          <button class="mini-btn" data-toggle="expand" data-ar="توسيع/طي الرئيسي" data-en="expand/collapse primary">توسيع/طي الرئيسي</button>
+          <button class="mini-btn" data-toggle="secondary" data-ar="الشريط الثانوي" data-en="secondary sidebar">الشريط الثانوي</button>
+          <button class="mini-btn" data-toggle="sec-collapse" data-ar="توسيع/طي الثانوي" data-en="expand/collapse secondary">توسيع/طي الثانوي</button>
         </div>
         <div class="frame" style="--fw:1284px"></div>
       </div>
   </div>
 
-  <p class="frames-note" data-ar="ملاحظات قراءة الإطارات: كل إطار حاوية مستقلة تُطبق سلوك البديل المختار عند عرضه الفعلي (container queries) — الأشرطة تظهر وتختفي بعتبتي M3 القائمتين في الإنتاج (600/840dp). «النشاط» يظهر في القشرة دون شاشة مخصصة (خارج الشاشات الست المقارنة). في البديلين C/D على الهاتف: زر ☰ داخل الرأس يفتح درج التنقل. أزرار «طي/فتح الشريط» تظهر للبديل B فقط، و«لوحة السياق» للبديلين D/E فقط." data-en="Reading notes: each frame is an independent container applying the SELECTED alternative at its actual width (container queries) — bars appear/hide at the production M3 breakpoints (600/840dp). 'Activity' appears in the chrome without a dedicated screen (outside the six compared screens). On phones in C/D: the ☰ button opens the navigation drawer. The collapse button appears for alternative B only; the context button for D/E only.">ملاحظات قراءة الإطارات: كل إطار حاوية مستقلة تُطبق سلوك البديل المختار — الأشرطة بعتبتي M3 (600/840dp). زر «طي/فتح» للبديل B فقط و«لوحة السياق» لـD/E فقط.</p>
+  <p class="frames-note" data-ar="ملاحظات قراءة الإطارات: كل إطار حاوية مستقلة تطبق النمط المختار عند عرضه الفعلي (container queries) — والعتبات (600/840dp) قيم أولية من القرار تخضع للتحقق (وثيقة التحليل §0.4). «النشاط» يظهر في القشرة دون شاشة مخصصة (خارج الشاشات الست). زرّا «قفل الشريط» و«طي/إخفاء الشريط» يظهران في Bottom فقط — القفل يثبت الشريط ظاهراً، وبإلغائه يتاح الطي ثم الإخفاء، وعند الإخفاء يظهر زر استدعاء واضح داخل الإطار. أزرار «توسيع/طي الرئيسي» و«الشريط الثانوي» و«توسيع/طي الثانوي» في Side؛ وزر «الشريط الثانوي» في Adaptive (يؤثر من 840dp). في Side على الهاتف: زر ☰ في الرأس يفتح درج التنقل الرئيسي، والشريط الثانوي طبقة عند الطلب لا تُفرض فوق مساحة العمل." data-en="Reading notes: each frame is an independent container applying the SELECTED mode at its actual width (container queries) — the 600/840dp breakpoints are initial values from the decision, subject to validation (analysis doc §0.4). 'Activity' appears in the chrome without a dedicated screen. The lock &amp; collapse buttons appear in Bottom only — locking pins the bar visible; unlocking enables collapse then hide, and when hidden a clear recall button appears inside the frame. The expand-primary / secondary / expand-secondary buttons belong to Side; the secondary button to Adaptive (effective from 840dp). On phones in Side: the ☰ button in the header opens the primary navigation drawer, and the secondary sidebar is an on-demand layer never forced over the workspace.">ملاحظات قراءة الإطارات: كل إطار حاوية مستقلة تطبق النمط المختار — العتبات قيم أولية تخضع للتحقق؛ أزرار كل نمط تظهر فوق إطاراته فقط.</p>
 
   <div class="matrix">
     <table>
-      <tr><th data-ar="المعيار (مختصر)" data-en="Criterion (short)">المعيار (مختصر)</th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr>
-      <tr><td data-ar="الوصول للوجهات الأساسية" data-en="Primary reach">الوصول للوجهات الأساسية</td><td>+</td><td>±</td><td>− / +</td><td>− / +</td><td>+</td></tr>
-      <tr><td data-ar="مساحة العمل المتاحة" data-en="Workspace area">مساحة العمل المتاحة</td><td>−</td><td>+ / ±</td><td>+</td><td>± / +</td><td>+</td></tr>
-      <tr><td data-ar="أثر تجربة المحادثة" data-en="Chat experience">أثر تجربة المحادثة</td><td>±</td><td>+</td><td>+</td><td>+</td><td>+</td></tr>
-      <tr><td data-ar="استيعاب وجهة سادسة («التنفيذ»)" data-en="Fitting a 6th destination">استيعاب وجهة سادسة</td><td>±</td><td>±</td><td>+</td><td>+</td><td>+</td></tr>
-      <tr><td data-ar="تعدد المهام (الشاشات الواسعة)" data-en="Multitasking (wide)">تعدد المهام</td><td>−</td><td>−</td><td>±</td><td>+</td><td>+</td></tr>
-      <tr><td data-ar="اكتشاف الثانويات" data-en="Secondary discoverability">اكتشاف الثانويات</td><td>+</td><td>±</td><td>±</td><td>±</td><td>+</td></tr>
-      <tr><td data-ar="التكيف مع المقاسات" data-en="Size adaptation">التكيف مع المقاسات</td><td>−</td><td>±</td><td>+</td><td>±</td><td>+</td></tr>
-      <tr><td data-ar="كلفة التنفيذ والصيانة" data-en="Cost">كلفة التنفيذ والصيانة</td><td data-ar="الأدنى" data-en="lowest">الأدنى</td><td data-ar="متوسطة" data-en="medium">متوسطة</td><td data-ar="متوسطة-عالية" data-en="med-high">متوسطة-عالية</td><td data-ar="الأعلى" data-en="highest">الأعلى</td><td data-ar="متوسطة" data-en="medium">متوسطة</td></tr>
-      <tr><td data-ar="مخاطر إعادة استخدام القائم" data-en="Reuse risk">مخاطر إعادة الاستخدام</td><td>+</td><td>+</td><td>−</td><td>−−</td><td>+</td></tr>
+      <tr><th data-ar="المعيار (مختصر)" data-en="Criterion (short)">المعيار (مختصر)</th><th>Bottom</th><th>Side</th><th>Adaptive</th></tr>
+      <tr><td data-ar="الوصول للوجهات الأساسية" data-en="Primary reach">الوصول للوجهات الأساسية</td><td>+</td><td data-ar="− هاتف / + واسع" data-en="− phone / + wide">− هاتف / + واسع</td><td>+</td></tr>
+      <tr><td data-ar="مساحة العمل المتاحة" data-en="Workspace area">مساحة العمل المتاحة</td><td data-ar="− مقفلاً / + بعد إلغاء القفل" data-en="− locked / + unlocked">− مقفلاً / + بعد إلغاء القفل</td><td>+</td><td>+</td></tr>
+      <tr><td data-ar="أثر تجربة المحادثة" data-en="Chat experience">أثر تجربة المحادثة</td><td data-ar="± مقفلاً / + مطوياً أو مخفياً" data-en="± locked / + collapsed-hidden">± مقفلاً / + مطوياً</td><td>+</td><td>+</td></tr>
+      <tr><td data-ar="تعدد المهام (الشاشات الواسعة)" data-en="Multitasking (wide)">تعدد المهام (واسع)</td><td>−</td><td data-ar="+ (مع الشريط الثانوي)" data-en="+ (with secondary)">+ (مع الثانوي)</td><td>+</td></tr>
+      <tr><td data-ar="التكيف مع المقاسات" data-en="Size adaptation">التكيف مع المقاسات</td><td>−</td><td>±</td><td>+</td></tr>
+      <tr><td data-ar="كلفة التنفيذ والصيانة" data-en="Cost">كلفة التنفيذ والصيانة</td><td data-ar="الأدنى" data-en="lowest">الأدنى</td><td data-ar="متوسطة-عالية" data-en="med-high">متوسطة-عالية</td><td data-ar="متوسطة" data-en="medium">متوسطة</td></tr>
+      <tr><td data-ar="مخاطر إعادة استخدام القائم" data-en="Reuse risk">مخاطر إعادة الاستخدام</td><td>+</td><td>−</td><td>+</td></tr>
     </table>
-    <p class="frames-note" data-ar="المقياس: + قوي / ± متوسط / − ضعيف. الأساس التفصيلي لكل خلية في NAVIGATION-ALTERNATIVES-ANALYSIS.md §4-§5. هذه المصفوفة ملخص لا بديل عن التحليل." data-en="Scale: + strong / ± medium / − weak. Full per-cell basis in NAVIGATION-ALTERNATIVES-ANALYSIS.md §4-§5; this matrix is a summary, not a substitute.">المقياس: + قوي / ± متوسط / − ضعيف — الأساس التفصيلي في وثيقة تحليل البدائل §4-§5.</p>
+    <p class="frames-note" data-ar="المقياس: + قوي / ± متوسط / − ضعيف. القيم منقولة من مصفوفة الدراسة الأصلية (وثيقة التحليل §5) عبر خريطة الدمج (§0.5): A+B → Bottom، C+D → Side، E → Adaptive. هذه المصفوفة ملخص لا بديل عن التحليل." data-en="Scale: + strong / ± medium / − weak. Values carried over from the original study matrix (analysis doc §5) via the merge map (§0.5): A+B → Bottom, C+D → Side, E → Adaptive. This matrix is a summary, not a substitute for the analysis.">المقياس: + قوي / ± متوسط / − ضعيف — منقولة من مصفوفة الدراسة عبر خريطة الدمج (A+B / C+D / E).</p>
+  </div>
+
+  <div class="matrix settings-matrix">
+    <table>
+      <tr><th data-ar="إعدادات التنقل (تظهر فقط ما ينطبق على النمط المختار)" data-en="Navigation settings (only the applicable ones are shown per mode)">إعدادات التنقل (حسب النمط)</th><th>Bottom</th><th>Side</th><th>Adaptive</th></tr>
+      <tr><td data-ar="نمط التنقل المختار" data-en="Chosen navigation mode">نمط التنقل المختار</td><td>●</td><td>●</td><td>●</td></tr>
+      <tr><td data-ar="قفل الشريط (Lock Taskbar)" data-en="Lock Taskbar">قفل الشريط (Lock Taskbar)</td><td>●</td><td>–</td><td>–</td></tr>
+      <tr><td data-ar="طي/توسيع الشريط الرئيسي" data-en="Primary sidebar collapse/expand">طي/توسيع الشريط الرئيسي</td><td>–</td><td>●</td><td>△</td></tr>
+      <tr><td data-ar="تفعيل/إخفاء الشريط الثانوي" data-en="Secondary sidebar enable/hide">تفعيل/إخفاء الشريط الثانوي</td><td>–</td><td>●</td><td>●</td></tr>
+      <tr><td data-ar="طي/توسيع الشريط الثانوي (باستقلال)" data-en="Secondary collapse/expand (independent)">طي/توسيع الثانوي (باستقلال)</td><td>–</td><td>●</td><td>●</td></tr>
+      <tr><td data-ar="إدارة الأدوات والعناصر المثبتة" data-en="Pinned items/tools management">إدارة الأدوات والعناصر المثبتة</td><td>–</td><td>●</td><td>●</td></tr>
+      <tr><td data-ar="إعدادات السلوك التكيفي" data-en="Adaptive behavior settings">إعدادات السلوك التكيفي</td><td>–</td><td>–</td><td>●</td></tr>
+    </table>
+    <p class="frames-note" data-ar="● ينطبق · – لا ينطبق · △ في Adaptive يندرج ضبط عرض التنقل الرئيسي تحت «إعدادات السلوك التكيفي» (لم يُنص في القرار على إعداد طي مستقل للرئيسي فيه). تُحفظ التفضيلات وتُستعاد بعد إعادة تشغيل التطبيق ولا تتغير بصورة غير مقصودة عند الانتقال بين المشاريع أو مساحات العمل (القرار §0.2)." data-en="● applies · – not applicable · △ in Adaptive, adjusting the primary presentation falls under 'adaptive behavior settings' (the decision does not specify a separate primary-collapse setting there). Preferences persist, are restored after restart, and never change unintentionally across projects/workspaces (decision §0.2).">● ينطبق · – لا ينطبق · △ في Adaptive يندرج ضبط الرئيسي تحت إعدادات السلوك التكيفي — التفضيلات تُحفظ وتُستعاد.</p>
   </div>
 
   <template id="app-tpl">
     <div class="app">
-      <div class="drawer"><div class="dt" data-ar="الدرج — التنقل" data-en="Drawer — navigation">الدرج — التنقل</div>
+      <div class="drawer"><div class="dt" data-ar="الدرج — التنقل الرئيسي" data-en="Drawer — primary navigation">الدرج — التنقل الرئيسي</div>
         <div class="rl dr-item" data-nav="home"><span class="ic">⌂</span><span class="nl" data-ar="الرئيسية" data-en="Home">الرئيسية</span></div>
             <div class="rl dr-item" data-nav="chat"><span class="ic ic-flip">➜</span><span class="nl" data-ar="الدردشة" data-en="Chat">الدردشة</span></div>
             <div class="rl dr-item" data-nav="projects"><span class="ic">▤</span><span class="nl" data-ar="المشاريع" data-en="Projects">المشاريع</span></div>
@@ -135,7 +162,7 @@
           <span class="tb-menu" data-toggle="drawer" title="menu">☰</span>
           <div class="tb-title"><div class="t1" data-ar="مساحة العمل الذكية" data-en="Smart workspace">مساحة العمل الذكية</div>
           <div class="t2" data-ar="المشروع: ساحة التجارب" data-en="Project: Sandbox">المشروع: ساحة التجارب</div></div>
-          <span class="tb-ctx" data-toggle="context" title="context">⚙</span>
+          <span class="tb-ctx" data-toggle="secondary" title="secondary sidebar">⚙</span>
           <span class="tb-icon">⚙</span>
         </div>
         <div class="content" data-screens></div>
@@ -146,12 +173,24 @@
             <div class="navitem" data-nav="activity"><span class="ic">◔</span><span class="nl" data-ar="النشاط" data-en="Activity">النشاط</span></div>
             <div class="navitem" data-nav="more"><span class="ic">⋯</span><span class="nl" data-ar="المزيد" data-en="More">المزيد</span></div>
         </nav>
+        <button class="recall-btn" data-toggle="recall" data-ar="⌃ استدعاء الشريط" data-en="⌃ recall bar">⌃ استدعاء الشريط</button>
       </div>
-      <aside class="context"><div class="dt" data-ar="لوحة السياق — سياق المجال الحالي (لا تنقل عام هنا)" data-en="Context panel — current domain context (no global nav here)">لوحة السياق — سياق المجال الحالي (لا تنقل عام هنا)</div>
-        <div class="rowline"><span class="dot">✦</span><span class="rt" data-ar="الوكيل النشط" data-en="active agent">الوكيل النشط</span></div>
-        <div class="rowline"><span class="dot">◈</span><span class="rt" data-ar="النموذج" data-en="model">النموذج</span></div>
-        <div class="rowline"><span class="dot">⇄</span><span class="rt" data-ar="سياسة الشبكة" data-en="network policy">سياسة الشبكة</span></div>
-        <div class="rowline"><span class="dot">⎁</span><span class="rt" data-ar="ميزانية الرموز" data-en="token budget">ميزانية الرموز</span></div>
+      <aside class="context">
+        <div class="dt" data-ar="الشريط الثانوي (اختياري) — حالته مستقلة عن الرئيسي" data-en="Secondary sidebar (optional) — state independent of primary">الشريط الثانوي (اختياري) — مستقل عن الرئيسي</div>
+        <div class="ctx-sec">
+          <div class="cs-title" data-ar="١ — قسم سياقي (يتغير حسب الشاشة/مساحة العمل/المهمة)" data-en="1 — Contextual section (follows current screen/workspace/task)">١ — قسم سياقي (يتغير حسب الشاشة الحالية)</div>
+          <div class="rowline"><span class="dot">✦</span><span class="rt" data-ar="الوكيل النشط" data-en="active agent">الوكيل النشط</span></div>
+          <div class="rowline"><span class="dot">◈</span><span class="rt" data-ar="النموذج" data-en="model">النموذج</span></div>
+          <div class="rowline"><span class="dot">⇄</span><span class="rt" data-ar="سياسة الشبكة" data-en="network policy">سياسة الشبكة</span></div>
+          <div class="rowline"><span class="dot">⎁</span><span class="rt" data-ar="ميزانية الرموز" data-en="token budget">ميزانية الرموز</span></div>
+        </div>
+        <div class="ctx-sec">
+          <div class="cs-title" data-ar="٢ — عناصر وأدوات مثبتة (تبقى متاحة بين الشاشات)" data-en="2 — Pinned items / tools (persist across screens)">٢ — عناصر وأدوات مثبتة (تبقى بين الشاشات)</div>
+          <div class="rowline"><span class="dot">▤</span><span class="rt" data-ar="أداة مثبتة: المعرفة" data-en="pinned: Knowledge">أداة مثبتة: المعرفة</span></div>
+          <div class="rowline"><span class="dot">▤</span><span class="rt" data-ar="أداة مثبتة: الملفات" data-en="pinned: Files">أداة مثبتة: الملفات</span></div>
+          <div class="rowline"><span class="dot">▤</span><span class="rt" data-ar="أداة مثبتة: المهام" data-en="pinned: Tasks">أداة مثبتة: المهام</span></div>
+        </div>
+        <p class="ctx-note" data-ar="ليست وجهة تنقل: فتحها أو إغلاقها لا يغير الوجهة الأساسية ولا يفسد المكدس." data-en="Not a navigation destination: opening/closing it changes no base destination and corrupts no back stack.">ليست وجهة تنقل: فتحها أو إغلاقها لا يغير الوجهة الأساسية ولا يفسد المكدس.</p>
       </aside>
     </div>
   </template>
@@ -218,6 +257,7 @@
 
           <div class="screen" data-screen="settings">
   <div class="sec-title" data-ar="الإعدادات — 12 فئة (أكورديون)" data-en="Settings — 12 categories (accordion)">الإعدادات — 12 فئة (أكورديون)</div>
+  <div class="rowline"><span class="dot">⇉</span><span class="rt" data-ar="التنقل — النمط وإعداداته" data-en="Navigation — mode &amp; its settings">التنقل — النمط وإعداداته</span><span class="chip acc" data-ar="ثلاثة أنماط فقط (القرار D-14)" data-en="exactly three modes (decision D-14)">ثلاثة أنماط فقط (القرار D-14)</span></div>
   <div class="rowline"><span class="dot">◈</span><span class="rt" data-ar="الحساب" data-en="Account">الحساب</span><span class="chip" data-ar="ملاحظة صادقة" data-en="honest note">ملاحظة صادقة</span></div>
   <div class="rowline"><span class="dot">◑</span><span class="rt" data-ar="المظهر" data-en="Appearance">المظهر</span></div>
   <div class="rowline"><span class="dot">⌨</span><span class="rt" data-ar="اللغة وإمكانية الوصول" data-en="Language &amp; accessibility">اللغة وإمكانية الوصول</span><span class="chip acc" data-ar="مبدّل اللغة مستقبلاً (PD-UI-10)" data-en="future language picker (PD-UI-10)">مبدّل اللغة مستقبلاً (PD-UI-10)</span></div>
