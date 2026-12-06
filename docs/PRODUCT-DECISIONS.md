@@ -29,6 +29,38 @@ introduce `stringResource()` from day one; existing literals migrate screen
 -by-screen as each screen is redesigned. Do not mix inline literals into
 new screens after that point.
 
+**RESOLVED — substance superseded (2026-12-06, Phase 0 / UI-UX Product Design
+Spec v1.1 adoption):** the reopen condition fired — the UI-redesign track ran
+to completion (8/8 slices), and the product owner adopted the UI/UX spec
+v1.1 (PD-UI-08/09/10), making **Arabic + English with language-following
+layout direction (AR→RTL, EN→LTR)** an approved product requirement:
+
+- The UI language scope is **Arabic + English** (no third language in this
+  scope, per PD-UI-08). Arabic-only + RTL-pinned + no-i18n-infra is no longer
+  the end state.
+- Layout direction follows the UI language at the APP level (PD-UI-09). The
+  `MainActivity` RTL pin (`MainActivity.kt:346`) becomes transitional
+  behavior to be replaced by locale-driven direction in the bilingual phases
+  (spec §14.2) — direction support includes the shell, navigation, graphics
+  mirroring and mixed-content Bidi, not text translation alone.
+- The D-12 prerequisite STANDS and becomes active: string extraction
+  screen-by-screen (against each screen's owning feature ViewModel and its
+  GAP-21 behavioral suite) is the mandatory first step before any
+  second-locale resources ship (`values-en`, `localeConfig`, per-app
+  language selection).
+- Scale correction for planning: the 2026-09 "~600 literals / 14 screens"
+  estimate described its own tree honestly; at `a44d05a` the measured scope
+  is **3,171 quoted Arabic literals across 199 main-source Kotlin files**
+  (+ ~197 raw-string blocks, vs 177 resource strings and 156 stringResource
+  call sites in 8 closure-era files) — the inventory, method and per-wave
+  extraction plan are in `docs/phase-0/BILINGUAL-READINESS-AUDIT.md`.
+- Phase 0 itself performs NO extraction and adds NO English resources (the
+  execution order's change boundary); the strings.xml header comment stating
+  "no second language" was updated in the same phase (comment only).
+
+The original decision text above is preserved verbatim as history: it
+governs the 2026-09 state it described, not the current direction.
+
 ---
 
 ## D-11 — Terminal-event topology: a non-fatal provider error is NOT terminal; the loop's Completed is honest about DEGRADED completion, not about success
@@ -105,6 +137,31 @@ unverifiable global churn.
 **Reopen when:** a concrete second-language requirement exists; or the
 D-11 Studio-transcript redesign lands and touches the remaining inline
 literals anyway.
+
+**RESOLVED — reopen condition fired (2026-12-06, Phase 0 / UI-UX spec v1.1
+adoption):** "a concrete second-language requirement exists" — it now does:
+the product owner adopted the UI/UX spec v1.1 (PD-UI-08/09/10: Arabic +
+English; RTL for Arabic and LTR for English at the app level, synchronized
+with the language; system-follow or manual selection with the priority and
+persistence behavior to be pinned before implementation — open decision
+OD-05/PD-UI-10). This decision's standing rule is UNCHANGED and now ACTIVE:
+
+- String extraction remains the PREREQUISITE for any language expansion,
+  done screen-by-screen against each screen's owning feature ViewModel and
+  its GAP-21 behavioral suite (the per-screen verification unit — the
+  tractability this decision predicted is what makes the now-5x-larger
+  scope manageable).
+- Measured scope at `a44d05a`: 3,171 inline Arabic literals in 199
+  main-source Kotlin files + ~197 raw-string blocks (method + per-file
+  counts: `docs/phase-0/BILINGUAL-READINESS-AUDIT.md`); the extraction
+  waves, ordering proposal and per-screen definition-of-done are defined
+  there for the owner's adoption.
+- The expansion covered by this reopen INCLUDES layout direction (logical
+  properties audit, bars/drawers mirroring, directional icons, mixed Bidi
+  content isolation) — not text translation alone (spec §14.2, §19).
+- Phase 0 performed NO extraction and created NO English resources; the
+  language-selection mechanism (OD-05) and number/date/currency formats
+  (OD-06/PD-UI-11) must be pinned before the first extraction wave starts.
 
 ---
 
