@@ -1,8 +1,13 @@
 /* ============================================================
-   AI-V0 — Phase 0 navigation alternative mockups (WIREFRAMES)
+   AI-V0 — Phase 0 navigation mockups (WIREFRAMES)
+   Updated 2026-12-07: the THREE APPROVED navigation modes
+   (decision freeze — record D-14):
+     Mode 1 Bottom Navigation  (Lock Taskbar setting + collapse/hide/recall)
+     Mode 2 Side Navigation    (primary sidebar + optional secondary sidebar)
+     Mode 3 Adaptive Navigation (default recommended)
    Standalone comparison models — NOT part of the app, NOT the
-   visual identity. Structural diagrams only (spec §5.1.1/§6.4).
-   AR (RTL) + EN (LTR) · 5 device widths via container queries.
+   visual identity. Structural diagrams only.
+   AR (RTL) + EN (LTR) · 6 device widths via container queries.
    ============================================================ */
 
 :root {
@@ -23,6 +28,11 @@ body {
 .doc-head { max-width: 1400px; margin: 0 auto 18px; }
 .doc-head h1 { font-size: 22px; margin-bottom: 4px; }
 .doc-head .sub { color: var(--ink-2); font-size: 13.5px; line-height: 1.7; }
+.decision {
+  max-width: 1400px; margin: 0 auto 14px; padding: 11px 15px; border-radius: 10px;
+  background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46;
+  font-size: 13px; line-height: 1.9;
+}
 .honesty {
   max-width: 1400px; margin: 0 auto 20px; padding: 10px 14px; border-radius: 10px;
   background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 13px; line-height: 1.8;
@@ -43,7 +53,7 @@ body {
 /* ---------- frames ---------- */
 .frames { max-width: 1480px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 26px; justify-content: flex-start; }
 .frame-wrap { display: flex; flex-direction: column; gap: 6px; }
-.frame-label { font-size: 12.5px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.frame-label { font-size: 12.5px; color: var(--ink-2); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 400px; }
 .frame-label b { color: var(--ink); font-size: 13px; }
 .mini-btn {
   border: 1px solid var(--line); background: var(--surface); border-radius: 8px;
@@ -60,7 +70,7 @@ body {
 
 /* ---------- app wireframe internals ---------- */
 .app { flex: 1; display: flex; min-height: 0; position: relative; }
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
 
 .topbar {
   height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
@@ -106,7 +116,7 @@ body {
 .composer .send { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; }
 .composer .plus { width: 28px; height: 28px; border-radius: 9px; border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--ink-2); }
 
-/* ---------- nav: bottom bar ---------- */
+/* ---------- Mode 1: bottom bar (all widths) + Lock Taskbar ---------- */
 .navbar {
   flex: 0 0 auto; height: 58px; border-top: 1.5px solid var(--line); background: var(--surface-2);
   display: flex; align-items: stretch; justify-content: space-around; padding: 4px 6px 6px;
@@ -117,12 +127,26 @@ body {
 .navitem.on .ic { background: var(--accent); border-color: var(--accent); color: #fff; }
 .navitem.on .nl { color: var(--accent); font-weight: 700; }
 
-/* B collapse */
-.alt-b .navbar.b-collapse { height: 40px; padding: 4px 6px; }
-.alt-b .navbar.b-collapse .nl { display: none; }
-.alt-b .navbar.b-collapse .navitem .ic { width: 26px; height: 26px; }
+/* collapse (mini dock) and hide states — available only when UNLOCKED */
+.mode-bottom .navbar.b-collapse { height: 40px; padding: 4px 6px; }
+.mode-bottom .navbar.b-collapse .nl { display: none; }
+.mode-bottom .navbar.b-collapse .navitem .ic { width: 26px; height: 26px; }
+.mode-bottom .navbar.b-hidden { display: none; }
 
-/* ---------- nav: side rail ---------- */
+/* clear recall affordance after hiding (decision: a clear recall means) */
+.recall-btn {
+  display: none; position: absolute; bottom: 12px; inset-inline-start: 12px; z-index: 40;
+  border: 1.5px solid var(--accent); background: var(--surface); color: var(--accent);
+  border-radius: 999px; padding: 6px 14px; font-size: 11.5px; font-family: inherit; cursor: pointer;
+  box-shadow: 0 2px 10px rgba(16, 24, 40, 0.2);
+}
+.mode-bottom .app.bar-hidden .recall-btn { display: inline-flex; }
+
+/* locked state: bar pinned & visible; collapse disabled */
+.frame-wrap.locked .frame-label [data-toggle="collapse"] { opacity: 0.4; pointer-events: none; }
+.frame-wrap.locked .navbar { display: flex !important; }
+
+/* ---------- Mode 2: primary sidebar + optional secondary sidebar ---------- */
 .rail {
   flex: 0 0 auto; width: 64px; border-inline-end: 1.5px solid var(--line); background: var(--surface-2);
   display: flex; flex-direction: column; padding: 8px 6px; gap: 4px; overflow: hidden;
@@ -132,17 +156,26 @@ body {
 .rail .rl .nl { font-size: 11px; color: var(--ink-2); white-space: nowrap; display: none; }
 .rail .rl.on .ic { background: var(--accent); border-color: var(--accent); color: #fff; }
 .rail .rl.on .nl { color: var(--accent); font-weight: 700; }
+/* primary collapse/expand is a user control (starts icon-only) */
 .rail.r-expand { width: 196px; }
 .rail.r-expand .nl { display: inline; }
 
-/* ---------- context panel (D/E) ---------- */
+/* secondary sidebar: two sections, independent state; on-demand layer below 840,
+   static sibling from 840 — never forced over the workspace on small screens */
 .context {
   flex: 0 0 auto; width: 216px; border-inline-start: 1.5px solid var(--line); background: var(--surface-2);
   display: none; flex-direction: column; padding: 10px; gap: 8px; overflow: auto;
 }
 .context.t-ctx { display: flex; }
+/* independent collapse of the secondary (narrow, items only) */
+.context.s-collapse { width: 74px; }
+.context.s-collapse .rt, .context.s-collapse .ctx-note { display: none; }
+.context.s-collapse .cs-title { font-size: 9px; }
+.ctx-sec { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.cs-title { font-size: 10.5px; font-weight: 800; color: var(--ink-2); line-height: 1.6; }
+.ctx-note { font-size: 9.5px; color: var(--ink-2); line-height: 1.7; }
 
-/* ---------- phone drawer overlay (C/D) ---------- */
+/* ---------- phone drawer overlay (Mode 2 phones) ---------- */
 .drawer {
   position: absolute; inset-block: 0; inset-inline-start: 0; width: 248px; background: var(--surface);
   border-inline-end: 2px solid #b9c0ca; display: none; flex-direction: column; padding: 12px 10px; gap: 4px;
@@ -151,55 +184,43 @@ body {
 .app.drawer-open .drawer { display: flex; }
 .drawer .dt { font-size: 12px; font-weight: 800; margin-bottom: 8px; }
 
-/* ---------- per-alternative visibility rules ---------- */
-/* A: bottom bar at EVERY width */
-.alt-a .rail, .alt-a .context, .alt-a .tb-menu { display: none !important; }
+/* ---------- per-mode visibility rules ---------- */
 
-/* B: bottom bar at every width (collapse is a frame toggle) */
-.alt-b .rail, .alt-b .context, .alt-b .tb-menu { display: none !important; }
+/* Mode 1 — Bottom Navigation: bottom bar at EVERY width; no rail, no secondary, no drawer */
+.mode-bottom .rail, .mode-bottom .context, .mode-bottom .tb-menu, .mode-bottom .tb-ctx { display: none !important; }
 
-/* C: no bottom bar; rail appears from 600dp; drawer on phones */
-.alt-c .navbar { display: none; }
-.alt-c .rail, .alt-c .context { display: none; }
+/* Mode 2 — Side Navigation: primary = drawer (<600) / rail (>=600); optional secondary */
+.mode-side .navbar { display: none; }
+.mode-side .rail, .mode-side .context { display: none; }
+.mode-side .tb-ctx { display: flex; }
+.mode-side .context.t-ctx {
+  /* on-demand layer at small/medium widths — never forced over the workspace */
+  position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 25;
+  box-shadow: -6px 0 18px rgba(16, 24, 40, 0.16);
+}
 @container (min-width: 600px) {
-  .alt-c .rail { display: flex; }
-  .alt-c .tb-menu { display: none; }
+  .mode-side .rail { display: flex; }
+  .mode-side .tb-menu { display: none; }
 }
 @container (min-width: 840px) {
-  .alt-c .rail { width: 196px; }
-  .alt-c .rail .nl { display: inline; }
+  /* from 840dp the secondary sits statically beside the primary (both bars) */
+  .mode-side .context.t-ctx { position: static; box-shadow: none; }
 }
 
-/* D: two side panels; primary from 600; context from 840 (toggleable overlay below) */
-.alt-d .navbar { display: none; }
-.alt-d .rail, .alt-d .context { display: none; }
-.alt-d .tb-ctx { display: flex; }
+/* Mode 3 — Adaptive Navigation (default): bottom <600; icon rail 600-839; expanded rail + optional secondary >=840 */
+.mode-adaptive .rail { display: none; }
+.mode-adaptive .tb-menu { display: none; }
+.mode-adaptive .tb-ctx { display: none; }
+.mode-adaptive .context.t-ctx { display: none; }
 @container (min-width: 600px) {
-  .alt-d .rail { display: flex; }
-  .alt-d .tb-menu { display: none; }
-  /* context on medium = on-demand overlay layer */
-  .alt-d .context.t-ctx {
-    display: flex; position: absolute; inset-block: 0; inset-inline-end: 0;
-    z-index: 25; box-shadow: -6px 0 18px rgba(16, 24, 40, 0.16);
-  }
+  .mode-adaptive .navbar { display: none; }
+  .mode-adaptive .rail { display: flex; }
 }
 @container (min-width: 840px) {
-  .alt-d .rail { width: 196px; }
-  .alt-d .rail .nl { display: inline; }
-  /* from 840dp the context panel becomes a static sibling */
-  .alt-d .context.t-ctx { position: static; box-shadow: none; }
-}
-
-/* E: bottom bar < 600; icon rail 600-839; expanded rail + optional context >= 840 */
-.alt-e .rail { display: none; }
-@container (min-width: 600px) {
-  .alt-e .navbar { display: none; }
-  .alt-e .rail { display: flex; }
-}
-@container (min-width: 840px) {
-  .alt-e .rail { width: 196px; }
-  .alt-e .rail .nl { display: inline; }
-  .alt-e .context.t-ctx { display: flex; }
+  .mode-adaptive .rail { width: 196px; }
+  .mode-adaptive .rail .nl { display: inline; }
+  .mode-adaptive .context.t-ctx { display: flex; }
+  .mode-adaptive .tb-ctx { display: flex; }
 }
 
 /* screens switch */
@@ -209,24 +230,29 @@ body {
 /* auto-mirrored directional glyphs: flip in RTL (like Icons.AutoMirrored) */
 [dir="rtl"] .ic-flip { transform: scaleX(-1); }
 
-/* ---------- alternative switching (single-page comparison) ---------- */
-.altdesc { display: none; font-size: 13px; color: var(--ink); line-height: 1.9; margin-top: 10px; padding: 10px 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; }
-.alt-a .altdesc-a, .alt-b .altdesc-b, .alt-c .altdesc-c, .alt-d .altdesc-d, .alt-e .altdesc-e { display: block; }
+/* ---------- mode descriptions (single-page comparison) ---------- */
+.modedesc { display: none; font-size: 13px; color: var(--ink); line-height: 1.9; margin-top: 10px; padding: 10px 14px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 10px; }
+.mode-bottom .modedesc-bottom, .mode-side .modedesc-side, .mode-adaptive .modedesc-adaptive { display: block; }
 
-/* per-frame toolbar buttons: only the applicable ones per alternative */
-.frame-label [data-toggle="collapse"], .frame-label [data-toggle="context"] { display: none; }
-.alt-b .frame-label [data-toggle="collapse"] { display: inline-block; }
-.alt-d .frame-label [data-toggle="context"], .alt-e .frame-label [data-toggle="context"] { display: inline-block; }
+/* per-frame toolbar buttons: only the applicable ones per mode */
+.frame-label [data-toggle] { display: none; }
+.mode-bottom .frame-label [data-toggle="lock"],
+.mode-bottom .frame-label [data-toggle="collapse"] { display: inline-block; }
+.mode-side .frame-label [data-toggle="expand"],
+.mode-side .frame-label [data-toggle="secondary"],
+.mode-side .frame-label [data-toggle="sec-collapse"] { display: inline-block; }
+.mode-adaptive .frame-label [data-toggle="secondary"] { display: inline-block; }
 
-/* topbar menu/context buttons: only where the alternative uses them */
-.alt-a .tb-menu, .alt-b .tb-menu, .alt-e .tb-menu { display: none; }
-.alt-a .tb-ctx, .alt-b .tb-ctx, .alt-c .tb-ctx { display: none; }
+/* topbar menu/secondary buttons: only where the mode uses them */
+.mode-bottom .tb-menu, .mode-adaptive .tb-menu { display: none; }
+.mode-bottom .tb-ctx { display: none; }
 
-/* summary matrix (single page) */
+/* summary matrix + settings matrix (single page) */
 .matrix { max-width: 1480px; margin: 30px auto 0; overflow-x: auto; }
 .matrix table { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: 12px; overflow: hidden; font-size: 12.5px; }
 .matrix th, .matrix td { border: 1px solid var(--line); padding: 8px 10px; text-align: start; }
 .matrix th { background: var(--surface-2); }
+.settings-matrix { margin-top: 22px; }
 
 /* footer note inside frames area */
 .frames-note { max-width: 1480px; margin: 18px auto 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.9; }
