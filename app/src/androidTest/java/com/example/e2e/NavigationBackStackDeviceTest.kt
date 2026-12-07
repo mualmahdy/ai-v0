@@ -34,12 +34,22 @@ import org.junit.runner.RunWith
  *  NAV-08-device  The REAL system-back key closes a window-based layer
  *                 (the create-workspace Dialog) FIRST — the underlying
  *                 destination is not popped (the back ladder's degree 1).
- *  NAV-09/10      Activity recreation mid-journey (rotation's mechanism)
+ *  NAV-09/10      ACTIVITY RECREATION mid-journey (rotation's mechanism)
  *                 restores the current destination AND the back stack:
  *                 back after the recreation pops to the entry source, not
  *                 to home and not out of the app.
+ *                 (Scope note, correction round: this proves Activity
+ *                 Recreation ONLY — `scenario.recreate()`. It is NOT
+ *                 Process Death Restoration, which remains UNVERIFIED
+ *                 until a real process-death test exists.)
  *  NAV-11-device  The REAL back key at the app root follows the platform
  *                 default — the Activity finishes; no silent navigation.
+ *
+ * NAMING (correction round, Workstream A): these test functions use
+ * JVM-valid identifiers WITHOUT spaces. The previous backtick names with
+ * spaces (e.g. «NAV-08 the real back key …») compiled in Kotlin but were
+ * rejected by D8 at :app:dexBuilderDebugAndroidTest (AGP 9.1.1), failing
+ * the whole connected suite before a single test could run.
  */
 @RunWith(AndroidJUnit4::class)
 class NavigationBackStackDeviceTest {
@@ -80,7 +90,7 @@ class NavigationBackStackDeviceTest {
     }
 
     @Test
-    fun `NAV-08 the real back key closes the Dialog layer first - the screen survives`() {
+    fun nav08_realBackKeyClosesDialogLayerFirst_theScreenSurvives() {
         awaitShellBoot()
         // Open the create-workspace DIALOG (a real window-based layer) over
         // the Home work center.
@@ -103,14 +113,17 @@ class NavigationBackStackDeviceTest {
     }
 
     @Test
-    fun `NAV-09 and NAV-10 activity recreation restores the destination AND the back stack`() {
+    fun nav09_nav10_activityRecreationRestoresDestinationAndBackStack() {
         awaitShellBoot()
         // Journey: home → More → Explorer (a secondary above its parent tab).
         openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
 
-        // Recreate the Activity — the mechanism behind rotation and process
-        // restoration: the NavController saves/restores its back stack
-        // (rememberSaveable), every VM survives or reloads from the store.
+        // Recreate the Activity — the mechanism behind ROTATION. This is
+        // Activity Recreation, NOT Process Death (the NavController saves/
+        // restores its back stack via rememberSaveable, every VM survives in
+        // the ViewModelStore — process-death restoration is a DIFFERENT,
+        // stronger claim that stays UNVERIFIED until a real process-death
+        // test exists).
         composeRule.activityRule.scenario.recreate()
 
         // NAV-10: the current destination is restored — still the Explorer,
@@ -140,7 +153,7 @@ class NavigationBackStackDeviceTest {
     }
 
     @Test
-    fun `NAV-11 the real back key at the app root finishes the Activity - no silent navigation`() {
+    fun nav11_realBackKeyAtAppRootFinishesActivity_noSilentNavigation() {
         awaitShellBoot()
         // At the root [home] stack NavController's back callback is disabled
         // — the REAL back key must reach the Activity's default finish()
