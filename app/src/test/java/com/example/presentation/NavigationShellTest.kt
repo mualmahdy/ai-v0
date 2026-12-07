@@ -5,10 +5,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
@@ -26,6 +29,7 @@ import com.example.presentation.di.ExtensionsViewModelFactory
 import com.example.presentation.di.FilesViewModelFactory
 import com.example.presentation.di.GovernanceViewModelFactory
 import com.example.presentation.di.KnowledgeViewModelFactory
+import com.example.presentation.di.ExecutionDetailViewModelFactory
 import com.example.presentation.di.MainViewModelFactory
 import com.example.presentation.di.ProjectsViewModelFactory
 import com.example.presentation.di.ProvidersViewModelFactory
@@ -41,6 +45,8 @@ import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.ui.navigation.topLevelDestinations
 import com.example.presentation.viewmodel.ActivityViewModel
+import com.example.application.session.ConversationSessionService
+import com.example.domain.core.session.ChatMode
 import com.example.presentation.viewmodel.AgentsViewModel
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
 import com.example.presentation.viewmodel.DecisionViewModel
@@ -64,16 +70,22 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import com.example.ui.theme.MyApplicationTheme
+import com.example.infrastructure.persistence.entities.TaskEntity
+import com.example.infrastructure.persistence.entities.KnowledgeDocumentEntity
+import com.example.infrastructure.persistence.repository.RoomConversationSessionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -118,11 +130,18 @@ class NavigationShellTest {
     private val dispatcher = UnconfinedTestDispatcher()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var appContainer: AppContainer
     private val studioSignalBus = MutableSharedFlow<StudioSignal>(extraBufferCapacity = 256)
     private val createdViewModels = mutableListOf<ViewModel>()
+
+    // STEP 1 (navigation back-stack semantics): references into the SAME
+    // production wiring buildAndCompose() creates — used by the NAV journey
+    // assertions (session identity, workspace context). Never a second
+    // instance: the assertions read the exact VMs the shell composes on.
+    private lateinit var mainVm: MainViewModel
+    private lateinit var studioVm: StudioViewModel
 
     @Before
     fun setUp() {
@@ -174,6 +193,9 @@ class NavigationShellTest {
         val extensions = vm<ExtensionsViewModel>(ExtensionsViewModelFactory(appContainer))
         val activity = vm<ActivityViewModel>(ActivityViewModelFactory(appContainer, studioSignalBus))
         val projects = vm<ProjectsViewModel>(ProjectsViewModelFactory(appContainer))
+        // STEP 1: keep the production references for the NAV assertions.
+        mainVm = main
+        studioVm = studio
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -196,6 +218,14 @@ class NavigationShellTest {
                         extensionsViewModel = extensions,
                         activityViewModel = activity,
                         projectsViewModel = projects,
+                        // STEP 1 (NAV-03): the execution center's PRODUCTION
+                        // per-taskId VM factory — the exact wiring MainActivity
+                        // passes, so EXECUTION_DETAIL composes the real screen
+                        // (without it the route renders its honest not-found
+                        // branch and the journey cannot be asserted).
+                        executionDetailViewModelFactory = { taskId ->
+                            ExecutionDetailViewModelFactory(appContainer, taskId)
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -345,5 +375,387 @@ class NavigationShellTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag("projects_screen").fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    // ==================================================================
+    // STEP 1 (navigation back-stack semantics & state restoration) —
+    // the NAV acceptance matrix, over the SAME production wiring as the
+    // suite above (one REAL AppContainer, every VM through its production
+    // factory, the shell's own RTL wrap). Each test pins one journey from
+    // the approved Back Navigation Contract:
+    //
+    //   NAV-01 back from a secondary returns to its ENTRY SOURCE
+    //   NAV-02 back over the chat returns to the SAME conversation
+    //   NAV-03 execution detail → back → the Tasks board that opened it
+    //   NAV-04 a secondary over the Activity feed → back → the feed
+    //   NAV-05 Settings → back → the screen that opened it (any context)
+    //   NAV-06 top-level ⇄ secondary ⇄ top-level keeps tab state intact
+    //   NAV-07 More → Explorer → other tab → More = MORE content (J10 guard)
+    //   NAV-08 a transient layer closes without leaving the screen
+    //   NAV-11 back at the app root = the platform default (no silent nav)
+    //   NAV-12 repeated navigation — every back pops to its exact source
+    //
+    // The REAL system-back key on a device (and the layer-first ordering
+    // through a Dialog's own window) is additionally pinned by
+    // NavigationBackStackDeviceTest in the connected (androidTest) source
+    // set — the JVM cannot replay key events through a Dialog window.
+    // ==================================================================
+
+    /** Drives the shell's REAL back path (the host activity's dispatcher). */
+    private fun pressSystemBack() {
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    /** Waits until a screen tag exists, then asserts it is displayed. */
+    private fun awaitScreen(tag: String, timeout: Long = 30_000) {
+        composeRule.waitUntil(timeoutMillis = timeout) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
+    private fun assertScreenAbsent(tag: String) {
+        assertTrue(
+            "screen $tag must NOT be composed",
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    /** Opens «المزيد» then scrolls to and taps one of its advertised cards. */
+    private fun openMoreAndTapEntry(entryTag: String, expectedScreenTag: String) {
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        var swipes = 0
+        while (swipes < 12 &&
+            composeRule.onAllNodesWithTag(entryTag).fetchSemanticsNodes().isEmpty()
+        ) {
+            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
+            swipes++
+        }
+        composeRule.onNodeWithTag(entryTag).performClick()
+        awaitScreen(expectedScreenTag)
+    }
+
+    private suspend fun activeWorkspaceIdForSeeding(): String {
+        // The runtime's own bootstrap-aware accessor (bounded wait): the
+        // board/session flows scope on THIS id, so seeding must wait for
+        // the workspace bootstrap to complete — never a DB guess.
+        return appContainer.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+            ?: error("workspace runtime never became active — bootstrap did not complete")
+    }
+
+    /**
+     * Seeds one REAL task row for the ACTIVE workspace through the
+     * production DAO (the Tasks board's own data path) and returns its id.
+     */
+    private suspend fun seedTaskRow(taskId: String): String {
+        val wsId = activeWorkspaceIdForSeeding()
+        appContainer.database.taskDao().insertOrUpdateTask(
+            TaskEntity(
+                id = taskId,
+                assignedAgentId = "seed_agent_nav",
+                rawPrompt = "NAV seed row $taskId",
+                lifecycleState = "RUNNING",
+                autonomyPolicy = "STRICT",
+                resultSummary = null,
+                createdAtEpochMs = System.currentTimeMillis(),
+                updatedAtEpochMs = System.currentTimeMillis(),
+                workspaceId = wsId
+            )
+        )
+        return taskId
+    }
+
+    /**
+     * Seeds one REAL durable session through the production session service
+     * (the same service the studio's own persistence uses) so the Home work
+     * center's recent-sessions list can OPEN it via the real UI row.
+     */
+    private suspend fun seedSession(): String {
+        // Await the runtime's OWN active workspace, then seed into its
+        // BOUND project: the Home CTA's session list scopes by workspace
+        // AND project (GAP-14) — a workspace-shared row (projectId = null)
+        // is filtered out the moment the workspace binds its sandbox
+        // project, which is exactly what bootstrap does.
+        appContainer.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+            ?: error("workspace runtime never became active — bootstrap did not complete")
+        val ws = appContainer.workspaceRuntimeService.activeWorkspace.value
+            ?: error("active workspace mirror missing after await")
+        val service = ConversationSessionService(
+            repository = RoomConversationSessionRepository(
+                database = appContainer.database,
+                sessionDao = appContainer.database.conversationSessionDao(),
+                turnDao = appContainer.database.conversationTurnDao()
+            ),
+            workspaceIdProvider = { ws.id }
+        )
+        return service.createSession(
+            mode = ChatMode.QUICK_CHAT,
+            workspaceId = ws.id,
+            projectId = ws.activeProjectId.takeIf { it > 0L }
+        ).id.value
+    }
+
+    @Test
+    fun `NAV-01 back from Explorer returns to More with its state - never to home`() {
+        buildAndCompose()
+        // Journey J3: «المزيد» ← المستكشف ← رجوع → «المزيد» بحالته
+        openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
+        pressSystemBack()
+        awaitScreen("dashboard_screen")
+        // THE CONTRACT: the entry source is More — the old popUpTo(start)
+        // behavior dropped the user to home and must never come back.
+        assertScreenAbsent("home_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+    }
+
+    /**
+     * Seeds one REAL knowledge document (the knowledge surface's own
+     * durable row — its listing flow reads exactly this table).
+     */
+    private suspend fun seedKnowledgeDoc(docId: String): String {
+        val wsId = activeWorkspaceIdForSeeding()
+        appContainer.database.knowledgeDocumentDao().insertOrUpdate(
+            KnowledgeDocumentEntity(
+                id = docId,
+                workspaceId = wsId,
+                title = "مستند اختبار NAV-08",
+                sourceUri = "nav08://seed",
+                content = "محتوى مستند الاختبار — لا يحتاج تجذئة لسلوك الحوار.",
+                tagsJson = "[]",
+                totalChunks = 0,
+                totalTokensEstimated = 10,
+                createdAtEpochMs = System.currentTimeMillis(),
+                updatedAtEpochMs = System.currentTimeMillis()
+            )
+        )
+        return docId
+    }
+
+    @Test
+    fun `NAV-02 back over the chat returns to the SAME conversation - never a new instance`() = runBlocking {
+        // Seed BEFORE composing: the sessions list's initial load runs when
+        // the VMs are created (not a live Room flow), so the row must be
+        // durable first — the workspace bootstrap is awaited inside.
+        val sessionId = seedSession()
+        buildAndCompose()
+        // Open the seeded session through the Home work center's REAL
+        // resume-latest affordance (recentSessions.first() == the seeded
+        // row on this fresh DB — the list renders lazily, the CTA does not).
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("btn_home_resume_last").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_home_resume_last").performClick()
+        awaitScreen("agent_studio_screen")
+        assertNotNull("the opened session must be the durable one", studioVm.state.value.activeSessionId)
+        assertEquals(sessionId, studioVm.state.value.activeSessionId)
+        // Stack a secondary (Settings, from the TopBar — J11's hardest case)
+        // on top of the chat, then come back.
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("agent_studio_screen")
+        // THE CONTRACT: the SAME conversation is restored — the studio VM's
+        // active session is untouched by the navigation round trip (the
+        // source entry stayed in the back stack, the VM is activity-scoped).
+        assertEquals(
+            "back must return to the SAME chat session (J6 contract)",
+            sessionId,
+            studioVm.state.value.activeSessionId
+        )
+        assertScreenAbsent("screen_settings")
+    }
+
+    @Test
+    fun `NAV-03 back from Execution Detail returns to the Tasks board that opened it`() = runBlocking {
+        buildAndCompose()
+        val taskId = seedTaskRow("nav03_seed_task")
+        // Journey J5: «المزيد» ← المهام ← صف المهمة ← تفاصيل ← onBack → لوحة المهام
+        openMoreAndTapEntry("more_tab_tasks", "screen_tasks_workflows")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("task_board_row_$taskId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("task_board_row_$taskId").performScrollTo().performClick()
+        awaitScreen("screen_execution_detail")
+        // Back via the center's own back affordance (the production path).
+        composeRule.onNodeWithTag("btn_execution_detail_back").performClick()
+        awaitScreen("screen_tasks_workflows")
+        // THE CONTRACT: the board is restored WITH its state — the seeded
+        // row is still there (VM-owned data survived; the board re-enters
+        // through its still-alive back-stack entry, not a cold instance).
+        assertTrue(
+            "the tasks board must still show its row after back (J5)",
+            composeRule.onAllNodesWithTag("task_board_row_$taskId").fetchSemanticsNodes().isNotEmpty()
+        )
+        assertScreenAbsent("home_screen")
+    }
+
+    @Test
+    fun `NAV-04 back from a secondary over the Activity feed returns to the Activity feed`() {
+        buildAndCompose()
+        // Journey J7 family: النشاط ← ثانوية ← رجوع → النشاط نفسه
+        composeRule.onNodeWithTag("nav_tab_activity").performClick()
+        awaitScreen("screen_unified_activity")
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("screen_unified_activity")
+        // THE CONTRACT: the entry source (the Activity feed) — not home.
+        assertScreenAbsent("home_screen")
+        assertScreenAbsent("screen_settings")
+    }
+
+    @Test
+    fun `NAV-05 Settings opened from different contexts returns to each opener`() {
+        buildAndCompose()
+        // (a) from the HOME work center (TopBar)
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("home_screen")
+
+        // (b) from INSIDE a secondary (Explorer) — the J11 regression:
+        // previously back dropped to home from EVERY context.
+        openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("screen_workspace_explorer")
+        assertScreenAbsent("home_screen")
+    }
+
+    @Test
+    fun `NAV-06 top-level to secondary to top-level keeps every tab state intact`() {
+        buildAndCompose()
+        // home → more → explorer (secondary above the More tab)
+        openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
+        // switch to the CHAT tab, then visit every other tab
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        awaitScreen("home_screen")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitScreen("projects_screen")
+        composeRule.onNodeWithTag("nav_tab_activity").performClick()
+        awaitScreen("screen_unified_activity")
+        // THE CONTRACT: every tab shows ITS OWN content — no secondary
+        // bleed, no stuck content from another destination.
+        assertScreenAbsent("screen_workspace_explorer")
+        assertScreenAbsent("dashboard_screen")
+        assertScreenAbsent("home_screen")
+    }
+
+    @Test
+    fun `NAV-07 More then Explorer then another tab then More shows MORE - the J10 guard`() {
+        buildAndCompose()
+        openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        // THE CONTRACT (the guarded fix this step must not regress): the
+        // More tab restores ITS OWN state — the Explorer that was stacked
+        // above it when the tab chain was closed must NOT resurrect.
+        assertScreenAbsent("screen_workspace_explorer")
+        // And the poisoned-era symptom cannot return: tapping More AGAIN
+        // keeps showing More (never a silent no-op with Explorer content).
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+    }
+
+    @Test
+    fun `NAV-08 the delete-document dialog closes without leaving the knowledge screen`() = runBlocking {
+        // Seed BEFORE composing: the knowledge listing loads from
+        // persistence at VM init (on the workspace becoming active), so
+        // the durable row must exist first.
+        val docId = seedKnowledgeDoc("nav08_seed_doc")
+        buildAndCompose()
+        // Journey: «المزيد» ← قاعدة المعرفة ← حذف مستند ← الحوار (AlertDialog)
+        // — a REAL window-based transient layer over the knowledge screen.
+        openMoreAndTapEntry("more_tab_knowledge", "screen_knowledge_rag")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("btn_delete_doc_$docId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_delete_doc_$docId").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
+        }
+        // THE CONTRACT (degree 1 of the back ladder): the layer's own
+        // dismiss affordance («إلغاء") closes the DIALOG alone — the
+        // underlying destination is not popped and not replaced.
+        composeRule.onNodeWithText("إلغاء").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isEmpty()
+        }
+        awaitScreen("screen_knowledge_rag")
+        assertScreenAbsent("home_screen")
+        // The layer-first ordering for the REAL system-back key (and the
+        // M3 sheet's window-level back handling, which the JVM dispatcher
+        // path cannot replay) is pinned on-device by
+        // NavigationBackStackDeviceTest (NAV-08).
+    }
+
+    @Test
+    fun `NAV-11 back at the app root is the platform default - no silent navigation`() {
+        buildAndCompose()
+        awaitScreen("home_screen")
+        // At the root [home] stack, NavController DISABLES its back callback
+        // (destinationCountOnBackStack == 1 — verified against the
+        // androidx.navigation 2.8.9 sources): system back falls through to
+        // the Activity's default exit behavior. The strongest JVM-level
+        // pin of TN-01: no callback of ours may consume/redirect back at
+        // the root (a silent navigation to another destination).
+        assertFalse(
+            "no enabled back consumer at the app root (TN-01: no silent navigation)",
+            composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks()
+        )
+        // Contrast: one level up the callback IS enabled (back pops).
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        assertTrue(
+            "back must be armed again above the root",
+            composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks()
+        )
+    }
+
+    @Test
+    fun `NAV-12 repeated navigation - every back pops to its exact source`() {
+        buildAndCompose()
+        // A long chain with a secondary-of-a-secondary and interleaved
+        // TopBar settings — the ladder must unwind one rung at a time.
+        openMoreAndTapEntry("more_tab_explorer", "screen_workspace_explorer")
+        composeRule.onNodeWithTag("explorer_files").performScrollTo().performClick()
+        awaitScreen("files_workspace_screen")
+        pressSystemBack()
+        awaitScreen("screen_workspace_explorer")
+        pressSystemBack()
+        awaitScreen("dashboard_screen")
+
+        openMoreAndTapEntry("more_tab_knowledge", "screen_knowledge_rag")
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("screen_knowledge_rag")
+        pressSystemBack()
+        awaitScreen("dashboard_screen")
+
+        // Leaving the chain via a tab, then returning to the tab, restores
+        // the TAB alone (NAV-07's guard once more, after heavy traffic) —
+        // and no accumulation zombie from the whole journey remains.
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+        assertScreenAbsent("screen_knowledge_rag")
+        assertScreenAbsent("files_workspace_screen")
+        assertScreenAbsent("screen_settings")
     }
 }
