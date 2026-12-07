@@ -1257,7 +1257,7 @@ private fun CreateWorkspaceDialog(
     onDismiss: () -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableState("") }
+    var description by rememberSaveable { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
