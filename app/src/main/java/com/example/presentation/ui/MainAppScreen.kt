@@ -1004,15 +1004,22 @@ private fun WorkspaceNavHost(
                     viewModel = detailViewModel,
                     onOpenSession = { sessionId ->
                         studioViewModel.openSession(sessionId)
-                        // STEP 1: opening a session from the execution
-                        // center is a CONTEXT SWITCH to the chat tab — the
-                        // fresh (non-restoring) switch keeps the opened
-                        // session as the studio's state; back from the
-                        // chat then returns to home (the documented J8/
-                        // TN-06 behavior — intentional, now stack-clean:
-                        // the tasks tab's saved segment no longer carries
-                        // this detail entry inside it).
-                        navCoordinator.navigateToTopLevelFresh(WorkspaceRoutes.STUDIO)
+                        // STEP 1 + CORRECTION ROUND (Workstream B — J8/TN-06):
+                        // opening a session from the execution center must
+                        // NOT destroy the detail that opened it. The old
+                        // `navigateToTopLevelFresh(STUDIO)` discard-first
+                        // switch popped the whole secondary chain (this
+                        // detail included), so back from the chat landed on
+                        // home — an unapproved exception to the Back
+                        // Navigation Contract. The coordinator now pushes
+                        // the studio ON TOP of this detail entry: the
+                        // session composes fresh around the opened id (the
+                        // activity-scoped studio VM was just mutated), and
+                        // back pops to THIS detail with its per-taskId
+                        // state intact. The first tab switch afterwards
+                        // discards the chain unsaved — no tab's saved state
+                        // can resurrect the detail (rule b).
+                        navCoordinator.openSessionFromSecondary(WorkspaceRoutes.STUDIO)
                     },
                     onBack = { navCoordinator.goBack() },
                     modifier = Modifier.fillMaxSize()
@@ -1250,7 +1257,7 @@ private fun CreateWorkspaceDialog(
     onDismiss: () -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    var description by rememberSaveable { mutableStateOf("") }
+    var description by rememberSaveable { mutableState("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
