@@ -24,6 +24,7 @@
         tools:ignore="ScopedStorage" />
 
     <application
+        android:name=".AiV0Application"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -58,32 +59,3 @@
                  times (edge-to-edge stays honest), the IME insets are
                  dispatched as before, and nothing else in the chain moves:
                  on API 35+ this is already the forced behavior (a no-op
-                 declaration), while on API 24–34 it removes the resize
-                 contributor on every device. -->
-            android:windowSoftInputMode="adjustNothing">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <!-- FIW Stage 1/2 — sharing REAL sandbox files (artifacts,
-             attachments, workspace files): a content URI through the
-             standard FileProvider over filesDir/workspaces/ ONLY (see
-             @xml/file_paths — no cache, no external roots). The sandbox
-             path is containment-validated by the caller before it is
-             handed here; the provider itself exposes nothing outside the
-             workspaces subtree. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-    </application>
-
-</manifest>
