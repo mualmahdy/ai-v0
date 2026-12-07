@@ -299,7 +299,7 @@ fun MainAppScreen(
     LaunchedEffect(providersState.errorMessage) {
         providersState.errorMessage?.let { error ->
             snackbarHostState.showSnackbar(error)
-            providersViewModel.dismissDiagnosticBanner()
+            providersViewModel.clearErrorMessage()
         }
     }
 
