@@ -740,7 +740,7 @@ class NavigationShellTest {
             composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
         }
         // THE CONTRACT (degree 1 of the back ladder): the layer's own
-        // dismiss affordance («إلغاء") closes the DIALOG alone — the
+        // dismiss affordance («إلغاء») closes the DIALOG alone — the
         // underlying destination is not popped and not replaced.
         composeRule.onNodeWithText("إلغاء").performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
@@ -758,7 +758,7 @@ class NavigationShellTest {
     fun `NAV-11 back at the app root is the platform default - no silent navigation`() {
         buildAndCompose()
         awaitScreen("home_screen")
-        // At the root ome] stack, NavController DISABLES its back callback
+        // At the root [home] stack, NavController DISABLES its back callback
         // (destinationCountOnBackStack == 1 — verified against the
         // androidx.navigation 2.8.9 sources): system back falls through to
         // the Activity's default exit behavior. The strongest JVM-level
