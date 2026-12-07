@@ -740,7 +740,7 @@ class NavigationShellTest {
             composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
         }
         // THE CONTRACT (degree 1 of the back ladder): the layer's own
-        // dismiss affordance («إلغاء») closes the DIALOG alone — the
+        // dismiss affordance («إلغاء") closes the DIALOG alone — the
         // underlying destination is not popped and not replaced.
         composeRule.onNodeWithText("إلغاء").performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
