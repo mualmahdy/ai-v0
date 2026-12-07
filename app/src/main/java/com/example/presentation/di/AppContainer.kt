@@ -122,6 +122,21 @@ class AppContainer(context: Context) {
     /**
      * FIX R-1: application-wide IO scope for one-shot bootstrap work (registry
      * eager load, MDP Q-table load, adapter restore) — never the main thread.
+     *
+     * STEP 1 FINAL STABILIZATION (Workstream A/B) — THE OWNERSHIP ROOT: every
+     * long-lived scope this container hands to its services (DataStores,
+     * telemetry, audit, the workspace runtime, the orchestrator...) is a
+     * CHILD of this scope. Cancelling it cancels every coroutine the
+     * container owns — the deterministic teardown the test JVM needs (the
+     * JVM-singleton Room database is closed right after), and in production
+     * nothing ever cancels it: the container's owner is AiV0Application, so
+     * its lifetime IS the process's lifetime. Services constructed here must
+     * pass this scope explicitly — a service falling back to its constructor's
+     * default `CoroutineScope(SupervisorJob() + Dispatchers.IO)` would create
+     * an UNOWNED scope that no one can cancel (the leaked-coroutine class the
+     * CI attributed as UncaughtExceptionsBeforeTest, and the uncancelled
+     * DataStore scopes behind "There are multiple DataStores active for the
+     * same file").
      */
     val applicationScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -167,6 +182,12 @@ class AppContainer(context: Context) {
 
     val workspaceRuntimeService: WorkspaceRuntimeService by lazy {
         WorkspaceRuntimeService(
+            // STEP 1 stabilization (Workstream B): the runtime's scope is the
+            // container's OWNED scope — a test teardown cancels it together
+            // with everything else (the default parameter would spawn an
+            // unmanaged scope whose bootstrap/heartbeat collectors leaked past
+            // the test's end).
+            coroutineScope = applicationScope,
             workspaceDao = database.workspaceDao(),
             // P0-04: every new workspace gets its OWN sandbox project row.
             projectDao = database.projectDao(),
@@ -192,7 +213,13 @@ class AppContainer(context: Context) {
 
     /** §30 — unified audit trail (typed writer, secret-redacting). */
     val auditTrailService: com.example.application.audit.AuditTrailService by lazy {
-        com.example.application.audit.AuditTrailService(database = database)
+        // STEP 1 stabilization (Workstream B): owned scope (was: the service's
+        // unmanaged default — its async writers could touch the shared DB
+        // after a test's teardown closed it).
+        com.example.application.audit.AuditTrailService(
+            database = database,
+            scope = applicationScope
+        )
     }
 
     // ------------------------------------------------------------------
@@ -255,6 +282,9 @@ class AppContainer(context: Context) {
     /** §3A — bootstrap state machine (BOOTSTRAPPING → … → READY). */
     val workspaceBootstrapOrchestrator: com.example.application.bootstrap.WorkspaceBootstrapOrchestrator by lazy {
         com.example.application.bootstrap.WorkspaceBootstrapOrchestrator(
+            // STEP 1 stabilization (Workstream B): owned scope (was: the
+            // service's unmanaged default).
+            coroutineScope = applicationScope,
             database = database,
             projectRootResolver = { projectId ->
                 java.io.File(sandboxProjectsDir, "proj_$projectId")
@@ -616,7 +646,12 @@ class AppContainer(context: Context) {
      * of truth for resource identity, lifecycle, and health.
      */
     val durableResourceRegistryService: DurableResourceRegistryService by lazy {
-        DurableResourceRegistryService(generalizedResourceRecordRepository)
+        // STEP 1 stabilization (Workstream B): owned mirror scope (was: the
+        // service's unmanaged default).
+        DurableResourceRegistryService(
+            generalizedResourceRecordRepository,
+            mirrorScope = applicationScope
+        )
     }
 
     /**
@@ -827,6 +862,9 @@ class AppContainer(context: Context) {
 
     val extensionManager: ExtensionManager by lazy {
         ExtensionManager(
+            // STEP 1 stabilization (Workstream B): owned scope (was: the
+            // service's unmanaged default).
+            coroutineScope = applicationScope,
             componentRegistry = componentRegistry,
             mcpClient = McpClient(
                 egressControl = egressControl,
@@ -845,6 +883,9 @@ class AppContainer(context: Context) {
     // --- Intelligence Radar ---
     val intelligenceRadarPipeline: IntelligenceRadarPipeline by lazy {
         IntelligenceRadarPipeline(
+            // STEP 1 stabilization (Workstream B): owned scope (was: the
+            // service's unmanaged default).
+            coroutineScope = applicationScope,
             radarSources = listOf(
                 // GAP-03: radar discovery clients are governed (OFFLINE
                 // workspace → deny before any socket).
@@ -1105,7 +1146,20 @@ class AppContainer(context: Context) {
      */
     val themeSettings: com.example.infrastructure.preferences.ThemeSettingsDataStore by lazy {
         com.example.infrastructure.preferences.ThemeSettingsDataStore(
-            dataStoreFile = java.io.File(appContext.filesDir, com.example.infrastructure.preferences.ThemeSettingsDataStore.FILE_NAME)
+            dataStoreFile = java.io.File(appContext.filesDir, com.example.infrastructure.preferences.ThemeSettingsDataStore.FILE_NAME),
+            // STEP 1 FINAL STABILIZATION (Workstream A): the DataStore's actor
+            // runs in the container's OWNED scope — the AppLockSettingsDataStore
+            // precedent. The constructor's default scope is UNMANAGED: nothing
+            // could ever cancel it, so the file stayed registered in
+            // androidx.datastore's process-wide activeFiles set forever — a
+            // second container on the same filesDir (every Activity recreation
+            // under the old Activity-owned wiring) then crashed with
+            // "There are multiple DataStores active for the same file". With
+            // the scope owned, cancelling it completes the DataStore actor and
+            // RELEASES the file (deterministic hand-over), and in production
+            // the single Application-owned container never needs a hand-over
+            // at all.
+            scope = applicationScope
         )
     }
 
@@ -1117,7 +1171,12 @@ class AppContainer(context: Context) {
      */
     val privacySettings: com.example.infrastructure.preferences.PrivacySettingsDataStore by lazy {
         com.example.infrastructure.preferences.PrivacySettingsDataStore(
-            dataStoreFile = java.io.File(appContext.filesDir, com.example.infrastructure.preferences.PrivacySettingsDataStore.FILE_NAME)
+            dataStoreFile = java.io.File(appContext.filesDir, com.example.infrastructure.preferences.PrivacySettingsDataStore.FILE_NAME),
+            // STEP 1 FINAL STABILIZATION (Workstream A): owned scope, same as
+            // themeSettings above — MainActivity.onCreate's blocking read
+            // below the first frame is this store's FIRST use in the process,
+            // and it must be the only one.
+            scope = applicationScope
         )
     }
 
@@ -1456,6 +1515,9 @@ class AppContainer(context: Context) {
 
     val agentOrchestrator: AgentOrchestrator by lazy {
         AgentOrchestrator(
+            // STEP 1 stabilization (Workstream B): owned scope (was: the
+            // service's unmanaged default).
+            coroutineScope = applicationScope,
             registry = componentRegistry,
             securityGuard = securityGuardService,
             decisionService = decisionService,
@@ -1932,6 +1994,10 @@ class AppContainer(context: Context) {
 
     val telemetryPort: TelemetryPort by lazy {
         RoomTelemetryRepository(
+            // STEP 1 stabilization (Workstream B): owned write scope (was: the
+            // repository's unmanaged default — its async DB writers could
+            // land on the shared DB after a test's teardown closed it).
+            writeScope = applicationScope,
             metricEventDao = database.metricEventDao(),
             auditTrailDao = database.auditTrailDao(),
             executionTraceDao = database.executionTraceDao(),
@@ -1943,7 +2009,9 @@ class AppContainer(context: Context) {
     }
 
     val telemetryService: TelemetryService by lazy {
-        TelemetryService(telemetryPort).also { service ->
+        // STEP 1 stabilization (Workstream B): owned scope (was: the service's
+        // unmanaged default).
+        TelemetryService(telemetryPort, scope = applicationScope).also { service ->
             // CLOSURE P0: telemetry attribution is EXECUTION-BINDING ONLY.
             // The old live-workspace fallback (mis-attributing late events of
             // unbound executions to whatever workspace was active at landing
@@ -2142,7 +2210,12 @@ class AppContainer(context: Context) {
     }
 
     val extensionLifecycleService: ExtensionLifecycleService by lazy {
-        ExtensionLifecycleService(extensionConfigDao = database.extensionConfigDao())
+        // STEP 1 stabilization (Workstream B): owned scope (was: the service's
+        // unmanaged default).
+        ExtensionLifecycleService(
+            extensionConfigDao = database.extensionConfigDao(),
+            scope = applicationScope
+        )
     }
 
     // ==================================================================
