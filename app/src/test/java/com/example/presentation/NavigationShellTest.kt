@@ -80,12 +80,14 @@ import com.example.infrastructure.persistence.entities.KnowledgeDocumentEntity
 import com.example.infrastructure.persistence.repository.RoomConversationSessionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,7 +167,29 @@ class NavigationShellTest {
         // a database bound to a DEAD environment — its first query never
         // lands and compose waitUntil calls time out. Production never does
         // this (one open DB per process); the test JVM must.
-        runCatching { appContainer.applicationScope.cancel() }
+        //
+        // STEP 1 FINAL STABILIZATION (Workstream B — the UncaughtExceptionsBeforeTest
+        // fix): every container-owned scope is now a CHILD of applicationScope
+        // (the container passes it to every service and DataStore it builds —
+        // see AppContainer.applicationScope's ownership doc). The teardown
+        // therefore cancels EVERY coroutine the container owns — and JOINs the
+        // scope's Job before the DB close, so no still-cancelling coroutine
+        // (telemetry/audit writers, the workspace-runtime collectors, DataStore
+        // actors) can land a write on the already-closed shared DB. A leaked
+        // uncaught exception from that window was collected process-wide by
+        // kotlinx-coroutines-test and re-attributed to whichever unrelated
+        // test ran next ("NavigationShellTest > expanded widths get the side
+        // NavigationRail — UncaughtExceptionsBeforeTest" in CI). The join is
+        // deterministic waiting (not a sleep/timeout): a cancelled scope's
+        // children complete promptly, and a scope that could NOT complete
+        // would be a real leak worth failing on.
+        runCatching {
+            val scopeJob = appContainer.applicationScope.coroutineContext[Job]
+            appContainer.applicationScope.cancel()
+            if (scopeJob != null) {
+                runBlocking { withTimeout(30_000) { scopeJob.join() } }
+            }
+        }
         runCatching { appContainer.database.close() }
         runCatching {
             com.example.infrastructure.persistence.AppDatabase.resetInstanceForProcessDeath()
