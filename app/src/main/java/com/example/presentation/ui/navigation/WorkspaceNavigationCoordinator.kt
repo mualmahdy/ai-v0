@@ -64,7 +64,16 @@ import androidx.navigation.NavHostController
  * Back-stack invariant maintained by the coordinator: the stack is always
  * `[home, parentTab?, secondary...]` — at most ONE non-home top-level
  * entry above home at any time, because every top-level navigation pops
- * up to the start destination first.
+ * up to the start destination first. ONE exception (correction round,
+ * Workstream B — TN-06/J8): [openSessionFromSecondary] pushes a top-level
+ * destination (the studio) ON TOP of a secondary (the execution detail)
+ * WITHOUT popping, so back returns to that secondary. For that window the
+ * stack may hold TWO non-home top-level entries (the parent tab AND the
+ * session layer); [currentParentTabRoute] therefore derives the parent as
+ * the BOTTOM-MOST non-home top-level entry, which stays correct in both
+ * shapes. The first subsequent tab switch discards the whole chain above
+ * the parent tab unsaved (rule b) — the exception leaves no trace in any
+ * tab's saved state.
  *
  * Not in scope (per the Step 1 order): the three approved navigation
  * MODES (Bottom / Side / Adaptive — decision D-14) are NOT implemented
@@ -123,6 +132,41 @@ class WorkspaceNavigationCoordinator(
     }
 
     /**
+     * CORRECTION ROUND (Workstream B — journeys J8/TN-06): open a session
+     * from a SECONDARY surface (the execution detail) WITHOUT destroying
+     * the secondary that opened it.
+     *
+     * `navigateToTopLevelFresh` cannot be used here: its discard-first
+     * switch pops the secondary chain above the parent tab (the execution
+     * detail among it), so back from the studio landed on home — a silent
+     * exception to the Back Navigation Contract (Back must return to the
+     * IMMEDIATE entry source with its state; no exception is approved).
+     *
+     * Instead this pushes the destination ON TOP of the current entry —
+     * plain `navigate` + `launchSingleTop`, no popUpTo, no restoreState:
+     *
+     *  - the studio composes fresh around the session the caller just
+     *    opened (the studio VM is activity-scoped; `openSession()` ran
+     *    before this call) — the TN-02 «fresh studio» guarantee holds;
+     *  - the execution detail entry STAYS in the back stack below it, so
+     *    Back pops to the detail WITH its state (its per-taskId VM is
+     *    keyed in the ViewModelStore and survives untouched);
+     *  - the FIRST tab switch afterwards discards the whole chain above
+     *    the parent tab unsaved (rule b) — no tab's saved state can ever
+     *    resurrect the detail or this session layer.
+     *
+     * The destination is normally top-level (STUDIO); pushing it here is
+     * what makes this a session LAYER over a secondary rather than a tab
+     * switch. [currentParentTabRoute] stays correct in this shape because
+     * it derives the parent as the bottom-most non-home top-level entry.
+     */
+    fun openSessionFromSecondary(route: String) {
+        navController.navigate(route) {
+            launchSingleTop = true
+        }
+    }
+
+    /**
      * The single screen-driven entry point (the `onNavigate` lambdas).
      * Screens pass routes dynamically — some are top-level (Home's
      * quick links to «المزيد»/«المشاريع», the Explorer's rows into the
@@ -144,22 +188,34 @@ class WorkspaceNavigationCoordinator(
 
     /**
      * The top-level tab that owns the current navigation chain — the
-     * entry source's parent. Derived from the LIVE back stack via the
-     * public [NavHostController.getBackStackEntry] probe (never from a
-     * mirrored state that could go stale across process death or system
-     * back): under the coordinator's invariant at most one non-home
-     * top-level entry exists above home, so the first probe hit IS the
-     * parent. Falls back to [WorkspaceRoutes.HOME] (e.g. a secondary
-     * pushed directly from the work center — Home quick links).
+     * entry source's parent. Derived from the LIVE back stack (never from
+     * a mirrored state that could go stale across process death or system
+     * back): the BOTTOM-MOST non-home top-level entry on the stack.
+     *
+     * CORRECTION ROUND (Workstream B): previously this probed
+     * `topLevel` in taxonomy order and returned the FIRST hit — valid
+     * only while at most one non-home top-level entry existed. With
+     * [openSessionFromSecondary] a top-level destination (the studio) can
+     * sit ABOVE a secondary while a different tab owns the chain
+     * (e.g. [home, more, tasks, execution_detail, studio]); the probe
+     * would wrongly name STUDIO the parent and the discard-first switch
+     * would then no-op above the wrong entry, letting the following
+     * popUpTo save the whole chain as one poisoned segment. The
+     * bottom-most rule returns MORE (the true owner) in that shape and
+     * the exact same route in every pre-existing shape.
+     *
+     * Falls back to [WorkspaceRoutes.HOME] (e.g. a secondary pushed
+     * directly from the work center — Home quick links).
      *
      * Public for tests: the acceptance suite asserts the parent identity
      * at every step of its journeys.
      */
     fun currentParentTabRoute(): String {
-        return WorkspaceRoutes.topLevel
+        return navController.currentBackStack.value
+            .asSequence()
+            .mapNotNull { entry -> entry.destination.route }
             .firstOrNull { route ->
-                route != WorkspaceRoutes.HOME &&
-                    runCatching { navController.getBackStackEntry(route) }.isSuccess
+                route != WorkspaceRoutes.HOME && WorkspaceRoutes.isTopLevel(route)
             }
             ?: WorkspaceRoutes.HOME
     }
@@ -171,9 +227,30 @@ class WorkspaceNavigationCoordinator(
      * contained a secondary, the tab's restoreState would resurrect it on
      * top of the restored tab (the poisoning documented above).
      *
-     * Deliberately a no-op when the parent is HOME: popping to home
-     * unsaved would DISCARD the home tab's own state; the tab switch's
-     * popUpTo handles the home chain with saveState as before.
+     * Applies to EVERY parent — INCLUDING HOME (correction round,
+     * Workstream C; the previous HOME special case is removed). Verified
+     * against the androidx.navigation 2.8.9 sources
+     * (`NavController.executePopOperations`):
+     *
+     *  - `popBackStack(route, inclusive = false, saveState = false)` keeps
+     *    the route's own entry (and its state) and pops everything above
+     *    it, each popped entry fully destroyed (ViewModels cleared, no
+     *    saved state recorded). With parent == HOME the home entry itself
+     *    is untouched — only the secondaries above it are discarded.
+     *  - WITHOUT this discard, the following navigate's
+     *    `popUpTo(start){saveState=true}` would save the secondary chain
+     *    as ONE segment keyed to the bottom-most popped destination AND —
+     *    because the pop is non-inclusive — to the POP TARGET (home) and
+     *    its start-parents. A later `navigate(home){restoreState=true}`
+     *    then finds that key and RESTORES the secondary segment on top of
+     *    home (restoreStateInternal pushes the saved entries above the
+     *    live stack): the journey Home → secondary → other tab → Home tab
+     *    would resurrect the secondary instead of showing Home.
+     *  - WITH the discard, the popUpTo in the following navigate pops
+     *    nothing above home, so `savedState` is empty and home is keyed to
+     *    `null` (the 2.8.9 sentinel that permanently blocks home from ever
+     *    being keyed to a real segment) — exactly the state the standard
+     *    bottom-navigation pattern relies on for every OTHER parent tab.
      *
      * Robust by construction: if the parent route is not on the stack
      * (never under the invariant, but defensive), popBackStack logs and
@@ -182,8 +259,6 @@ class WorkspaceNavigationCoordinator(
      */
     private fun discardSecondaryChainAboveParent() {
         val parent = currentParentTabRoute()
-        if (parent != WorkspaceRoutes.HOME) {
-            navController.popBackStack(parent, inclusive = false, saveState = false)
-        }
+        navController.popBackStack(parent, inclusive = false, saveState = false)
     }
 }
