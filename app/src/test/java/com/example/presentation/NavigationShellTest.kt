@@ -46,7 +46,12 @@ import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.ui.navigation.topLevelDestinations
 import com.example.presentation.viewmodel.ActivityViewModel
 import com.example.application.session.ConversationSessionService
+import com.example.application.execution.ExecutionContextCodec
+import com.example.domain.core.agent.AgentId
+import com.example.domain.core.agent.AgentRole
+import com.example.domain.core.execution.CanonicalExecutionContext
 import com.example.domain.core.session.ChatMode
+import com.example.domain.core.task.TaskId
 import com.example.presentation.viewmodel.AgentsViewModel
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
 import com.example.presentation.viewmodel.DecisionViewModel
@@ -536,6 +541,53 @@ class NavigationShellTest {
         return docId
     }
 
+    /**
+     * CORRECTION ROUND (TN-06): seeds one REAL task row whose canonical
+     * execution context carries a SOURCE SESSION — the exact shape the
+     * execution center's «فتح المحادثة المصدر» affordance requires (the
+     * context decodes with a sessionId AND a sessionTitle resolves from
+     * the durable session table). Seeded through the production DAO +
+     * the production codec, like every other seed in this suite.
+     */
+    private suspend fun seedTaskRowWithSourceSession(
+        taskId: String,
+        sessionId: String
+    ): String {
+        val wsId = activeWorkspaceIdForSeeding()
+        appContainer.database.taskDao().insertOrUpdateTask(
+            TaskEntity(
+                id = taskId,
+                assignedAgentId = "seed_agent_nav",
+                rawPrompt = "TN-06 seed row $taskId",
+                lifecycleState = "RUNNING",
+                autonomyPolicy = "STRICT",
+                resultSummary = null,
+                createdAtEpochMs = System.currentTimeMillis(),
+                updatedAtEpochMs = System.currentTimeMillis(),
+                workspaceId = wsId,
+                executionContextJson = ExecutionContextCodec.encode(
+                    CanonicalExecutionContext(
+                        executionId = "exec_$taskId",
+                        taskId = TaskId(taskId),
+                        workspaceId = wsId,
+                        sessionId = sessionId,
+                        agentId = AgentId("seed_agent_nav"),
+                        agentRole = AgentRole.GENERAL_ASSISTANT
+                    )
+                )
+            )
+        )
+        return taskId
+    }
+
+    /** Waits for a tag to exist, scrolls it into view, taps it. */
+    private fun scrollToTagAndClick(tag: String) {
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(tag).performScrollTo().performClick()
+    }
+
     @Test
     fun `NAV-02 back over the chat returns to the SAME conversation - never a new instance`() = runBlocking {
         // Seed BEFORE composing: the sessions list's initial load runs when
@@ -706,7 +758,7 @@ class NavigationShellTest {
     fun `NAV-11 back at the app root is the platform default - no silent navigation`() {
         buildAndCompose()
         awaitScreen("home_screen")
-        // At the root [home] stack, NavController DISABLES its back callback
+        // At the root ome] stack, NavController DISABLES its back callback
         // (destinationCountOnBackStack == 1 — verified against the
         // androidx.navigation 2.8.9 sources): system back falls through to
         // the Activity's default exit behavior. The strongest JVM-level
@@ -757,5 +809,201 @@ class NavigationShellTest {
         assertScreenAbsent("screen_knowledge_rag")
         assertScreenAbsent("files_workspace_screen")
         assertScreenAbsent("screen_settings")
+    }
+
+    // ==================================================================
+    // CORRECTION ROUND (Step 1 review fixes) — three defects the review
+    // found in the first Step-1 cut, each pinned here over the SAME
+    // production wiring as the NAV matrix above:
+    //
+    //   NAV-13  The HOME-parent secondary chain: leaving the Home tab
+    //          discards the chain UNSAVED (Workstream C). Previously the
+    //          discard was skipped when the parent was HOME, so the tab
+    //          switch's popUpTo(start){saveState=true} saved the secondary
+    //          as a segment keyed to HOME as well (androidx.navigation
+    //          2.8.9 keys a non-inclusive saved pop to the pop target)
+    //          — and the NEXT Home tab tap restored that segment on top
+    //          of home: the journey Home → Explorer → Chat → Home
+    //          resurrected Explorer instead of showing Home.
+    //   TN-02   «محادثة جديدة» presses the REAL btn_home_new_session and
+    //          proves a NEW session (Workstream D): the previous NAV-02
+    //          only opened a PREVIOUS session — it never proved new-session
+    //          creation.
+    //   TN-06   Opening a session from Execution Detail returns to the
+    //          SAME detail on back (Workstream B): the source entry must
+    //          NOT be destroyed by the session open.
+    // ==================================================================
+
+    @Test
+    fun `NAV-13 home secondary chain - leaving Home discards it unsaved and Home never resurrects it`() {
+        buildAndCompose()
+        // Home → Explorer: a SECONDARY pushed directly above HOME (the
+        // quick-access link) — parent = HOME, the exact shape the old
+        // special case exempted from the discard.
+        scrollToTagAndClick("btn_home_explorer")
+        awaitScreen("screen_workspace_explorer")
+        assertScreenAbsent("home_screen")
+
+        // Home → Explorer → CHAT tab: the switch itself lands on the chat.
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+
+        // Home → Explorer → Chat → HOME: the Home tab must show HOME —
+        // the discarded Explorer must NOT resurrect via home's
+        // restoreState (the poisoning the old HOME exemption allowed).
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        awaitScreen("home_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+        assertScreenAbsent("agent_studio_screen")
+
+        // Home's own state is intact: the quick-access link still works
+        // and opens Explorer FRESH (never a restored stale instance), and
+        // back from it returns to the work center.
+        scrollToTagAndClick("btn_home_explorer")
+        awaitScreen("screen_workspace_explorer")
+        pressSystemBack()
+        awaitScreen("home_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+    }
+
+    @Test
+    fun `NAV-13b tab cycling after a Home secondary chain - every tab shows its own content only`() {
+        buildAndCompose()
+        // Home → Explorer (secondary above HOME) → ANOTHER tab (Projects).
+        scrollToTagAndClick("btn_home_explorer")
+        awaitScreen("screen_workspace_explorer")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitScreen("projects_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+
+        // Cycling through the tabs AFTER the secondary chain existed:
+        // each tab shows exactly its own content — no Explorer, and no
+        // stale Chat resurrection where another tab was requested.
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+        assertScreenAbsent("agent_studio_screen")
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        awaitScreen("home_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+        assertScreenAbsent("dashboard_screen")
+        // And the chat tab comes back as THE CHAT TAB (an intended
+        // restore of its own state — never with Explorer above it).
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        assertScreenAbsent("screen_workspace_explorer")
+    }
+
+    @Test
+    fun `TN-02 btn_home_new_session opens a NEW session - never a stale restore`() = runBlocking {
+        // The PREVIOUS session: seeded durably and opened through the
+        // Home work center's real resume affordance (the strongest
+        // «previous session» state the app can be in).
+        val oldSessionId = seedSession()
+        buildAndCompose()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("btn_home_resume_last").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_home_resume_last").performClick()
+        awaitScreen("agent_studio_screen")
+        assertEquals(oldSessionId, studioVm.state.value.activeSessionId)
+
+        // Back to the work center, then THE REAL CTA: btn_home_new_session.
+        pressSystemBack()
+        awaitScreen("home_screen")
+        composeRule.onNodeWithTag("btn_home_new_session").performClick()
+        awaitScreen("agent_studio_screen")
+
+        // A NEW session: the transient open has NO durable id yet (the
+        // durable row is established at the first turn — CLOSURE P0-2),
+        // so the previous session's id MUST be gone, and the transcript
+        // must be EMPTY — a stale restore of the old conversation fails
+        // both assertions.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            studioVm.state.value.activeSessionId != oldSessionId
+        }
+        assertTrue(
+            "the new session must not resurrect the old durable id",
+            studioVm.state.value.activeSessionId != oldSessionId
+        )
+        assertTrue(
+            "the new session must start with an empty transcript (no stale restore)",
+            studioVm.state.value.timeline.isEmpty() &&
+                studioVm.state.value.studioSession.isEmpty()
+        )
+
+        // Another screen then BACK: the new session is still the same
+        // new session (its transient state survives a secondary round
+        // trip through the still-alive studio entry).
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitScreen("screen_settings")
+        pressSystemBack()
+        awaitScreen("agent_studio_screen")
+        assertTrue(studioVm.state.value.activeSessionId != oldSessionId)
+        assertTrue(studioVm.state.value.timeline.isEmpty())
+
+        // And a full tab round trip (More → the chat tab — an INTENDED
+        // restoreState of the studio tab) keeps the NEW session: the
+        // saved studio segment contains the studio entry alone, and the
+        // activity-scoped studio VM still holds the new session's state.
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        awaitScreen("dashboard_screen")
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitScreen("agent_studio_screen")
+        assertTrue(studioVm.state.value.activeSessionId != oldSessionId)
+        assertTrue(studioVm.state.value.timeline.isEmpty())
+    }
+
+    @Test
+    fun `TN-06 open a session from Execution Detail - back returns to the SAME detail with its context`() = runBlocking {
+        // The source session (durable) + a task whose canonical execution
+        // context links to it — the real shape of a chat-originated
+        // execution, seeded through the production DAOs.
+        val sessionId = seedSession()
+        buildAndCompose()
+        val taskId = seedTaskRowWithSourceSession("tn06_seed_task", sessionId)
+
+        // Tasks board → the seeded row → the execution detail.
+        openMoreAndTapEntry("more_tab_tasks", "screen_tasks_workflows")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("task_board_row_$taskId").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("task_board_row_$taskId").performScrollTo().performClick()
+        awaitScreen("screen_execution_detail")
+
+        // «فتح المحادثة المصدر» — the real affordance (present because the
+        // context decodes with the source session id).
+        scrollToTagAndClick("btn_open_source_session")
+        awaitScreen("agent_studio_screen")
+        // THE CORRECT session opened — the task's source session.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            studioVm.state.value.activeSessionId == sessionId
+        }
+        assertEquals(sessionId, studioVm.state.value.activeSessionId)
+
+        // BACK: the IMMEDIATE entry source — the execution detail itself
+        // (the old navigateToTopLevelFresh switch destroyed it and back
+        // landed on home; no exception to the contract is approved).
+        pressSystemBack()
+        awaitScreen("screen_execution_detail")
+        assertScreenAbsent("home_screen")
+        assertScreenAbsent("agent_studio_screen")
+
+        // The source context is PRESERVED: the SAME task id is on screen
+        // (the detail's identity card still shows the seeded task).
+        assertTrue(
+            "the detail must still show the SAME task after back (TN-06)",
+            composeRule.onAllNodesWithText(taskId).fetchSemanticsNodes().isNotEmpty()
+        )
+
+        // And the ladder keeps unwinding to the board that opened the
+        // detail (J5) — the studio layer left the chain consistent.
+        pressSystemBack()
+        awaitScreen("screen_tasks_workflows")
+        assertScreenAbsent("home_screen")
     }
 }
