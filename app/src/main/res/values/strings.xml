@@ -4,7 +4,13 @@
     <!-- ================================================================
          UI Design Closure — resource-backed strings for every NEW or
          REWRITTEN screen (the D-12 standing rule: new screens adopt
-         resources from day one; Arabic-first, no second language).
+         resources from day one).
+         UPDATED 2026-12-06 (Phase 0): the product direction is now
+         Arabic + English with layout direction following the language
+         (UI-UX spec v1.1 PD-UI-08/09 — see the D-1/D-12 RESOLVED
+         records in docs/PRODUCT-DECISIONS.md). English resources are
+         NOT added yet: screen-by-screen string extraction remains the
+         mandatory prerequisite (docs/phase-0/BILINGUAL-READINESS-AUDIT.md).
          ================================================================ -->
 
     <!-- Navigation shell (bottom bar + adaptive rail share one taxonomy) -->
