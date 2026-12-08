@@ -231,6 +231,11 @@
     <string name="bottom_nav_recall">استدعاء شريط التنقل</string>
     <string name="sidebar_expand">توسيع الشريط الجانبي</string>
     <string name="sidebar_collapse">طي الشريط الجانبي</string>
+    <!-- A2 (final stabilization): the honest semantics of the DISABLED expand
+         control — the sidebar is in its compact presentation for this width and
+         expansion is not available here. It re-applies the user's stored
+         preference when the width allows it. -->
+    <string name="sidebar_compact_presentation">الشريط الجانبي في عرضه المضغوط لهذه المساحة — التوسيع غير متاح هنا</string>
     <string name="secondary_panel_expand">توسيع اللوحة الثانوية</string>
     <string name="secondary_panel_collapse">طي اللوحة الثانوية</string>
     <string name="secondary_panel_context_section">السياق الحالي</string>
@@ -239,7 +244,11 @@
     <string name="secondary_panel_workspace">مساحة العمل</string>
     <string name="secondary_panel_project">المشروع النشط</string>
     <string name="secondary_panel_no_project">لا يوجد مشروع نشط</string>
-    <string name="secondary_panel_pinned_empty">لا توجد أدوات مثبتة بعد — ستظهر هنا الأدوات التي تختار تثبيتها.</string>
+    <!-- Workstream B (final stabilization): the empty state states the honest
+         DEFERRED status of pinned-items management — it does NOT promise a
+         pinning workflow that is not implemented (no approved pinnable-entity
+         registry or pin-persistence contract exists yet; see SecondaryPanel.kt). -->
+    <string name="secondary_panel_pinned_empty">لا توجد أدوات مثبتة — إدارة التثبيت غير متوفرة بعد</string>
     <string name="nav_destination_execution_detail">مركز التنفيذ</string>
     <string name="nav_destination_budget">الميزانية</string>
 </resources>
