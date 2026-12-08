@@ -482,9 +482,24 @@ fun MainAppScreen(
         imeBottomPx = imeBottomPx,
         navigationBarBottomPx = navigationBarBottomPx
     )
-    val bottomBarHiddenByUser = navigationSettings.mode == NavigationMode.BOTTOM &&
-        !navigationSettings.lockTaskbar &&
-        bottomBarHidden
+    // ------------------------------------------------------------------
+    // FINAL STABILIZATION (A1) — Lock Taskbar is a BOTTOM-mode setting:
+    // the shell boundary applies it as an EXPLICIT EFFECTIVE SETTING so
+    // the shared bar's hide/recall mechanism can never leak across
+    // modes. Only BOTTOM mode can ever run UNLOCKED. The compact bottom
+    // presentation of ADAPTIVE is a responsive presentation of the
+    // Adaptive policy — pinned by definition: it must not inherit
+    // Bottom's hide affordance or Bottom's hidden state (the user's
+    // ephemeral hidden flag stays gated to Bottom below). In SIDE mode
+    // the setting is inapplicable (no bottom bar is composed at all).
+    // The STORED preference is NEVER rewritten by this rule — it simply
+    // re-applies the moment the user returns to Bottom Navigation
+    // (NavigationModesTest pins the round trip). One shared component,
+    // no duplicated bottom-bar implementation (D-14's rule).
+    // ------------------------------------------------------------------
+    val bottomBarUnlockedEffective = navigationSettings.mode == NavigationMode.BOTTOM &&
+        !navigationSettings.lockTaskbar
+    val bottomBarHiddenByUser = bottomBarUnlockedEffective && bottomBarHidden
 
     Scaffold(
         modifier = modifier
@@ -521,18 +536,23 @@ fun MainAppScreen(
             )
         },
         bottomBar = {
-            // §4A-refine + STEP 2: the shared bottom bar renders exactly
-            // when the resolved layout wants the bottom presentation AND
-            // the IME gate says the bar's region is the bar's (never while
-            // the keyboard covers it) AND the unlocked user-hidden state
-            // (Bottom mode only) is not active. One component for Bottom
-            // Navigation and Adaptive-compact — D-14's no-duplication rule.
+            // §4A-refine + STEP 2 + A1: the shared bottom bar renders
+            // exactly when the resolved layout wants the bottom
+            // presentation AND the IME gate says the bar's region is the
+            // bar's (never while the keyboard covers it) AND the
+            // unlocked user-hidden state is not active. The lock passed
+            // here is the EFFECTIVE setting computed at this boundary:
+            // BOTTOM's stored Lock Taskbar preference — pinned (locked)
+            // in every other presentation, so Adaptive-compact never
+            // inherits Bottom's hide affordance or hidden state. One
+            // component for Bottom Navigation and Adaptive-compact —
+            // D-14's no-duplication rule.
             if (imeGateAllowsBar) {
                 AppBottomNavigationBar(
                     destinations = topLevelDestinations,
                     currentRoute = currentRoute,
                     onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
-                    lockTaskbar = navigationSettings.lockTaskbar,
+                    lockTaskbar = !bottomBarUnlockedEffective,
                     hiddenByUser = bottomBarHiddenByUser,
                     onHide = { bottomBarHidden = true },
                     onRecall = { bottomBarHidden = false },
@@ -567,6 +587,14 @@ fun MainAppScreen(
                     destinations = topLevelDestinations,
                     currentRoute = currentRoute,
                     collapsed = shellLayout.primarySidebarCollapsed,
+                    // A2: the resolver says whether the collapse control is
+                    // actionable in THIS layout (SIDE <600dp forces the
+                    // icon-only form; Adaptive's side presentation is
+                    // always the rail). When it is not, the control renders
+                    // DISABLED with honest compact-presentation semantics
+                    // and never writes the stored preference — an expand
+                    // action that cannot expand is a lie, not a feature.
+                    collapseControlEnabled = shellLayout.primarySidebarCollapseControlEnabled,
                     onToggleCollapsed = {
                         // Toggle against the STORED preference (not the
                         // width-forced effective state) so a compact-width
