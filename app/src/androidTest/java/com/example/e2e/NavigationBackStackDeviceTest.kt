@@ -1,5 +1,7 @@
 package com.example.e2e
 
+import android.app.Activity
+import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -17,6 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * ============================================================================
@@ -46,6 +51,14 @@ import org.junit.runner.RunWith
  *                 until a real process-death test exists.)
  *  NAV-11-device  The REAL back key at the app root follows the platform
  *                 default — the Activity finishes; no silent navigation.
+ *                 (Final stabilization, Workstream C: the finish is
+ *                 observed through an Application.ActivityLifecycleCallbacks
+ *                 observer registered BEFORE the key press — the previous
+ *                 version polled the Activity through ActivityScenario
+ *                 AFTER destruction, which threw "Cannot run onActivity
+ *                 since Activity has been destroyed already": a test-
+ *                 OBSERVATION defect, not a production Back defect. The
+ *                 production contract itself is unchanged.)
  *
  * NAMING (correction round, Workstream A): these test functions use
  * JVM-valid identifiers WITHOUT spaces. The previous backtick names with
@@ -166,36 +179,80 @@ class NavigationBackStackDeviceTest {
         // the production wiring — NAV-11's `hasEnabledCallbacks` assertion),
         // so the REAL back key must fall through to the Activity's platform-
         // default finish() — never a silent navigation to another route.
+        // BOTH pre-press reads happen while the Activity is alive and
+        // resumed; NOTHING after the press touches the Activity, the rule,
+        // or ActivityScenario (see (c)).
+        val rootActivity = composeRule.activity
         composeRule.runOnIdle {
             assertTrue(
                 "no back consumer may be armed at the app root (TN-01: no silent navigation)",
-                !composeRule.activity.onBackPressedDispatcher.hasEnabledCallbacks()
+                !rootActivity.onBackPressedDispatcher.hasEnabledCallbacks()
             )
         }
-        // (c) THE REAL BACK KEY. STEP 1 FINAL STABILIZATION (Workstream C —
-        // the NAV-11 fix): pressBackUnconditionally() instead of pressBack().
-        // The contract under test is precisely that the back press FINISHES
-        // the Activity, but Espresso.pressBack() asserts the post-condition
-        // that the Activity is still RESUMED and threw
-        // NoActivityResumedException("Pressed back and killed the app") here —
-        // failing the suite before the finish could even be observed. That
-        // exception was the HARNESS contradicting the required behavior, not
-        // the app violating it. pressBackUnconditionally() sends the same
-        // REAL back key with no resumed-activity assumption; the assertions
-        // below then prove the required behavior on their own.
-        pressBackUnconditionally()
-        // (d) The Activity actually finished — the platform default. A silent
-        // navigation to Home or any other route would have CONSUMED the key
-        // and left the Activity alive and resumed, so `isFinishing` within
-        // the timeout proves no silent navigation happened; and any crash on
-        // the way out would have failed the suite instead of finishing
-        // cleanly.
-        composeRule.waitUntil(timeoutMillis = 60_000) {
-            composeRule.activity.isFinishing || composeRule.activity.isDestroyed
+        // (c) THE OBSERVATION HARNESS (final stabilization, Workstream C):
+        // an Application.ActivityLifecycleCallbacks observer registered
+        // BEFORE the key press records the Activity's finishing state
+        // DURING its own destruction — the only reliable observation
+        // point. The previous version polled
+        // `composeRule.activity.isFinishing` AFTER the press; that getter
+        // goes through ActivityScenario.onActivity, which throws "Cannot
+        // run onActivity since Activity has been destroyed already" the
+        // moment the (REQUIRED!) finish lands — the harness contradicting
+        // the behavior under test, exactly the deferred CI failure.
+        val app = rootActivity.application
+        val destroyedByFinish = AtomicBoolean(false)
+        val targetDestroyed = AtomicBoolean(false)
+        val destructionObserved = CountDownLatch(1)
+        val observer = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityDestroyed(activity: Activity) {
+                if (activity === rootActivity) {
+                    // Captured DURING the destroy callback: a finish()
+                    // destruction carries isFinishing == true; a
+                    // config-change or unrelated destruction carries
+                    // false and fails the assertion below — an honest
+                    // FINISH check, not a "disappeared" check.
+                    destroyedByFinish.set(activity.isFinishing)
+                    targetDestroyed.set(true)
+                    destructionObserved.countDown()
+                }
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: android.os.Bundle) {}
         }
-        assertTrue(
-            "back at the root must finish the activity (platform default)",
-            composeRule.activity.isFinishing || composeRule.activity.isDestroyed
-        )
+        app.registerActivityLifecycleCallbacks(observer)
+        try {
+            // (d) THE REAL BACK KEY. pressBackUnconditionally() injects the
+            // actual KEYCODE_BACK through the Activity's window with NO
+            // resumed-Activity post-condition (plain pressBack() would
+            // throw NoActivityResumedException when the finish SUCCEEDS —
+            // the harness contradicting the required behavior). Production
+            // behavior is NOT changed to satisfy the test.
+            pressBackUnconditionally()
+            // (e) Bounded latch wait on the OBSERVER — never on the rule or
+            // the scenario. A crash on the way out fails the whole run by
+            // itself (the instrumentation propagates it), so reaching this
+            // assertion with the finished flag set means a clean,
+            // platform-default finish — not an unrelated disappearance.
+            val observed = destructionObserved.await(60, TimeUnit.SECONDS)
+            assertTrue(
+                "the root Activity's destruction must be observed within the timeout",
+                observed
+            )
+            assertTrue(
+                "the destroyed Activity must be the root Activity under test",
+                targetDestroyed.get()
+            )
+            assertTrue(
+                "back at the root must FINISH the activity (platform default) — isFinishing must be true during destruction",
+                destroyedByFinish.get()
+            )
+        } finally {
+            app.unregisterActivityLifecycleCallbacks(observer)
+        }
     }
 }
