@@ -40,10 +40,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -64,7 +60,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
@@ -78,11 +73,19 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.core.resource.ResourceLifecycleState
+import com.example.domain.core.ui.NavigationMode
+import com.example.domain.core.ui.NavigationSettings
 import com.example.presentation.ui.components.DiagnosticBanner
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
+import com.example.presentation.ui.navigation.destinationLabelRes
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
+import com.example.presentation.ui.navigation.resolveShellLayout
+import com.example.presentation.ui.navigation.ShellPresentation
 import com.example.presentation.ui.navigation.topLevelDestinations
+import com.example.presentation.ui.shell.AppBottomNavigationBar
+import com.example.presentation.ui.shell.PrimarySideBar
+import com.example.presentation.ui.shell.SecondaryPanel
 import com.example.presentation.ui.screens.activity.UnifiedActivityFeedScreen
 import com.example.presentation.ui.screens.dashboard.DashboardScreen
 import com.example.presentation.ui.screens.home.HomeScreen
@@ -208,6 +211,17 @@ fun MainAppScreen(
      * composes it inside the EXECUTION_DETAIL route with the taskId arg.
      */
     executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
+    /**
+     * STEP 2 (navigation modes, D-14): the persisted navigation POLICY
+     * (mode + the per-mode toggles) — value + lambda, the exact
+     * value+lambda ownership split of themeMode: the Activity/shell owns
+     * the store; the shell chrome and the Settings surface read and
+     * write the policy only. Defaults keep every pre-existing caller
+     * compiling (and the default policy ADAPTIVE renders exactly the
+     * pre-Step-2 width-adaptive shell).
+     */
+    navigationSettings: NavigationSettings = NavigationSettings.DEFAULT,
+    onNavigationSettingsChange: (NavigationSettings) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -377,13 +391,44 @@ fun MainAppScreen(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    // Adaptive shell (M3 window size classes — canonical 600/840dp
-    // breakpoints): compact keeps the bottom NavigationBar; medium and
-    // expanded get a side NavigationRail so the content keeps its height
-    // on tablets, unfoldeds and landscape.
+    // ------------------------------------------------------------------
+    // STEP 2 (navigation modes, D-14): the persisted policy + the LIVE
+    // width resolve the shell layout through ONE pure function
+    // (resolveShellLayout) — the shell composable applies the output and
+    // owns no mode logic of its own:
+    //
+    //   - BOTTOM: the shared bottom bar in every width (no side bar).
+    //   - SIDE: the collapsible primary side bar (icon-only on compact
+    //     widths — D-14's small-screens adaptation) + the optional
+    //     secondary panel from 600dp when enabled.
+    //   - ADAPTIVE (the default — identical to the pre-Step-2 shell):
+    //     bottom bar <600dp, side bar from 600dp, + the optional
+    //     secondary panel from 840dp when enabled.
+    //
+    // THE BACK-STACK GUARANTEE (Step 1's contract, untouched): the
+    // layout output is CHROME PLACEMENT ONLY. The single NavController,
+    // the single WorkspaceNavigationCoordinator and the NavHost live at
+    // a STABLE position in the tree (inside the content Box below) —
+    // switching modes, collapsing bars or resizing the window only adds
+    // or removes SIBLINGS around that Box. The NavHost's composition is
+    // never disposed by a mode switch, so the current destination, its
+    // saved state, every activity-scoped ViewModel and the whole back
+    // stack survive every switch (the Step 2 acceptance matrix pins
+    // this in NavigationModesTest).
+    // ------------------------------------------------------------------
     val configuration = LocalConfiguration.current
+    val shellLayout = resolveShellLayout(navigationSettings, configuration.screenWidthDp)
     val widthClass = navWidthClassForWidthDp(configuration.screenWidthDp)
+    // Kept for the width-class semantics the rest of the shell reads
+    // (and the existing tests pin): compact == the bottom presentation
+    // of the DEFAULT adaptive policy.
     val isCompact = widthClass == com.example.presentation.ui.navigation.NavWidthClass.COMPACT
+
+    // The Bottom Navigation "Lock Taskbar" runtime state (D-14 mode 1):
+    // EPHEMERAL by design (rememberSaveable — survives rotation, resets
+    // on app restart); only meaningful when the mode is BOTTOM and the
+    // bar is UNLOCKED. A locked bar is pinned by definition.
+    var bottomBarHidden by rememberSaveable { mutableStateOf(false) }
 
     // ------------------------------------------------------------------
     // IME / INSETS (Chat Workspace Task 1 §4A + user round 3):
@@ -426,11 +471,20 @@ fun MainAppScreen(
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val navigationBarBottomPx = WindowInsets.navigationBars.getBottom(density)
-    val showBottomNavigationBar = shouldShowBottomNavigationBar(
-        isCompact = isCompact,
+    // STEP 2: the IME gate's first argument generalizes from "is compact"
+    // to "the resolved layout wants the bottom presentation" — for the
+    // default ADAPTIVE policy that is exactly the old compact check, so
+    // the §4A-refine inset behavior is byte-for-byte the same for every
+    // pre-existing user; BOTTOM mode reuses the SAME shared gate (no
+    // second copy of the mechanism).
+    val imeGateAllowsBar = shouldShowBottomNavigationBar(
+        isCompact = shellLayout.presentation == ShellPresentation.BOTTOM_BAR,
         imeBottomPx = imeBottomPx,
         navigationBarBottomPx = navigationBarBottomPx
     )
+    val bottomBarHiddenByUser = navigationSettings.mode == NavigationMode.BOTTOM &&
+        !navigationSettings.lockTaskbar &&
+        bottomBarHidden
 
     Scaffold(
         modifier = modifier
@@ -467,27 +521,23 @@ fun MainAppScreen(
             )
         },
         bottomBar = {
-            // §4A-refine: the bar yields exactly when the keyboard has
-            // covered the bar's own region — never before (that would
-            // leave a bar-height blank strip above the still-animating
-            // keyboard) and never after (the composer's imePadding takes
-            // over precisely at that edge).
-            if (showBottomNavigationBar) {
-                NavigationBar(
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .testTag("main_bottom_nav")
-                ) {
-                    topLevelDestinations.forEach { destination ->
-                        BottomDestination(
-                            selected = currentRoute == destination.route,
-                            onClick = { navCoordinator.navigateToTopLevel(destination.route) },
-                            icon = destination.icon,
-                            label = stringResource(destination.labelRes),
-                            tag = destination.tag
-                        )
-                    }
-                }
+            // §4A-refine + STEP 2: the shared bottom bar renders exactly
+            // when the resolved layout wants the bottom presentation AND
+            // the IME gate says the bar's region is the bar's (never while
+            // the keyboard covers it) AND the unlocked user-hidden state
+            // (Bottom mode only) is not active. One component for Bottom
+            // Navigation and Adaptive-compact — D-14's no-duplication rule.
+            if (imeGateAllowsBar) {
+                AppBottomNavigationBar(
+                    destinations = topLevelDestinations,
+                    currentRoute = currentRoute,
+                    onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
+                    lockTaskbar = navigationSettings.lockTaskbar,
+                    hiddenByUser = bottomBarHiddenByUser,
+                    onHide = { bottomBarHidden = true },
+                    onRecall = { bottomBarHidden = false },
+                    labelFor = { labelRes -> stringResource(labelRes) }
+                )
             }
         }
     ) { innerPadding ->
@@ -502,28 +552,34 @@ fun MainAppScreen(
                 // (keyboard + navigation bar).
                 .consumeWindowInsets(innerPadding)
         ) {
-            if (!isCompact) {
-                NavigationRail(
-                    modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.navigationBars)
-                        .testTag("main_nav_rail"),
-                    containerColor = MaterialTheme.colorScheme.surface
-                ) {
-                    topLevelDestinations.forEach { destination ->
-                        NavigationRailItem(
-                            selected = currentRoute == destination.route,
-                            onClick = { navCoordinator.navigateToTopLevel(destination.route) },
-                            icon = {
-                                Icon(
-                                    destination.icon,
-                                    contentDescription = stringResource(destination.labelRes)
-                                )
-                            },
-                            label = { Text(stringResource(destination.labelRes)) },
-                            modifier = Modifier.testTag(destination.tag)
+            // STEP 2 (D-14 §0.3 RTL/LTR): the primary side bar is placed
+            // FIRST in the Row — the START edge in BOTH reading directions
+            // (right in RTL, left in LTR) through Compose Start/End
+            // semantics; no physical Left/Right coordinate exists here. It
+            // renders for the SIDE mode and the side presentation of
+            // ADAPTIVE — never in BOTTOM (the resolver decides, this
+            // composable only applies). Collapsing/expanding writes the
+            // STORED preference through the settings lambda and never
+            // touches the NavHost (the content Box below keeps its
+            // composition and state).
+            if (shellLayout.presentation == ShellPresentation.SIDE_BAR) {
+                PrimarySideBar(
+                    destinations = topLevelDestinations,
+                    currentRoute = currentRoute,
+                    collapsed = shellLayout.primarySidebarCollapsed,
+                    onToggleCollapsed = {
+                        // Toggle against the STORED preference (not the
+                        // width-forced effective state) so a compact-width
+                        // toggle still records the user's intent.
+                        onNavigationSettingsChange(
+                            navigationSettings.copy(
+                                primarySidebarCollapsed = !navigationSettings.primarySidebarCollapsed
+                            )
                         )
-                    }
-                }
+                    },
+                    onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
+                    labelFor = { labelRes -> stringResource(labelRes) }
+                )
             }
             Box(modifier = Modifier.weight(1f)) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -590,9 +646,42 @@ fun MainAppScreen(
                     onScreenshotProtection = onScreenshotProtection,
                     // D-FIW-8: the execution center's per-taskId VM factory.
                     executionDetailViewModelFactory = executionDetailViewModelFactory,
+                    // STEP 2: the navigation policy — threaded to the
+                    // Settings surface (value + lambda, the theme pattern).
+                    navigationSettings = navigationSettings,
+                    onNavigationSettingsChange = onNavigationSettingsChange,
                     modifier = Modifier.weight(1f)
                 )
                 }
+            }
+
+            // ------------------------------------------------------------------
+            // STEP 2 (D-14): the OPTIONAL secondary panel — placed LAST in
+            // the Row: the END edge in BOTH reading directions (left in
+            // RTL, right in LTR) through Start/End semantics, mirroring
+            // the primary bar at Start. Renders only when the resolver
+            // says the layout supports it (SIDE mode ≥600dp, ADAPTIVE
+            // ≥840dp) AND the stored enable preference is on. The panel
+            // is a CONTEXTUAL surface (current destination / workspace /
+            // project + pinned tools) — never a navigation system: it has
+            // no navigation affordances, and its independent collapse
+            // never touches the NavHost's composition (layout sibling).
+            // ------------------------------------------------------------------
+            if (shellLayout.secondaryPanelVisible) {
+                SecondaryPanel(
+                    collapsed = navigationSettings.secondaryPanelCollapsed,
+                    onToggleCollapsed = {
+                        onNavigationSettingsChange(
+                            navigationSettings.copy(
+                                secondaryPanelCollapsed = !navigationSettings.secondaryPanelCollapsed
+                            )
+                        )
+                    },
+                    currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
+                    workspaceName = activeWorkspace?.name
+                        ?: stringResource(com.example.R.string.topbar_workspace_fallback),
+                    projectName = projectsState.currentProject?.name
+                )
             }
         }
     }
@@ -722,6 +811,9 @@ private fun WorkspaceNavHost(
     onScreenshotProtection: (Boolean) -> Unit = {},
     /** D-FIW-8: the per-taskId execution-center VM factory provider. */
     executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
+    /** STEP 2: the navigation policy (value + lambda — the theme pattern). */
+    navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
+    onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navigate: (String) -> Unit = { route ->
@@ -935,6 +1027,9 @@ private fun WorkspaceNavHost(
                 // STAGE 7 (user round 3): the screenshot-protection policy.
                 screenshotProtection = screenshotProtection,
                 onScreenshotProtection = onScreenshotProtection,
+                // STEP 2: the navigation settings (the modes category).
+                navigationSettings = navigationSettings,
+                onNavigationSettingsChange = onNavigationSettingsChange,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1195,22 +1290,13 @@ private fun DismissibleInfoBanner(
     }
 }
 
-@Composable
-private fun androidx.compose.foundation.layout.RowScope.BottomDestination(
-    selected: Boolean,
-    onClick: () -> Unit,
-    icon: ImageVector,
-    label: String,
-    tag: String
-) {
-    NavigationBarItem(
-        selected = selected,
-        onClick = onClick,
-        icon = { Icon(icon, contentDescription = label) },
-        label = { Text(label) },
-        modifier = Modifier.testTag(tag)
-    )
-}
+/**
+ * One bottom destination item — REMOVED in Step 2: the component moved
+ * VERBATIM (same NavigationBarItem structure, same test tags) into the
+ * shared shell component `AppBottomNavigationBar`, per D-14's
+ * no-duplication rule (one bottom bar for Bottom Navigation and
+ * Adaptive-compact, not a copy per mode).
+ */
 
 @Composable
 private fun StatusChip(label: String, isActive: Boolean, detail: String) {
@@ -1300,6 +1386,13 @@ private fun CreateWorkspaceDialog(
  * IME / INSETS (§4A-refine — the frame-perfect bottom-bar gate): decides
  * whether the compact bottom NavigationBar occupies its region, from the
  * LIVE (animated) inset values:
+ *
+ * STEP 2 semantics note: the first argument generalized from "is compact"
+ * to "the resolved shell layout wants the bottom presentation" (Bottom
+ * Navigation mode in every width, or Adaptive on compact widths). For the
+ * default ADAPTIVE policy the two are identical — the §4A inset behavior
+ * is byte-for-byte unchanged for every pre-existing user. The signature
+ * (and the pure gate's unit tests) are untouched.
  *
  *  - keyboard fully closed ([imeBottomPx] == 0): the bar shows — regardless
  *    of the navigation-bar inset value (a zero inset on some devices must
