@@ -51,6 +51,15 @@ import com.example.presentation.ui.navigation.TopLevelDestination
  *  - COLLAPSED ([collapsed] = true, width 80dp): icon-only items (the
  *    NavigationRail-class footprint).
  *
+ * FINAL STABILIZATION (A2 — no misleading expand action): when the
+ * resolver FORCES the icon-only form ([collapseControlEnabled] = false —
+ * SIDE below 600dp, or Adaptive's rail presentation), the collapse/
+ * expand control renders DISABLED with an honest compact-presentation
+ * content description instead of a clickable control that changes the
+ * stored preference but cannot change the visual state. The stored
+ * preference is therefore never rewritten by a no-op action, and the
+ * bar remains fully usable for navigation in its compact form.
+ *
  * POSITION (D-14 §0.3 RTL/LTR): the shell places this bar FIRST in its
  * Row — the START edge in BOTH reading directions (right in RTL, left
  * in LTR) via Compose's Start/End layout semantics. No physical
@@ -78,7 +87,15 @@ fun PrimarySideBar(
     onToggleCollapsed: () -> Unit,
     onNavigateToTopLevel: (String) -> Unit,
     labelFor: @Composable (Int) -> String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * A2: whether the collapse/expand control is ACTIONABLE in this
+     * layout (the stored preference is live). False when the resolver
+     * forces the icon-only form — the control renders disabled with
+     * honest compact-presentation semantics and never fires
+     * [onToggleCollapsed] (no artificial preference write).
+     */
+    collapseControlEnabled: Boolean = true
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -97,8 +114,14 @@ fun PrimarySideBar(
             // The collapse/expand toggle — the affordance D-14 mode 2
             // requires («يدعم الطي والتوسيع»). AutoMirrored glyphs flip
             // with the reading direction; the tags are stable for tests.
+            // A2: DISABLED (never removed) when this layout forces the
+            // icon-only form — a visible-but-disabled control with an
+            // honest compact-presentation description, not a clickable
+            // no-op. IconButton merges its disabled state into the
+            // semantics node, so `assertIsNotEnabled` pins it in tests.
             IconButton(
                 onClick = onToggleCollapsed,
+                enabled = collapseControlEnabled,
                 modifier = Modifier.testTag(
                     if (collapsed) "btn_sidebar_expand" else "btn_sidebar_collapse"
                 )
@@ -114,7 +137,13 @@ fun PrimarySideBar(
                         Icons.AutoMirrored.Filled.MenuOpen
                     },
                     contentDescription = stringResource(
-                        if (collapsed) R.string.sidebar_expand else R.string.sidebar_collapse
+                        when {
+                            // The honest A2 semantics: the control cannot
+                            // expand at this width — say what IS true.
+                            !collapseControlEnabled -> R.string.sidebar_compact_presentation
+                            collapsed -> R.string.sidebar_expand
+                            else -> R.string.sidebar_collapse
+                        }
                     ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )

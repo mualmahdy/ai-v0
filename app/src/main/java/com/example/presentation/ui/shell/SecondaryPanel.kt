@@ -53,12 +53,22 @@ import com.example.R
  *    the active destination, workspace and project (the same honest
  *    sources the TopBar composes on). Content follows the screen; it
  *    contains no navigation affordances of its own.
- *  - **Pinned Items / Tools** — the user-pinned tools that stay
- *    available across screens. Step 2 ships the section with its
- *    HONEST empty state: no pinning mechanism is specified in this
- *    order (D-14 lists pinning management under settings; the remainder
- *    of OD-01 stays open), and an invented starter set would be exactly
- *    the fabricated content this project forbids.
+ *  - **Pinned Items / Tools** — **DEFERRED product capability (Workstream
+ *    B audit, final stabilization): the panel ships the section with its
+ *    honest empty state, and pin/unpin management is explicitly NOT
+ *    implemented.** D-14 §0.2 lists «إدارة الأدوات والعناصر المثبتة»
+ *    (pinned items/tools management) among the navigation settings, but
+ *    the repository contains NO approved contract for it: there is no
+ *    authoritative registry of pinnable entities (the docs name none —
+ *    which tools/items are pinnable is unwritten and is entangled with
+ *    the STILL-OPEN remainder of OD-01, the final destination list /
+ *    IA, which the owner deferred to Phase 2/4 planning), and no pin
+ *    persistence contract exists (no approved store, key, or semantics
+ *    for user pins). Per the final-stabilization order, NOTHING is
+ *    fabricated: no sample tools, no mock pinning, no invented
+ *    registry. The audit is recorded here and in the Step 2 report;
+ *    implementation requires the owner to approve (a) the pinnable-
+ *    entity source and (b) the pin persistence contract first.
  *
  * INDEPENDENT collapse ([collapsed] + [onToggleCollapsed]): the panel
  * narrows to an icon strip — its own state, independent of the primary
