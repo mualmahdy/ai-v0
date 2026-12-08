@@ -166,7 +166,7 @@
     <string name="health_all_good">النظام سليم — لا حالات غير متسقة</string>
     <string name="health_all_good_hint">تنفيذات مقاطعة، مساحات بمراجع مكسورة، ومشاريع يتيمة ستظهر هنا مع إجراء إصلاح حقيقي.</string>
     <string name="health_issues_found">حالات تحتاج انتباهاً: %1$d</string>
-    <string name="health_summary_hint">كل إصلاح حتمي وقابل للتدقيق، ويُتحقق منه بإعادة فحص بعد التنفيذ — لا نجاح زائف.</string>
+    <string name="health_summary_hint">كل إصلاح حتمي وقابل للتدقيق، ويُتحقق منه بإعادة الفحص بعد التنفيذ — لا نجاح زائف.</string>
     <string name="health_interrupted_title">تنفيذات متوقفة (%1$d)</string>
     <string name="health_interrupted_subtitle">مهام انقطعت بموت العملية — استئنافها من نقطة التوقف أو تسويتها بأمان</string>
     <string name="health_task_no_prompt">مهمة بدون نص (استئناف من نقطة التوقف)</string>
