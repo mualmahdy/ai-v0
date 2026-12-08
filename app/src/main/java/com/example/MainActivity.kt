@@ -71,8 +71,20 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 class MainActivity : FragmentActivity() {
 
+    // STEP 1 FINAL STABILIZATION (Workstream A) — the Activity no longer OWNS
+    // the container: it BORROWS the process-wide one from AiV0Application.
+    // The old `AppContainer(applicationContext)` built a NEW container (and
+    // with it NEW theme/privacy DataStores) for every Activity instance, so
+    // any recreation (rotation, config change, don't-keep-activities, the
+    // connected-test suite's per-test MainActivity) crashed the second
+    // instance's onCreate with androidx.datastore's
+    // "There are multiple DataStores active for the same file" — the first
+    // container's DataStore scope was never cancelled, so the file stayed
+    // registered process-wide. One process = one container = one DataStore
+    // owner per file; recreating this Activity now borrows the SAME instance
+    // and destroying it closes nothing.
     private val appContainer: AppContainer by lazy {
-        AppContainer(applicationContext)
+        (application as AiV0Application).appContainer
     }
 
     private val viewModel: MainViewModel by viewModels {

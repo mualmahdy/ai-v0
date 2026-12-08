@@ -57,6 +57,9 @@ import com.example.presentation.viewmodel.TasksViewModel
 import com.example.presentation.viewmodel.WorkflowsViewModel
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -111,7 +114,19 @@ class ChatInputAcceptanceTest {
     @After
     fun tearDown() {
         createdViewModels.forEach { it.viewModelScope.cancel() }
-        runCatching { appContainer.applicationScope.cancel() }
+        // STEP 1 stabilization (Workstream B): cancel the container's OWNED
+        // scope and JOIN it before the DB close — every container-owned
+        // coroutine is a child of applicationScope, so this deterministically
+        // finishes them (a still-cancelling writer landing on the closed DB
+        // was a leaked-uncaught-exception source attributed to later tests as
+        // UncaughtExceptionsBeforeTest).
+        runCatching {
+            val scopeJob = appContainer.applicationScope.coroutineContext[Job]
+            appContainer.applicationScope.cancel()
+            if (scopeJob != null) {
+                runBlocking { withTimeout(30_000) { scopeJob.join() } }
+            }
+        }
         runCatching { appContainer.database.close() }
         runCatching {
             com.example.infrastructure.persistence.AppDatabase.resetInstanceForProcessDeath()

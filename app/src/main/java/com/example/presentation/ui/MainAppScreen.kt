@@ -79,6 +79,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.presentation.ui.components.DiagnosticBanner
+import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.ui.navigation.topLevelDestinations
@@ -247,6 +248,15 @@ fun MainAppScreen(
     val projectsState by projectsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
+    // STEP 1 (navigation back-stack semantics): the shell's single
+    // navigation authority — implements the approved Back Navigation
+    // Contract (back to the entry source with state restored, tabs
+    // protected). Keyed on navController only: the coordinator holds NO
+    // state of its own (the parent tab is probed live from the back
+    // stack), so it needs nothing restored across recreation.
+    val navCoordinator = remember(navController) {
+        WorkspaceNavigationCoordinator(navController)
+    }
     var createWorkspaceOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.errorMessage) {
@@ -449,7 +459,11 @@ fun MainAppScreen(
                 activeWorkspaceId = activeWorkspace?.id,
                 onSwitchWorkspace = settingsViewModel::switchWorkspace,
                 onCreateWorkspace = { createWorkspaceOpen = true },
-                onOpenSettings = { navController.navigate(WorkspaceRoutes.SETTINGS) }
+                // STEP 1: settings is a SECONDARY destination — pushed on
+                // top of whatever screen opened it, so back returns to
+                // THAT screen (its previous behavior popped to home from
+                // every context — journeys J11).
+                onOpenSettings = { navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS) }
             )
         },
         bottomBar = {
@@ -467,7 +481,7 @@ fun MainAppScreen(
                     topLevelDestinations.forEach { destination ->
                         BottomDestination(
                             selected = currentRoute == destination.route,
-                            onClick = { navController.navigateToTopLevel(destination.route) },
+                            onClick = { navCoordinator.navigateToTopLevel(destination.route) },
                             icon = destination.icon,
                             label = stringResource(destination.labelRes),
                             tag = destination.tag
@@ -498,7 +512,7 @@ fun MainAppScreen(
                     topLevelDestinations.forEach { destination ->
                         NavigationRailItem(
                             selected = currentRoute == destination.route,
-                            onClick = { navController.navigateToTopLevel(destination.route) },
+                            onClick = { navCoordinator.navigateToTopLevel(destination.route) },
                             icon = {
                                 Icon(
                                     destination.icon,
@@ -545,6 +559,7 @@ fun MainAppScreen(
 
                 WorkspaceNavHost(
                     navController = navController,
+                    navCoordinator = navCoordinator,
                     viewModel = viewModel,
                     tasksViewModel = tasksViewModel,
                     filesViewModel = filesViewModel,
@@ -590,15 +605,6 @@ fun MainAppScreen(
             },
             onDismiss = { createWorkspaceOpen = false }
         )
-    }
-}
-
-/** Single-top + state-restoring navigation for the five primary tabs. */
-private fun NavHostController.navigateToTopLevel(route: String) {
-    navigate(route) {
-        popUpTo(graph.startDestinationId) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
     }
 }
 
@@ -669,6 +675,10 @@ private fun BootstrapFailureGate(
 @Composable
 private fun WorkspaceNavHost(
     navController: NavHostController,
+    // STEP 1: the single navigation authority — every screen-driven
+    // navigation intent below routes through it (no direct
+    // navController.navigate calls remain in this file).
+    navCoordinator: WorkspaceNavigationCoordinator,
     viewModel: MainViewModel,
     tasksViewModel: com.example.presentation.viewmodel.TasksViewModel? = null,
     filesViewModel: com.example.presentation.viewmodel.FilesViewModel,
@@ -715,21 +725,23 @@ private fun WorkspaceNavHost(
     modifier: Modifier = Modifier
 ) {
     val navigate: (String) -> Unit = { route ->
-        // UI Design Closure (navigation semantics): SECONDARY destinations
-        // get their own back-stack hierarchy — popUpTo the start destination
-        // (saving the popped top-level state) instead of stacking on top of
-        // the hub. Stacking them above the hub poisoned the bottom bar's
-        // restoreState contract: after More → Explorer, tapping «المزيد»
-        // popped-and-RESTORED the saved stack whose top was the SECONDARY
-        // destination, so the tab appeared selected while the content never
-        // moved (a silent navigation no-op — caught by the shell's
-        // reachability suite). With this hierarchy, every top-level tab
-        // restores exactly its own state, and back from any secondary
-        // surface returns to the start destination.
-        navController.navigate(route) {
-            popUpTo(navController.graph.startDestinationId) { saveState = true }
-            launchSingleTop = true
-        }
+        // STEP 1 (navigation back-stack semantics): screens pass routes
+        // dynamically — some are TOP-LEVEL (Home's quick links to
+        // «المزيد»/«المشاريع», the Explorer's studio rows), the rest are
+        // secondary. The coordinator branches on the destination's own
+        // taxonomy:
+        //  - secondary  → PUSHED on top of the entry source, so back
+        //                 returns to THAT screen with its state intact
+        //                 (journeys J3–J8/J11 — previously every back
+        //                 from a secondary dropped to home);
+        //  - top-level  → tab-switch semantics, with the secondary chain
+        //                 above the parent tab discarded UNSAVED first so
+        //                 the saved tab segment can never resurrect a
+        //                 secondary (the restoreState poisoning this
+        //                 lambda's old popUpTo(start) worked around by
+        //                 destroying the entry source — both contracts
+        //                 now hold simultaneously).
+        navCoordinator.navigate(route)
     }
     NavHost(
         navController = navController,
@@ -753,11 +765,18 @@ private fun WorkspaceNavHost(
                     studioViewModel.startNewSession(
                         agent = agentsViewModel.state.value.activeAgent
                     )
-                    navigate(WorkspaceRoutes.STUDIO)
+                    // STEP 1: the session was just mutated — switch to the
+                    // STUDIO tab WITHOUT restoring its saved state (TN-02:
+                    // the chat opens with the NEW session, never a restored
+                    // old conversation). The tab switch itself still saves
+                    // the current tab's state cleanly.
+                    navCoordinator.navigateToTopLevelFresh(WorkspaceRoutes.STUDIO)
                 },
                 onOpenSession = { sessionId ->
                     studioViewModel.openSession(sessionId)
-                    navigate(WorkspaceRoutes.STUDIO)
+                    // STEP 1: same fresh-switch semantics — the opened
+                    // session is the new studio state; no stale restore.
+                    navCoordinator.navigateToTopLevelFresh(WorkspaceRoutes.STUDIO)
                 },
                 onNavigate = navigate,
                 modifier = Modifier.fillMaxSize()
@@ -985,9 +1004,24 @@ private fun WorkspaceNavHost(
                     viewModel = detailViewModel,
                     onOpenSession = { sessionId ->
                         studioViewModel.openSession(sessionId)
-                        navigate(WorkspaceRoutes.STUDIO)
+                        // STEP 1 + CORRECTION ROUND (Workstream B — J8/TN-06):
+                        // opening a session from the execution center must
+                        // NOT destroy the detail that opened it. The old
+                        // `navigateToTopLevelFresh(STUDIO)` discard-first
+                        // switch popped the whole secondary chain (this
+                        // detail included), so back from the chat landed on
+                        // home — an unapproved exception to the Back
+                        // Navigation Contract. The coordinator now pushes
+                        // the studio ON TOP of this detail entry: the
+                        // session composes fresh around the opened id (the
+                        // activity-scoped studio VM was just mutated), and
+                        // back pops to THIS detail with its per-taskId
+                        // state intact. The first tab switch afterwards
+                        // discards the chain unsaved — no tab's saved state
+                        // can resurrect the detail (rule b).
+                        navCoordinator.openSessionFromSecondary(WorkspaceRoutes.STUDIO)
                     },
-                    onBack = { navController.popBackStack() },
+                    onBack = { navCoordinator.goBack() },
                     modifier = Modifier.fillMaxSize()
                 )
             }
