@@ -87,6 +87,14 @@ class MainActivity : FragmentActivity() {
         (application as AiV0Application).appContainer
     }
 
+    // STEP 2 (navigation modes, D-14): the navigation policy store — borrowed
+    // from the Application exactly like the container (process lifetime, one
+    // DataStore owner per file; never an Activity-owned store — the
+    // Workstream A rule). See AiV0Application.navigationSettings.
+    private val navigationSettings by lazy {
+        (application as AiV0Application).navigationSettings
+    }
+
     private val viewModel: MainViewModel by viewModels {
         MainViewModelFactory(appContainer)
     }
@@ -335,6 +343,15 @@ class MainActivity : FragmentActivity() {
             val screenshotProtection by appContainer.privacySettings.screenshotProtection.collectAsState(
                 initial = com.example.infrastructure.preferences.PrivacySettingsDataStore.DEFAULT_SCREENSHOT_PROTECTION
             )
+            // STEP 2 (navigation modes, D-14): the navigation POLICY —
+            // collected live from the process-owned store so a mode switch
+            // in Settings re-shells the SAME composition immediately (the
+            // NavHost and its back stack are untouched — only the chrome
+            // around them changes). The value+lambda ownership split is
+            // exactly the theme policy's.
+            val navPolicy by navigationSettings.settings.collectAsState(
+                initial = com.example.domain.core.ui.NavigationSettings.DEFAULT
+            )
             LaunchedEffect(screenshotProtection) {
                 if (screenshotProtection) {
                     window.setFlags(
@@ -403,6 +420,14 @@ class MainActivity : FragmentActivity() {
                                 onScreenshotProtection = { enabled ->
                                     lifecycleScope.launch {
                                         appContainer.privacySettings.saveScreenshotProtection(enabled)
+                                    }
+                                },
+                                // STEP 2: the navigation policy (value +
+                                // lambda — the store stays the shell's).
+                                navigationSettings = navPolicy,
+                                onNavigationSettingsChange = { updated ->
+                                    lifecycleScope.launch {
+                                        navigationSettings.savePolicy(updated)
                                     }
                                 },
                                 // D-FIW-8 (continuation round 2): the unified
