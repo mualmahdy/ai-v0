@@ -166,7 +166,7 @@
     <string name="health_all_good">النظام سليم — لا حالات غير متسقة</string>
     <string name="health_all_good_hint">تنفيذات مقاطعة، مساحات بمراجع مكسورة، ومشاريع يتيمة ستظهر هنا مع إجراء إصلاح حقيقي.</string>
     <string name="health_issues_found">حالات تحتاج انتباهاً: %1$d</string>
-    <string name="health_summary_hint">كل إصلاح حتمي وقابل للتدقيق، ويُتحقق منه بإعادة الفحص بعد التنفيذ — لا نجاح زائف.</string>
+    <string name="health_summary_hint">كل إصلاح حتمي وقابل للتدقيق، ويُتحقق منه بإعادة فحص بعد التنفيذ — لا نجاح زائف.</string>
     <string name="health_interrupted_title">تنفيذات متوقفة (%1$d)</string>
     <string name="health_interrupted_subtitle">مهام انقطعت بموت العملية — استئنافها من نقطة التوقف أو تسويتها بأمان</string>
     <string name="health_task_no_prompt">مهمة بدون نص (استئناف من نقطة التوقف)</string>
@@ -208,4 +208,38 @@
     <string name="settings_cat_appearance_theme_light">فاتح دائماً</string>
     <string name="settings_cat_appearance_theme_dark">داكن دائماً</string>
     <string name="settings_cat_budget_open_ledger">فتح الميزانية المحاسبية (الدفتر والحجوزات)</string>
+
+    <!-- ============ STEP 2 — navigation shell: the three frozen modes (D-14) ============ -->
+    <string name="settings_cat_navigation">التنقل</string>
+    <string name="settings_cat_navigation_summary">نمط التنقل وخياراته — ثلاثة أنماط معتمدة فقط</string>
+    <string name="navigation_mode_title">نمط التنقل</string>
+    <string name="nav_mode_bottom">شريط سفلي</string>
+    <string name="nav_mode_bottom_desc">شريط تنقل رئيسي في أسفل الشاشة، بلا شريط جانبي</string>
+    <string name="nav_mode_side">شريط جانبي</string>
+    <string name="nav_mode_side_desc">شريط جانبي قابل للطي والتوسيع مع لوحة ثانوية اختيارية</string>
+    <string name="nav_mode_adaptive">تكيّفي (الافتراضي)</string>
+    <string name="nav_mode_adaptive_desc">يختار التخطيط تلقائياً حسب عرض الشاشة المتاح</string>
+    <string name="navigation_lock_taskbar">قفل شريط المهام</string>
+    <string name="navigation_lock_taskbar_summary">عند التفعيل يبقى الشريط مثبتاً وظاهراً دائماً؛ وعند الإلغاء يمكن إخفاؤه واستدعاؤه من مقبض الاستدعاء</string>
+    <string name="navigation_primary_collapse">طي الشريط الرئيسي</string>
+    <string name="navigation_primary_collapse_summary">يعرض الشريط الجانبي الرئيسي بالأيقونات فقط (لا يسري على الشاشات الضيقة حيث يُطوى تلقائياً)</string>
+    <string name="navigation_secondary_enable">إظهار اللوحة الثانوية</string>
+    <string name="navigation_secondary_enable_summary">لوحة سياقية اختيارية للأدوات المثبتة والمحتوى المرتبط بالشاشة الحالية — ليست نظام تنقل</string>
+    <string name="navigation_secondary_collapse">طي اللوحة الثانوية</string>
+    <string name="navigation_secondary_collapse_summary">يعرض اللوحة كشريط أيقونات ضيق بحالة مستقلة عن الشريط الرئيسي</string>
+    <string name="bottom_nav_hide">إخفاء شريط التنقل</string>
+    <string name="bottom_nav_recall">استدعاء شريط التنقل</string>
+    <string name="sidebar_expand">توسيع الشريط الجانبي</string>
+    <string name="sidebar_collapse">طي الشريط الجانبي</string>
+    <string name="secondary_panel_expand">توسيع اللوحة الثانوية</string>
+    <string name="secondary_panel_collapse">طي اللوحة الثانوية</string>
+    <string name="secondary_panel_context_section">السياق الحالي</string>
+    <string name="secondary_panel_pinned_section">أدوات مثبتة</string>
+    <string name="secondary_panel_current_screen">الشاشة الحالية</string>
+    <string name="secondary_panel_workspace">مساحة العمل</string>
+    <string name="secondary_panel_project">المشروع النشط</string>
+    <string name="secondary_panel_no_project">لا يوجد مشروع نشط</string>
+    <string name="secondary_panel_pinned_empty">لا توجد أدوات مثبتة بعد — ستظهر هنا الأدوات التي تختار تثبيتها.</string>
+    <string name="nav_destination_execution_detail">مركز التنفيذ</string>
+    <string name="nav_destination_budget">الميزانية</string>
 </resources>
