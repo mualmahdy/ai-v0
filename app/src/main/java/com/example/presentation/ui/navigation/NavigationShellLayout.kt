@@ -1,0 +1,122 @@
+package com.example.presentation.ui.navigation
+
+import com.example.domain.core.ui.NavigationMode
+import com.example.domain.core.ui.NavigationSettings
+import com.example.presentation.ui.navigation.NavWidthClass.COMPACT
+import com.example.presentation.ui.navigation.NavWidthClass.EXPANDED
+import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
+
+/**
+ * ============================================================================
+ * NavigationShellLayout — Step 2's PURE mode+width → layout resolver
+ * ============================================================================
+ *
+ * The single decision point that turns the persisted navigation POLICY
+ * ([NavigationSettings]) plus the live window width into the concrete
+ * shell layout. Pure Kotlin on purpose: every boundary (599/600/839/840)
+ * and every mode combination is JVM-unit-testable without composition.
+ *
+ * The resolver NEVER owns or touches navigation state: its output is
+ * chrome placement ONLY. The NavController, the back stack and the
+ * WorkspaceNavigationCoordinator are mode-agnostic (Step 1's contract)
+ * and live entirely outside this decision.
+ *
+ * D-14 rules encoded here (product-owner frozen 2026-12-07):
+ *
+ *  - BOTTOM: the bar is at the bottom in EVERY width; no primary side
+ *    bar in this mode; the optional secondary panel is a Side/Adaptive
+ *    feature and never renders here.
+ *  - SIDE: the collapsible primary side bar in every width. On compact
+ *    widths (<600dp) it renders COLLAPSED (icon-only) regardless of the
+ *    stored preference — D-14: on small screens the bars adapt «دون فرض
+ *    عرضهما معاً فوق مساحة العمل» (never forced together over the
+ *    workspace); the stored preference is untouched and re-applies the
+ *    moment the width allows. The secondary panel renders only when
+ *    enabled AND the width is ≥600dp (side-by-side would starve the
+ *    workspace below that).
+ *  - ADAPTIVE (the default): <600dp → the shared bottom bar; 600–839dp
+ *    → the side bar; ≥840dp → the side bar + the optional secondary
+ *    panel per the user's stored preference. The initial Phase-0
+ *    breakpoints (600/840dp) are the canonical [NavWidthClass]
+ *    thresholds already shipped in this project — kept as-is per the
+ *    Step 2 order («نقاط الانتقال المعتمدة مبدئياً… راجع ملاءمتها»:
+ *    they match the production [navWidthClassForWidthDp] exactly).
+ */
+enum class ShellPresentation {
+    /** The primary navigation renders as the shared bottom bar. */
+    BOTTOM_BAR,
+
+    /** The primary navigation renders as the collapsible side bar. */
+    SIDE_BAR
+}
+
+/**
+ * The resolved chrome layout for ONE composition.
+ *
+ * @property presentation where the PRIMARY navigation renders.
+ * @property primarySidebarCollapsed the side bar's effective collapse
+ *   state for THIS width (the stored preference, or forced-collapsed on
+ *   compact SIDE — see the resolver doc).
+ * @property secondaryPanelVisible whether the optional secondary panel
+ *   renders side-by-side in THIS layout (mode support + width + the
+ *   stored enable preference — the panel's OWN collapse preference is
+ *   rendered by the panel, not decided here).
+ */
+data class ResolvedShellLayout(
+    val presentation: ShellPresentation,
+    val primarySidebarCollapsed: Boolean,
+    val secondaryPanelVisible: Boolean
+)
+
+/**
+ * Resolves the shell layout from the persisted policy and the live
+ * width. The single source of truth for chrome placement — the shell
+ * composable applies this output and owns no mode logic of its own.
+ */
+fun resolveShellLayout(
+    settings: NavigationSettings,
+    widthDp: Int
+): ResolvedShellLayout {
+    val widthClass = navWidthClassForWidthDp(widthDp)
+    return when (settings.mode) {
+        NavigationMode.BOTTOM -> ResolvedShellLayout(
+            presentation = ShellPresentation.BOTTOM_BAR,
+            // The side bar never renders in Bottom mode; the collapse
+            // preference is irrelevant (and never forced here — the
+            // stored value is passed through untouched).
+            primarySidebarCollapsed = settings.primarySidebarCollapsed,
+            secondaryPanelVisible = false
+        )
+
+        NavigationMode.SIDE -> ResolvedShellLayout(
+            presentation = ShellPresentation.SIDE_BAR,
+            // Compact SIDE: icon-only by width necessity (D-14's small
+            // screens rule); the stored preference re-applies ≥600dp.
+            primarySidebarCollapsed = when (widthClass) {
+                COMPACT -> true
+                MEDIUM, EXPANDED -> settings.primarySidebarCollapsed
+            },
+            secondaryPanelVisible = settings.secondaryPanelEnabled && widthClass != COMPACT
+        )
+
+        NavigationMode.ADAPTIVE -> when (widthClass) {
+            COMPACT -> ResolvedShellLayout(
+                presentation = ShellPresentation.BOTTOM_BAR,
+                primarySidebarCollapsed = settings.primarySidebarCollapsed,
+                secondaryPanelVisible = false
+            )
+
+            MEDIUM -> ResolvedShellLayout(
+                presentation = ShellPresentation.SIDE_BAR,
+                primarySidebarCollapsed = settings.primarySidebarCollapsed,
+                secondaryPanelVisible = false
+            )
+
+            EXPANDED -> ResolvedShellLayout(
+                presentation = ShellPresentation.SIDE_BAR,
+                primarySidebarCollapsed = settings.primarySidebarCollapsed,
+                secondaryPanelVisible = settings.secondaryPanelEnabled
+            )
+        }
+    }
+}
