@@ -108,6 +108,47 @@ class NavigationLayoutResolverTest {
     }
 
     @Test
+    fun `SIDE mode resizing from compact to medium restores the stored expanded preference - never a rewrite`() {
+        // A2 (final stabilization), the resize contract: the SAME stored
+        // policy resolves compact-forced below 600dp and live from 600dp —
+        // the resize itself changes nothing in the policy.
+        val policy = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
+        // Compact: forced icon-only (the compact-width rule is unchanged)…
+        assertTrue(resolveShellLayout(policy, 411).primarySidebarCollapsed)
+        // …the resize to medium restores the stored EXPANDED preference…
+        assertFalse(resolveShellLayout(policy, 600).primarySidebarCollapsed)
+        assertFalse(resolveShellLayout(policy, 840).primarySidebarCollapsed)
+        // …and the stored policy object itself was never mutated.
+        assertFalse(policy.primarySidebarCollapsed)
+    }
+
+    @Test
+    fun `the sidebar collapse control is actionable exactly where the stored preference is live`() {
+        // A2: the expand control must never advertise an action it cannot
+        // perform. SIDE: actionable from 600dp (the stored preference is
+        // live), NOT actionable below 600dp (the icon-only form is forced
+        // by width necessity).
+        val side = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
+        assertFalse(
+            "compact SIDE must disable the expand control (the form is forced)",
+            resolveShellLayout(side, 411).primarySidebarCollapseControlEnabled
+        )
+        assertTrue(
+            "SIDE at 600dp must offer a working collapse/expand control",
+            resolveShellLayout(side, 600).primarySidebarCollapseControlEnabled
+        )
+        assertTrue(
+            "SIDE at 900dp must offer a working collapse/expand control",
+            resolveShellLayout(side, 900).primarySidebarCollapseControlEnabled
+        )
+        // ADAPTIVE: the side presentation is ALWAYS the rail (the mode's
+        // own presentation) — the control is never actionable there, at
+        // BOTH medium and expanded widths.
+        assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 700).primarySidebarCollapseControlEnabled)
+        assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 900).primarySidebarCollapseControlEnabled)
+    }
+
+    @Test
     fun `SIDE mode honors the stored collapse preference from 600dp`() {
         val expanded = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
         val collapsed = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = true)
