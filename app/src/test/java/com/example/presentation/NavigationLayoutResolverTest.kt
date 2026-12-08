@@ -126,7 +126,7 @@ class NavigationLayoutResolverTest {
     }
 
     // ------------------------------------------------------------------
-    // 4. ADAPTIVE mode: bottom <600 / side 600–839 / side+panel ≥840,
+    // 4. ADAPTIVE mode: bottom <600 / rail 600–839 / rail+panel ≥840,
     //    all per the user's stored preferences
     // ------------------------------------------------------------------
 
@@ -155,6 +155,26 @@ class NavigationLayoutResolverTest {
         // And the disabled preference keeps it hidden.
         val disabled = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = false)
         assertFalse(resolveShellLayout(disabled, 840).secondaryPanelVisible)
+    }
+
+    @Test
+    fun `ADAPTIVE renders the side bar in the ICON-ONLY rail form - the pre-Step-2 NavigationRail footprint`() {
+        // REGRESSION PIN (ChatInputAcceptanceTest's MEDIUM/EXPANDED
+        // layouts caught the expanded 220dp form stealing 140dp from the
+        // content): the adaptive side presentation is the rail — the
+        // exact presentation this shell shipped before Step 2 — at BOTH
+        // medium and expanded widths, regardless of the stored collapse
+        // preference (that toggle is a Side-mode setting; the Settings
+        // surface shows it only while Side Navigation is selected).
+        val expandedPref = NavigationSettings.DEFAULT.copy(primarySidebarCollapsed = false)
+        assertTrue(
+            "medium adaptive must render the icon-only rail form",
+            resolveShellLayout(expandedPref, 700).primarySidebarCollapsed
+        )
+        assertTrue(
+            "expanded adaptive must render the icon-only rail form",
+            resolveShellLayout(expandedPref, 900).primarySidebarCollapsed
+        )
     }
 
     // ------------------------------------------------------------------
