@@ -3,8 +3,11 @@ package com.example.e2e
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -103,6 +106,32 @@ class NavigationModesWideDeviceTest {
         )
     }
 
+    /**
+     * Toggles the REAL Switch control inside a tagged settings row.
+     *
+     * The row tag (SettingsSwitchRow) sits on the LABEL row — which is NOT
+     * clickable; only the trailing Switch is. performClick() on the row
+     * injects a tap at the ROW's center (androidx ui-test: performClickImpl
+     * = performTouchInput { click() }) — that tap lands on the label text
+     * and toggles NOTHING: the preference write never happens, so the
+     * awaited panel never composes. Cycle-5 e2e (run 48116238400): D7 and
+     * D8 both died exactly there — 60s ComposeTimeoutException at
+     * awaitTag("secondary_panel") — while D6 stayed green on the SAME run
+     * (radio rows ARE row-clickable and the collapse/expand buttons are
+     * tagged on their own clickable nodes). The JVM Compose matrix never
+     * caught this because NavigationModesTest presets the policy instead
+     * of clicking the switch. Fix: target the row's toggleable child — the
+     * Switch's own semantics node — and tap IT (the androidx Switch tests'
+     * own idiom: onNode(isToggleable()) + pointer input at its center).
+     */
+    private fun toggleSwitchRow(tag: String) {
+        composeRule.onNodeWithTag(tag).performScrollTo()
+        composeRule.onNodeWithTag(tag)
+            .onChildren()
+            .filterToOne(isToggleable())
+            .performClick()
+    }
+
     /** Flips the mode through the REAL Settings surface (radio click). */
     private fun switchModeViaSettings(newMode: NavigationMode) {
         if (composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isEmpty()) {
@@ -180,7 +209,7 @@ class NavigationModesWideDeviceTest {
         /** The current display width in px (the OVERRIDE size if one is set, else the physical). */
         private fun displayWidthPx(): Int {
             val out = execShell("wm size")
-            val matches = Regex("(\\d+)x(\\d+)").findAll(out).toList()
+            val matches = Regex("(\d+)x(\d+)").findAll(out).toList()
             check(matches.isNotEmpty()) { "cannot parse 'wm size' output: $out" }
             return matches.last().groupValues[1].toInt()
         }
@@ -234,8 +263,9 @@ class NavigationModesWideDeviceTest {
         awaitTag("main_nav_rail")
         // The panel preference is OFF by default — nothing renders yet.
         assertTagAbsent("secondary_panel")
-        // Enable it through the REAL Settings switch.
-        composeRule.onNodeWithTag("switch_secondary_enabled").performScrollTo().performClick()
+        // Enable it through the REAL Settings switch — the actual toggle
+        // control, not the tagged label row's center.
+        toggleSwitchRow("switch_secondary_enabled")
         awaitTag("secondary_panel")
         awaitTag("secondary_context_section_title")
         awaitTag("secondary_pinned_section_title")
@@ -270,7 +300,7 @@ class NavigationModesWideDeviceTest {
         assertTagAbsent("main_bottom_nav")
         // The panel preference gates the panel even at expanded width.
         assertTagAbsent("secondary_panel")
-        composeRule.onNodeWithTag("switch_secondary_enabled").performScrollTo().performClick()
+        toggleSwitchRow("switch_secondary_enabled")
         awaitTag("secondary_panel")
         // The adaptive side presentation is the ICON-ONLY rail — the A2
         // contract on a real Activity: the expand control is DISABLED.

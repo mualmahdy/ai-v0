@@ -83,6 +83,31 @@ class NavigationModesDeviceTest {
         )
     }
 
+    /**
+     * MODES-D5's post-recreation boot wait.
+     *
+     * Step 1's back-stack contract makes the back stack SURVIVE recreation,
+     * so the restored shell composes the destination the test was actually
+     * driving — Settings (btn_open_settings pushed it above home) — NOT
+     * home_screen. Waiting for home_screen here would time out against a
+     * CORRECT restoration: cycle-5 e2e (run 48116238400) failed D5 exactly
+     * here — 60s ComposeTimeoutException at the post-recreate
+     * awaitShellBoot(), with neither home_screen nor the failure gate ever
+     * composed because the composed screen was screen_settings. Accept any
+     * live shell destination, then hold the same failure-gate invariant.
+     */
+    private fun awaitShellBootAcrossRecreation() {
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("home_screen").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("bootstrap_failure_gate").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(
+            "the app must boot past the failure gate across recreation",
+            composeRule.onAllNodesWithTag("bootstrap_failure_gate").fetchSemanticsNodes().isEmpty()
+        )
+    }
+
     private fun awaitTag(tag: String) {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -297,7 +322,7 @@ class NavigationModesDeviceTest {
         // store — the Stage-7 regression class ("multiple DataStores
         // active for the same file") would crash exactly here.
         composeRule.activityRule.scenario.recreate()
-        awaitShellBoot()
+        awaitShellBootAcrossRecreation()
         assertTrue(
             "recreation must reuse the SAME store instance (no Activity-owned store)",
             app.navigationSettings === storeInstanceBefore
