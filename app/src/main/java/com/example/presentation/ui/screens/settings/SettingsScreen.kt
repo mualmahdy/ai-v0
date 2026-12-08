@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Security
@@ -134,6 +135,15 @@ fun SettingsScreen(
      */
     screenshotProtection: Boolean = true,
     onScreenshotProtection: (Boolean) -> Unit = {},
+    /**
+     * STEP 2 (navigation modes, D-14): the persisted navigation POLICY —
+     * value + lambda, the theme pattern. This surface renders ONLY the
+     * three frozen modes and the per-mode toggles D-14 §0.2 lists, and
+     * shows each mode's own options only while that mode is selected
+     * («لا تُعرض خيارات لا تنطبق عليه»). The shell owns the store.
+     */
+    navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
+    onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -400,6 +410,158 @@ fun SettingsScreen(
                         tag = "radio_theme_dark",
                         onClick = { onThemeMode(ThemeMode.DARK) }
                     )
+                }
+            }
+
+            // ============ 3b. Navigation (REAL: the three frozen modes, D-14) ============
+            item {
+                val modeSummary = when (navigationSettings.mode) {
+                    com.example.domain.core.ui.NavigationMode.BOTTOM ->
+                        stringResource(R.string.nav_mode_bottom)
+                    com.example.domain.core.ui.NavigationMode.SIDE ->
+                        stringResource(R.string.nav_mode_side)
+                    com.example.domain.core.ui.NavigationMode.ADAPTIVE ->
+                        stringResource(R.string.nav_mode_adaptive)
+                }
+                SettingsCategory(
+                    icon = Icons.Default.Navigation,
+                    title = stringResource(R.string.settings_cat_navigation),
+                    summary = "نمط التنقل: $modeSummary",
+                    tag = "settings_cat_navigation",
+                    expanded = expandedCategory == "navigation",
+                    onToggle = { expandedCategory = if (expandedCategory == "navigation") null else "navigation" }
+                ) {
+                    Text(
+                        text = stringResource(R.string.navigation_mode_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    // EXACTLY the three frozen modes (D-14) — no fourth
+                    // option, no re-opening of the frozen decision.
+                    SettingsRadioRow(
+                        label = stringResource(R.string.nav_mode_bottom),
+                        hint = stringResource(R.string.nav_mode_bottom_desc),
+                        selected = navigationSettings.mode == com.example.domain.core.ui.NavigationMode.BOTTOM,
+                        tag = "radio_nav_mode_bottom",
+                        onClick = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(mode = com.example.domain.core.ui.NavigationMode.BOTTOM)
+                            )
+                        }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.nav_mode_side),
+                        hint = stringResource(R.string.nav_mode_side_desc),
+                        selected = navigationSettings.mode == com.example.domain.core.ui.NavigationMode.SIDE,
+                        tag = "radio_nav_mode_side",
+                        onClick = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(mode = com.example.domain.core.ui.NavigationMode.SIDE)
+                            )
+                        }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.nav_mode_adaptive),
+                        hint = stringResource(R.string.nav_mode_adaptive_desc),
+                        selected = navigationSettings.mode == com.example.domain.core.ui.NavigationMode.ADAPTIVE,
+                        tag = "radio_nav_mode_adaptive",
+                        onClick = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(mode = com.example.domain.core.ui.NavigationMode.ADAPTIVE)
+                            )
+                        }
+                    )
+
+                    // ------- The selected mode's OWN options only -------
+                    // D-14 §0.2: per-mode settings appear only when that
+                    // mode is selected; inapplicable options are never
+                    // shown. A mode switch keeps the stored toggles —
+                    // «تُحفظ التفضيلات بصورة دائمة» — they simply
+                    // re-apply when the mode supports them again.
+                    when (navigationSettings.mode) {
+                        com.example.domain.core.ui.NavigationMode.BOTTOM -> {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.navigation_lock_taskbar),
+                                hint = stringResource(R.string.navigation_lock_taskbar_summary),
+                                checked = navigationSettings.lockTaskbar,
+                                tag = "switch_lock_taskbar",
+                                onCheckedChange = { enabled ->
+                                    onNavigationSettingsChange(
+                                        navigationSettings.copy(lockTaskbar = enabled)
+                                    )
+                                }
+                            )
+                        }
+
+                        com.example.domain.core.ui.NavigationMode.SIDE -> {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.navigation_primary_collapse),
+                                hint = stringResource(R.string.navigation_primary_collapse_summary),
+                                checked = navigationSettings.primarySidebarCollapsed,
+                                tag = "switch_primary_collapsed",
+                                onCheckedChange = { collapsed ->
+                                    onNavigationSettingsChange(
+                                        navigationSettings.copy(primarySidebarCollapsed = collapsed)
+                                    )
+                                }
+                            )
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.navigation_secondary_enable),
+                                hint = stringResource(R.string.navigation_secondary_enable_summary),
+                                checked = navigationSettings.secondaryPanelEnabled,
+                                tag = "switch_secondary_enabled",
+                                onCheckedChange = { enabled ->
+                                    onNavigationSettingsChange(
+                                        navigationSettings.copy(secondaryPanelEnabled = enabled)
+                                    )
+                                }
+                            )
+                            if (navigationSettings.secondaryPanelEnabled) {
+                                SettingsSwitchRow(
+                                    label = stringResource(R.string.navigation_secondary_collapse),
+                                    hint = stringResource(R.string.navigation_secondary_collapse_summary),
+                                    checked = navigationSettings.secondaryPanelCollapsed,
+                                    tag = "switch_secondary_collapse",
+                                    onCheckedChange = { collapsed ->
+                                        onNavigationSettingsChange(
+                                            navigationSettings.copy(secondaryPanelCollapsed = collapsed)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        com.example.domain.core.ui.NavigationMode.ADAPTIVE -> {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            SettingsSwitchRow(
+                                label = stringResource(R.string.navigation_secondary_enable),
+                                hint = stringResource(R.string.navigation_secondary_enable_summary),
+                                checked = navigationSettings.secondaryPanelEnabled,
+                                tag = "switch_secondary_enabled",
+                                onCheckedChange = { enabled ->
+                                    onNavigationSettingsChange(
+                                        navigationSettings.copy(secondaryPanelEnabled = enabled)
+                                    )
+                                }
+                            )
+                            if (navigationSettings.secondaryPanelEnabled) {
+                                SettingsSwitchRow(
+                                    label = stringResource(R.string.navigation_secondary_collapse),
+                                    hint = stringResource(R.string.navigation_secondary_collapse_summary),
+                                    checked = navigationSettings.secondaryPanelCollapsed,
+                                    tag = "switch_secondary_collapse",
+                                    onCheckedChange = { collapsed ->
+                                        onNavigationSettingsChange(
+                                            navigationSettings.copy(secondaryPanelCollapsed = collapsed)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -832,6 +994,47 @@ private fun SettingsRadioRow(
                 )
             }
         }
+    }
+}
+
+/**
+ * A conventional switch settings row (label + hint + switch) — the
+ * screenshot-protection row's structure, extracted for the Step 2
+ * navigation toggles (the same visual language as every other setting).
+ */
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    hint: String,
+    checked: Boolean,
+    tag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            if (hint.isNotBlank()) {
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
     }
 }
 
