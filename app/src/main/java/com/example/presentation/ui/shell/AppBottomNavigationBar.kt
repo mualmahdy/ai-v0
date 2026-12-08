@@ -116,7 +116,10 @@ fun AppBottomNavigationBar(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    IconButton(onClick = onHide) {
+                    IconButton(
+                        onClick = onHide,
+                        modifier = Modifier.testTag("btn_bottom_nav_hide")
+                    ) {
                         Icon(
                             imageVector = Icons.Default.ExpandLess,
                             contentDescription = stringResource(R.string.bottom_nav_hide),

@@ -34,6 +34,12 @@ import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
  *    moment the width allows. The secondary panel renders only when
  *    enabled AND the width is ≥600dp (side-by-side would starve the
  *    workspace below that).
+ *    FINAL STABILIZATION (A2): where the icon-only form is FORCED (SIDE
+ *    below 600dp), the expand control must not advertise an action it
+ *    cannot perform — the resolver reports the force through
+ *    [ResolvedShellLayout.primarySidebarCollapseControlEnabled] so the
+ *    shell renders the control disabled with honest compact-presentation
+ *    semantics and NEVER rewrites the stored preference.
  *  - ADAPTIVE (the default): <600dp → the shared bottom bar; 600–839dp
  *    → the side bar in its ICON-ONLY rail form (the pre-Step-2
  *    NavigationRail's exact presentation); ≥840dp → the rail + the
@@ -61,6 +67,17 @@ enum class ShellPresentation {
  * @property primarySidebarCollapsed the side bar's effective collapse
  *   state for THIS width (the stored preference, or forced-collapsed on
  *   compact SIDE — see the resolver doc).
+ * @property primarySidebarCollapseControlEnabled whether the side bar's
+ *   collapse/expand control is ACTIONABLE in this layout: true when the
+ *   effective collapse state reflects the user's stored preference
+ *   (SIDE at ≥600dp); false when the resolver FORCES the icon-only form
+ *   (SIDE below 600dp — width necessity — and ADAPTIVE's rail
+ *   presentation at ≥600dp, whose form is the mode's own). When false
+ *   the shell renders the control disabled with honest compact-
+ *   presentation semantics — never a clickable no-op — and the stored
+ *   preference is never rewritten (it re-applies when the width allows).
+ *   The side bar itself remains fully usable for navigation in both
+ *   states; only the ineffective EXPAND action is stood down.
  * @property secondaryPanelVisible whether the optional secondary panel
  *   renders side-by-side in THIS layout (mode support + width + the
  *   stored enable preference — the panel's OWN collapse preference is
@@ -69,7 +86,8 @@ enum class ShellPresentation {
 data class ResolvedShellLayout(
     val presentation: ShellPresentation,
     val primarySidebarCollapsed: Boolean,
-    val secondaryPanelVisible: Boolean
+    val secondaryPanelVisible: Boolean,
+    val primarySidebarCollapseControlEnabled: Boolean = true
 )
 
 /**
@@ -100,6 +118,11 @@ fun resolveShellLayout(
                 COMPACT -> true
                 MEDIUM, EXPANDED -> settings.primarySidebarCollapsed
             },
+            // A2: below 600dp the icon-only form is FORCED — the expand
+            // control is not actionable (the resolver keeps the bar
+            // collapsed no matter what the preference says). ≥600dp the
+            // stored preference is live and the control works normally.
+            primarySidebarCollapseControlEnabled = widthClass != COMPACT,
             secondaryPanelVisible = settings.secondaryPanelEnabled && widthClass != COMPACT
         )
 
@@ -126,12 +149,18 @@ fun resolveShellLayout(
             MEDIUM -> ResolvedShellLayout(
                 presentation = ShellPresentation.SIDE_BAR,
                 primarySidebarCollapsed = true,
+                // A2: the adaptive side presentation is ALWAYS the rail
+                // (the mode's own presentation, not a width-forced
+                // collapse of the Side-mode toggle) — an enabled expand
+                // control here would be a no-op lie.
+                primarySidebarCollapseControlEnabled = false,
                 secondaryPanelVisible = false
             )
 
             EXPANDED -> ResolvedShellLayout(
                 presentation = ShellPresentation.SIDE_BAR,
                 primarySidebarCollapsed = true,
+                primarySidebarCollapseControlEnabled = false,
                 secondaryPanelVisible = settings.secondaryPanelEnabled
             )
         }
