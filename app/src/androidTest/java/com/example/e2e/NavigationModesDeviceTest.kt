@@ -13,7 +13,9 @@ import com.example.AiV0Application
 import com.example.MainActivity
 import com.example.domain.core.ui.NavigationMode
 import com.example.domain.core.ui.NavigationSettings
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -267,6 +269,27 @@ class NavigationModesDeviceTest {
             "the navigation settings store must stay the SAME Application-owned instance",
             app.navigationSettings === storeInstanceBefore
         )
+        // The ADAPTIVE leg is the only one of the three with NO re-shell
+        // observation to settle on: at this suite's compact width the
+        // adaptive presentation is IDENTICAL to the bottom bar already on
+        // screen (the SIDE/BOTTOM legs above settle on waitRail()/
+        // waitBottomBar() — the re-shell PROVES their writes landed;
+        // adaptive-at-compact re-shells into the very bar already
+        // composed). Reading the store IMMEDIATELY therefore races the
+        // in-flight DataStore edit — e2e run 48097274703 failed exactly
+        // here with the STALE previous mode ("expected:<ADAPTIVE> but
+        // was:<BOTTOM>" — BOTTOM being the mode written and visually
+        // confirmed moments earlier; the DEFAULT mode is ADAPTIVE, so a
+        // fallback would NOT have produced BOTTOM). Settle the write
+        // through the store's OWN Flow, bounded — the same
+        // observation-harness class as NAV-11's fb73be1 fix: observe the
+        // asynchronous truth instead of racing it. If the radio-driven
+        // write never lands, the bounded wait FAILS the test.
+        runBlocking {
+            withTimeout(60_000) {
+                storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
+            }
+        }
         runBlocking {
             assertEquals(NavigationMode.ADAPTIVE, storeInstanceBefore.loadSettings().mode)
         }

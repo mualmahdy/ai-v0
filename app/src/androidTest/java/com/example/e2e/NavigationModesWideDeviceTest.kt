@@ -30,15 +30,27 @@ import java.io.FileInputStream
  * ============================================================================
  *
  * STEP 2 FINAL STABILIZATION (Workstream D): the wide-width half of the
- * real-device acceptance matrix. The CI emulator's natural width is a
- * compact phone (~411dp), so this class FORCES an expanded width class
- * BEFORE its Activity ever launches: a @BeforeClass `wm density` override
- * computed from the emulator's real pixel width (the density is chosen so
- * screenWidthDp lands ≥840dp — e.g. 1080px → density 196 → ~881dp), and
- * `wm density reset` in @AfterClass. The override is set while NO Activity
- * of this class exists — the rule launches AFTER @BeforeClass — so the
- * shell composes once, directly in the wide configuration (no mid-test
+ * real-device acceptance matrix. This class FORCES an expanded width
+ * class BEFORE its Activity ever launches, on ANY emulator panel: a
+ * @BeforeClass `wm size 1080x1920` override (a deterministic wide logical
+ * panel — the emulator scales the framebuffer, so it works on any
+ * physical panel) followed by a `wm density` override computed from the
+ * OVERRIDDEN pixel width so screenWidthDp lands comfortably ≥840dp
+ * (1080px → density 196 → ~882dp), with `wm density reset` + `wm size
+ * reset` in @AfterClass. The overrides are set while NO Activity of this
+ * class exists — the rule launches AFTER @BeforeClass — so the shell
+ * composes once, directly in the wide configuration (no mid-test
  * config-change dance).
+ *
+ * WHY the size override exists (the e2e-device.yml run 48097274703
+ * post-mortem): that workflow's android-emulator-runner step passes NO
+ * profile, so the AVD is created WITHOUT --device and avdmanager's
+ * DEFAULT 320px-wide panel applies. On that panel density scaling ALONE
+ * can never reach the expanded class — the formula's 120dpi floor tops
+ * out at exactly 320*160/120 = 427dp, the width all three guards reported
+ * in that run ("got 427"). Density-only forcing reaches ≥840dp solely on
+ * panels ≥660px wide; the size override first makes this class
+ * independent of whatever default panel the CI runner du jour creates.
  *
  * Covered here:
  *
@@ -124,23 +136,36 @@ class NavigationModesWideDeviceTest {
     companion object {
         /**
          * Forces the EXPANDED width class before any Activity of this class
-         * exists: reads the emulator's real pixel width from `wm size` and
-         * sets a density override so screenWidthDp lands comfortably ≥840dp
-         * (target 880dp: 1080px → density 196 → ~881dp; the same formula
-         * adapts to any panel width).
+         * exists: FIRST overrides the display size to a deterministic wide
+         * panel (`wm size` works on any physical panel — the emulator
+         * scales the framebuffer), THEN computes the density override from
+         * the OVERRIDDEN pixel width so screenWidthDp lands comfortably
+         * ≥840dp (target 880dp: 1080px → density 196 → ~882dp).
+         *
+         * The size override is not optional polish: android-emulator-runner
+         * with no profile creates the AVD without --device, and the
+         * avdmanager default is a 320px-wide panel where density scaling
+         * alone tops out at the 120dpi floor → 427dp (run 48097274703: all
+         * three guards reported exactly that). See the class header.
          */
         @BeforeClass
         @JvmStatic
         fun forceExpandedWidthClass() {
+            execShell("wm size 1080x1920")
             val widthPx = displayWidthPx()
+            check(widthPx >= 1080) {
+                "the wm size override did not take (wm size still reports " +
+                    "${widthPx}px wide) — the wide class cannot run on this display"
+            }
             val density = (160 * widthPx / 880).coerceAtLeast(120)
             execShell("wm density $density")
         }
 
         @AfterClass
         @JvmStatic
-        fun restoreDensity() {
+        fun restoreDisplay() {
             execShell("wm density reset")
+            execShell("wm size reset")
         }
 
         /** Runs a shell command as the instrumentation (shell) user and drains its output. */
