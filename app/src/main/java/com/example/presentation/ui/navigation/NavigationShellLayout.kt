@@ -35,9 +35,13 @@ import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
  *    enabled AND the width is ≥600dp (side-by-side would starve the
  *    workspace below that).
  *  - ADAPTIVE (the default): <600dp → the shared bottom bar; 600–839dp
- *    → the side bar; ≥840dp → the side bar + the optional secondary
- *    panel per the user's stored preference. The initial Phase-0
- *    breakpoints (600/840dp) are the canonical [NavWidthClass]
+ *    → the side bar in its ICON-ONLY rail form (the pre-Step-2
+ *    NavigationRail's exact presentation); ≥840dp → the rail + the
+ *    optional secondary panel per the user's stored preference. The
+ *    collapse/expand preference is a SIDE-mode setting (the Settings
+ *    surface shows it only while Side Navigation is selected); Adaptive
+ *    picks the appropriate presentation per width itself. The initial
+ *    Phase-0 breakpoints (600/840dp) are the canonical [NavWidthClass]
  *    thresholds already shipped in this project — kept as-is per the
  *    Step 2 order («نقاط الانتقال المعتمدة مبدئياً… راجع ملاءمتها»:
  *    they match the production [navWidthClassForWidthDp] exactly).
@@ -106,15 +110,28 @@ fun resolveShellLayout(
                 secondaryPanelVisible = false
             )
 
+            // REGRESSION FIX (found by ChatInputAcceptanceTest's MEDIUM/
+            // EXPANDED layouts): the adaptive side presentation renders
+            // the ICON-ONLY rail form — the pre-Step-2 NavigationRail's
+            // exact presentation and ~80dp footprint. Rendering the
+            // expanded 220dp form by default stole 140dp from the content
+            // and pushed the chat's sessions/context panes off-screen at
+            // medium+ widths. The collapse/expand preference is a
+            // SIDE-mode setting (the Settings surface shows that toggle
+            // only while Side Navigation is selected — D-14 §0.2's
+            // «inapplicable options are never shown»); Adaptive picks
+            // the appropriate presentation per width itself, and the
+            // appropriate one — the one this shell always shipped — is
+            // the rail.
             MEDIUM -> ResolvedShellLayout(
                 presentation = ShellPresentation.SIDE_BAR,
-                primarySidebarCollapsed = settings.primarySidebarCollapsed,
+                primarySidebarCollapsed = true,
                 secondaryPanelVisible = false
             )
 
             EXPANDED -> ResolvedShellLayout(
                 presentation = ShellPresentation.SIDE_BAR,
-                primarySidebarCollapsed = settings.primarySidebarCollapsed,
+                primarySidebarCollapsed = true,
                 secondaryPanelVisible = settings.secondaryPanelEnabled
             )
         }
