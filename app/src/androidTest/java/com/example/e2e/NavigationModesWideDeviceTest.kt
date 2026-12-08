@@ -209,7 +209,13 @@ class NavigationModesWideDeviceTest {
         /** The current display width in px (the OVERRIDE size if one is set, else the physical). */
         private fun displayWidthPx(): Int {
             val out = execShell("wm size")
-            val matches = Regex("(\d+)x(\d+)").findAll(out).toList()
+            // NOTE: the digit class is written explicitly ([0-9]) instead of
+            // the equivalent backslash-d escape — the raw-content API push of
+            // ce308a0 mangled that escape into an invalid Kotlin literal and
+            // red-lit cycle-6's androidTest compile before any test ran. A
+            // backslash-free source is immune to transport mangling; the two
+            // forms match exactly the same ASCII digits in java.util.regex.
+            val matches = Regex("([0-9]+)x([0-9]+)").findAll(out).toList()
             check(matches.isNotEmpty()) { "cannot parse 'wm size' output: $out" }
             return matches.last().groupValues[1].toInt()
         }
