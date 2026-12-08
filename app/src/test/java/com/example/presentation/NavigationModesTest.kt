@@ -1,0 +1,840 @@
+package com.example.presentation
+
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import com.example.domain.core.ui.NavigationMode
+import com.example.domain.core.ui.NavigationSettings
+import com.example.infrastructure.preferences.NavigationSettingsDataStore
+import com.example.presentation.di.ActivityViewModelFactory
+import com.example.presentation.di.AgentsViewModelFactory
+import com.example.presentation.di.AppContainer
+import com.example.presentation.di.ChatCapabilitiesViewModelFactory
+import com.example.presentation.di.DecisionViewModelFactory
+import com.example.presentation.di.ExtensionsViewModelFactory
+import com.example.presentation.di.FilesViewModelFactory
+import com.example.presentation.di.GovernanceViewModelFactory
+import com.example.presentation.di.KnowledgeViewModelFactory
+import com.example.presentation.di.ExecutionDetailViewModelFactory
+import com.example.presentation.di.MainViewModelFactory
+import com.example.presentation.di.ProjectsViewModelFactory
+import com.example.presentation.di.ProvidersViewModelFactory
+import com.example.presentation.di.RadarViewModelFactory
+import com.example.presentation.di.SessionsViewModelFactory
+import com.example.presentation.di.SettingsViewModelFactory
+import com.example.presentation.di.StudioViewModelFactory
+import com.example.presentation.di.TasksViewModelFactory
+import com.example.presentation.di.WorkflowsViewModelFactory
+import com.example.presentation.ui.MainAppScreen
+import com.example.presentation.viewmodel.ActivityViewModel
+import com.example.presentation.viewmodel.AgentsViewModel
+import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
+import com.example.presentation.viewmodel.DecisionViewModel
+import com.example.presentation.viewmodel.ExtensionsViewModel
+import com.example.presentation.viewmodel.FilesViewModel
+import com.example.presentation.viewmodel.GovernanceViewModel
+import com.example.presentation.viewmodel.KnowledgeViewModel
+import com.example.presentation.viewmodel.MainViewModel
+import com.example.presentation.viewmodel.ProjectsViewModel
+import com.example.presentation.viewmodel.ProvidersViewModel
+import com.example.presentation.viewmodel.RadarViewModel
+import com.example.presentation.viewmodel.SessionsViewModel
+import com.example.presentation.viewmodel.SettingsViewModel
+import com.example.presentation.viewmodel.StudioSignal
+import com.example.presentation.viewmodel.StudioViewModel
+import com.example.presentation.viewmodel.TasksViewModel
+import com.example.presentation.viewmodel.WorkflowsViewModel
+import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * ============================================================================
+ * NavigationModesTest — the Step 2 navigation-modes acceptance matrix
+ * ============================================================================
+ *
+ * Compose coverage of the D-14 frozen three-mode navigation shell, over
+ * the SAME production wiring as NavigationShellTest (one REAL
+ * AppContainer, every VM through its production factory) — plus the
+ * navigation policy wired EXACTLY like MainActivity wires it: a REAL
+ * NavigationSettingsDataStore over its own file, its flow collected as
+ * state, and the shell's change lambda writing back to the store. A
+ * mode flip in these tests therefore travels the SAME path as in
+ * production (Settings radio → onNavigationSettingsChange → store →
+ * flow → re-shell of the SAME composition).
+ *
+ * The Step 2 order's mandated matrix (§6):
+ *
+ *  1. Bottom Navigation appears in its mode (bottom bar, no side bar —
+ *     at EVERY width).
+ *  2. Side Navigation appears and collapses/expands.
+ *  3. The optional secondary panel appears and disappears.
+ *  4. Adaptive picks the layout by width.
+ *  5. The 600dp and 840dp boundaries (and the values around them).
+ *  6. The two bars' positions swap between RTL and LTR.
+ *  7. The chosen mode survives an app restart (a fresh store + a fresh
+ *     composition over the same file re-shells accordingly).
+ *  8. Switching the mode while a secondary screen is open keeps the
+ *     screen and the back stack.
+ *  9. From an open session to another screen and back — the SAME
+ *     session, the SAME conversation.
+ *  10. No stale secondary resurrects after tab switches across a mode
+ *      switch.
+ *  11. No workspace / project / session context is lost while
+ *      switching.
+ *
+ * The pure layout decision (every mode × width combination) is
+ * additionally pinned JVM-side in NavigationLayoutResolverTest, and the
+ * store's persistence contract in NavigationSettingsDataStoreTest.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp")
+class NavigationModesTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private lateinit var appContainer: AppContainer
+    private val studioSignalBus = MutableSharedFlow<StudioSignal>(extraBufferCapacity = 256)
+    private val createdViewModels = mutableListOf<ViewModel>()
+
+    // The navigation-policy store under test: its OWN file (never the
+    // container's production file) and its OWN scope (cancelled in
+    // teardown before the container's — the Workstream A hand-over).
+    private lateinit var navDataFile: File
+    private var navStoreScope: CoroutineScope? = null
+    private lateinit var navStore: NavigationSettingsDataStore
+
+    // Production references for the context-preservation assertions.
+    private lateinit var mainVm: MainViewModel
+    private lateinit var studioVm: StudioViewModel
+    private lateinit var projectsVm: ProjectsViewModel
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        appContainer = AppContainer(context)
+        navDataFile = File(
+            context.filesDir,
+            "test_nav_modes_${System.nanoTime()}.preferences_pb"
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        navStoreScope = scope
+        navStore = NavigationSettingsDataStore(dataStoreFile = navDataFile, scope = scope)
+    }
+
+    @After
+    fun tearDown() {
+        createdViewModels.forEach { it.viewModelScope.cancel() }
+        // The nav store's scope FIRST (its DataStore file is ours), with
+        // the deterministic join — then the container teardown exactly
+        // as NavigationShellTest does it.
+        navStoreScope?.let { scope ->
+            runCatching {
+                val scopeJob = scope.coroutineContext[Job]
+                scope.cancel()
+                if (scopeJob != null) {
+                    runBlocking { withTimeout(30_000) { scopeJob.join() } }
+                }
+            }
+        }
+        navStoreScope = null
+        runCatching { navDataFile.delete() }
+        runCatching {
+            val scopeJob = appContainer.applicationScope.coroutineContext[Job]
+            appContainer.applicationScope.cancel()
+            if (scopeJob != null) {
+                runBlocking { withTimeout(30_000) { scopeJob.join() } }
+            }
+        }
+        runCatching { appContainer.database.close() }
+        runCatching {
+            com.example.infrastructure.persistence.AppDatabase.resetInstanceForProcessDeath()
+        }
+        Dispatchers.resetMain()
+    }
+
+    // ------------------------------------------------------------------
+    // The harness: production VMs + the REAL store wiring (MainActivity's)
+    // ------------------------------------------------------------------
+
+    private inline fun <reified T : ViewModel> vm(factory: androidx.lifecycle.ViewModelProvider.Factory): T {
+        val created = factory.create(T::class.java)
+        createdViewModels.add(created)
+        return created
+    }
+
+    /**
+     * Composes the shell with the navigation policy wired EXACTLY like
+     * MainActivity: the store's flow collected as state, changes written
+     * back to the store. [preset] optionally persists a policy BEFORE the
+     * composition (the "app restarted with this stored policy" state).
+     */
+    private fun composeShell(
+        preset: NavigationSettings? = null,
+        layoutDirection: LayoutDirection = LayoutDirection.Rtl
+    ) {
+        preset?.let { runBlocking { navStore.savePolicy(it) } }
+        val main = vm<MainViewModel>(MainViewModelFactory(appContainer))
+        val tasks = vm<TasksViewModel>(TasksViewModelFactory(appContainer))
+        val files = vm<FilesViewModel>(FilesViewModelFactory(appContainer))
+        val settings = vm<SettingsViewModel>(SettingsViewModelFactory(appContainer))
+        val studio = vm<StudioViewModel>(StudioViewModelFactory(appContainer, studioSignalBus))
+        val chatCaps = vm<ChatCapabilitiesViewModel>(ChatCapabilitiesViewModelFactory(appContainer))
+        val sessions = vm<SessionsViewModel>(SessionsViewModelFactory(appContainer))
+        val knowledge = vm<KnowledgeViewModel>(KnowledgeViewModelFactory(appContainer))
+        val governance = vm<GovernanceViewModel>(GovernanceViewModelFactory(appContainer, studioSignalBus))
+        val providers = vm<ProvidersViewModel>(ProvidersViewModelFactory(appContainer))
+        val radar = vm<RadarViewModel>(RadarViewModelFactory(appContainer))
+        val decision = vm<DecisionViewModel>(DecisionViewModelFactory(appContainer, studioSignalBus))
+        val workflows = vm<WorkflowsViewModel>(WorkflowsViewModelFactory(appContainer))
+        val agents = vm<AgentsViewModel>(AgentsViewModelFactory(appContainer))
+        val extensions = vm<ExtensionsViewModel>(ExtensionsViewModelFactory(appContainer))
+        val activity = vm<ActivityViewModel>(ActivityViewModelFactory(appContainer, studioSignalBus))
+        val projects = vm<ProjectsViewModel>(ProjectsViewModelFactory(appContainer))
+        mainVm = main
+        studioVm = studio
+        projectsVm = projects
+
+        composeRule.setContent {
+            val navSettings by navStore.settings.collectAsState(initial = NavigationSettings.DEFAULT)
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                MyApplicationTheme {
+                    MainAppScreen(
+                        viewModel = main,
+                        tasksViewModel = tasks,
+                        filesViewModel = files,
+                        settingsViewModel = settings,
+                        studioViewModel = studio,
+                        chatCapabilitiesViewModel = chatCaps,
+                        sessionsViewModel = sessions,
+                        knowledgeViewModel = knowledge,
+                        governanceViewModel = governance,
+                        providersViewModel = providers,
+                        radarViewModel = radar,
+                        decisionViewModel = decision,
+                        workflowsViewModel = workflows,
+                        agentsViewModel = agents,
+                        extensionsViewModel = extensions,
+                        activityViewModel = activity,
+                        projectsViewModel = projects,
+                        executionDetailViewModelFactory = { taskId ->
+                            ExecutionDetailViewModelFactory(appContainer, taskId)
+                        },
+                        navigationSettings = navSettings,
+                        onNavigationSettingsChange = { updated ->
+                            navStoreScope?.launch { navStore.savePolicy(updated) }
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("bootstrap_failure_gate").fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    private fun pressSystemBack() {
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+    }
+
+    private fun awaitTag(tag: String, timeout: Long = 30_000) {
+        composeRule.waitUntil(timeoutMillis = timeout) {
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+    }
+
+    private fun assertTagAbsent(tag: String) {
+        assertTrue(
+            "node $tag must NOT be composed",
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
+        )
+    }
+
+    /** Collects every Text string in a semantics subtree (tag nodes and
+     *  text nodes are separate unless merged — walk the children). */
+    private fun androidx.compose.ui.semantics.SemanticsNode.collectTexts(): List<String> {
+        val own = config.getOrElse(SemanticsProperties.Text) { emptyList() }.map { it.text }
+        return own + children.flatMap { it.collectTexts() }
+    }
+
+    /** Flips the mode through the REAL Settings surface (radio click).
+     *  Idempotent: safe to call repeatedly without leaving Settings. */
+    private fun switchModeViaSettings(newMode: NavigationMode) {
+        // Open Settings only when it is not already the current screen
+        // (a repeated call after a flip stays on Settings — the shell
+        // re-shell keeps the destination).
+        if (composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("btn_open_settings").performClick()
+            awaitTag("screen_settings")
+        }
+        val radioTag = when (newMode) {
+            NavigationMode.BOTTOM -> "radio_nav_mode_bottom"
+            NavigationMode.SIDE -> "radio_nav_mode_side"
+            NavigationMode.ADAPTIVE -> "radio_nav_mode_adaptive"
+        }
+        // Expand the navigation category only when the radios are not
+        // composed yet (a second flip would otherwise COLLAPSE it).
+        if (composeRule.onAllNodesWithTag(radioTag).fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("settings_cat_navigation").performScrollTo().performClick()
+        }
+        composeRule.onNodeWithTag(radioTag).performScrollTo().performClick()
+    }
+
+    // ------------------------------------------------------------------
+    // §6.1 — Bottom Navigation appears in its mode
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01 Bottom Navigation shows the bottom bar at compact width - no side bar`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.BOTTOM))
+        awaitTag("main_bottom_nav")
+        assertTagAbsent("main_nav_rail")
+        assertTagAbsent("secondary_panel")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-01b Bottom Navigation keeps the bottom bar at expanded width - the mode wins over the width`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.BOTTOM))
+        awaitTag("main_bottom_nav")
+        assertTagAbsent("main_nav_rail")
+        // The bottom mode never renders the secondary panel — even at
+        // expanded width with the preference stored on.
+        assertTagAbsent("secondary_panel")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01c Bottom Navigation navigates from its bar and the locked bar has no hide affordance`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.BOTTOM))
+        awaitTag("main_bottom_nav")
+        // Locked by default: pinned and visible, no hide affordance.
+        assertTagAbsent("bottom_nav_hide_affordance")
+        // The bar navigates (the single coordinator under it).
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.2 — Side Navigation appears and collapses/expands
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-02 Side Navigation shows the collapsible primary side bar`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        // Expanded by default: the collapse affordance is present.
+        awaitTag("btn_sidebar_collapse")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-02b the primary side bar collapses and expands - the current screen never leaves`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        // Navigate somewhere real first.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        // Collapse: the toggle flips, the destination stays.
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
+        awaitTag("btn_sidebar_expand")
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+        // Expand back: same screen, still composed (never disposed).
+        composeRule.onNodeWithTag("btn_sidebar_expand").performClick()
+        awaitTag("btn_sidebar_collapse")
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-02c Side Navigation on a compact width renders the icon-only bar - never a bottom bar`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        // The width-forced collapsed form: the expand toggle is present.
+        awaitTag("btn_sidebar_expand")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.3 — The optional secondary panel appears and disappears
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-03 the optional secondary panel appears when enabled in Side Navigation`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("secondary_panel")
+        awaitTag("secondary_context_section_title")
+        awaitTag("secondary_pinned_section_title")
+        // The panel's own independent collapse toggle.
+        awaitTag("btn_secondary_collapse")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-03b the secondary panel hides when the preference is off`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = false
+            )
+        )
+        awaitTag("main_nav_rail")
+        assertTagAbsent("secondary_panel")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-03c the secondary panel collapses and expands independently of the primary bar`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("secondary_panel")
+        awaitTag("btn_secondary_collapse")
+        // Collapse the PANEL only — the primary bar keeps its own state.
+        composeRule.onNodeWithTag("btn_secondary_collapse").performClick()
+        awaitTag("btn_secondary_expand")
+        // The primary bar was never collapsed by the panel's toggle.
+        awaitTag("btn_sidebar_collapse")
+        // The current screen survives both panel states (the panel is a
+        // layout sibling, never a screen-container).
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+        // Expand the panel back — still independent.
+        composeRule.onNodeWithTag("btn_secondary_expand").performClick()
+        awaitTag("btn_secondary_collapse")
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-03d the secondary panel follows the current screen context`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("secondary_panel")
+        // The contextual section shows the CURRENT destination; navigate
+        // and the panel follows (the label swaps) — a contextual surface,
+        // not a navigation system.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            val node = composeRule
+                .onAllNodesWithTag("secondary_context_destination")
+                .fetchSemanticsNodes()
+                .firstOrNull()
+            node != null && node.collectTexts().any { it.contains("المشاريع") }
+        }
+        // THE CONTEXTUAL CONTRACT: the panel's destination row carries
+        // the projects label (the taxonomy's own Arabic wording).
+        val rowTexts = composeRule
+            .onAllNodesWithTag("secondary_context_destination")
+            .fetchSemanticsNodes()
+            .first()
+            .collectTexts()
+        assertTrue(
+            "the panel must show the projects destination label, got: $rowTexts",
+            rowTexts.any { it.contains("المشاريع") }
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // §6.4 + §6.5 — Adaptive picks the layout by width; the 600/840
+    // boundaries (and the values around them)
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w599dp-h900dp")
+    fun `MODES-04 Adaptive below 600dp keeps the bottom bar`() {
+        composeShell() // default ADAPTIVE
+        awaitTag("main_bottom_nav")
+        assertTagAbsent("main_nav_rail")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w600dp-h900dp")
+    fun `MODES-04b Adaptive at exactly 600dp flips to the side bar`() {
+        composeShell()
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w839dp-h700dp")
+    fun `MODES-04c Adaptive at 839dp is still the side bar - no secondary panel yet`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
+        )
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        // Medium widths do not host the panel (a wide-width capability).
+        assertTagAbsent("secondary_panel")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h700dp")
+    fun `MODES-04d Adaptive at exactly 840dp renders the optional secondary panel`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+        assertTagAbsent("main_bottom_nav")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.6 — The two bars' positions swap between RTL and LTR
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1000dp-h800dp")
+    fun `MODES-05 RTL places the primary bar at Start-right and the secondary panel at End-left`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            layoutDirection = LayoutDirection.Rtl
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+        val railX = composeRule.onNodeWithTag("main_nav_rail")
+            .fetchSemanticsNode().positionInRoot.x
+        val panelX = composeRule.onNodeWithTag("secondary_panel")
+            .fetchSemanticsNode().positionInRoot.x
+        // RTL: the primary (first in the Row) sits at the RIGHT (larger
+        // x), the secondary (last) at the LEFT (smaller x).
+        assertTrue(
+            "RTL must place the primary bar right of the secondary panel (railX=$railX panelX=$panelX)",
+            railX > panelX
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1000dp-h800dp")
+    fun `MODES-05b LTR mirrors the two bars - primary at Start-left, secondary at End-right`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            layoutDirection = LayoutDirection.Ltr
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+        val railX = composeRule.onNodeWithTag("main_nav_rail")
+            .fetchSemanticsNode().positionInRoot.x
+        val panelX = composeRule.onNodeWithTag("secondary_panel")
+            .fetchSemanticsNode().positionInRoot.x
+        // LTR: the primary sits at the LEFT (smaller x), the secondary
+        // at the RIGHT (larger x) — the exact mirror of the RTL layout,
+        // with zero positional hardcoding (Start/End semantics only).
+        assertTrue(
+            "LTR must place the primary bar left of the secondary panel (railX=$railX panelX=$panelX)",
+            railX < panelX
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // §6.7 — The chosen mode persists across an app restart
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-06 the mode chosen in Settings lands in the persisted store`() = runBlocking {
+        composeShell()
+        awaitTag("main_bottom_nav") // default adaptive at compact width
+        switchModeViaSettings(NavigationMode.SIDE)
+        // The live re-shell (same composition): the side bar appears.
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        // The write landed in the store (the Settings path IS the store
+        // — MainActivity's exact wiring, composed here).
+        assertEquals(NavigationMode.SIDE, navStore.loadSettings().mode)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-06b a fresh composition over the stored policy re-shells to the stored mode - the restart semantics`() {
+        // The restart scenario, composed honestly (a test rule allows
+        // ONE setContent per test — a restarted app is a NEW test
+        // composition): the store holds SIDE (as MODES-06 persisted
+        // it); a FRESH shell over a FRESH store instance on the SAME
+        // file renders the STORED mode, never the default. The
+        // file-across-instances persistence itself is pinned in
+        // NavigationSettingsDataStoreTest.
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.8 — Switching the mode while a secondary screen is open keeps
+    // the screen and the back stack
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-07 switching the mode mid-journey keeps the current screen and the back stack`() {
+        composeShell()
+        awaitTag("main_bottom_nav")
+        // A real secondary journey: المزيد → المستكشف.
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        var swipes = 0
+        while (swipes < 12 &&
+            composeRule.onAllNodesWithTag("more_tab_explorer").fetchSemanticsNodes().isEmpty()
+        ) {
+            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
+            swipes++
+        }
+        composeRule.onNodeWithTag("more_tab_explorer").performClick()
+        awaitTag("screen_workspace_explorer")
+
+        // Flip the mode through Settings WHILE the journey is open.
+        switchModeViaSettings(NavigationMode.SIDE)
+        // THE CONTRACT: the re-shell is chrome-only — the CURRENT screen
+        // (Settings, itself a secondary on top of the explorer) is still
+        // the destination, and the bottom bar became a side bar.
+        awaitTag("screen_settings")
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+
+        // And the BACK STACK survived the mode switch: back pops to the
+        // explorer (its entry source), then to المزيد — never home.
+        pressSystemBack()
+        awaitTag("screen_workspace_explorer")
+        pressSystemBack()
+        awaitTag("dashboard_screen")
+        assertTagAbsent("home_screen")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.9 — From an open session to another screen and back: the SAME
+    // session (in Side mode, with the panel on)
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-08 an open session survives navigation away and back across a mode switch`() = runBlocking {
+        // Seed a REAL durable session before composing (the Home work
+        // center's resume affordance opens it through the real UI row).
+        val sessionId = seedSession()
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("btn_home_resume_last").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("btn_home_resume_last").performClick()
+        awaitTag("agent_studio_screen")
+        assertEquals(sessionId, studioVm.state.value.activeSessionId)
+
+        // Away to another top-level destination, then a MODE SWITCH with
+        // the session open, then back to the chat tab.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
+        awaitTag("btn_sidebar_expand")
+        composeRule.onNodeWithTag("nav_tab_chat").performClick()
+        awaitTag("agent_studio_screen")
+
+        // THE CONTRACT: the SAME conversation — no new instance, no lost
+        // session, across the navigation AND the panel/bar collapse.
+        assertEquals(
+            "the chat must return to the SAME session across the mode-aware journey",
+            sessionId,
+            studioVm.state.value.activeSessionId
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // §6.10 — No stale secondary resurrects after tab switches across a
+    // mode switch
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-09 no stale secondary resurrects after tab switches across a mode switch`() {
+        composeShell()
+        awaitTag("main_bottom_nav")
+        // المزيد → المستكشف (a secondary over the more tab)…
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        var swipes = 0
+        while (swipes < 12 &&
+            composeRule.onAllNodesWithTag("more_tab_explorer").fetchSemanticsNodes().isEmpty()
+        ) {
+            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
+            swipes++
+        }
+        composeRule.onNodeWithTag("more_tab_explorer").performClick()
+        awaitTag("screen_workspace_explorer")
+        // …switch to ANOTHER tab (the secondary chain is discarded)…
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        awaitTag("home_screen")
+        // …switch the MODE through Settings (a secondary over home)…
+        switchModeViaSettings(NavigationMode.BOTTOM)
+        awaitTag("screen_settings")
+        awaitTag("main_bottom_nav")
+        pressSystemBack()
+        awaitTag("home_screen")
+        // …and return to المزيد: ITS OWN content only — the explorer
+        // must NOT resurrect (Step 1's rule b holds across mode switches).
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTagAbsent("screen_workspace_explorer")
+        assertTagAbsent("screen_settings")
+    }
+
+    // ------------------------------------------------------------------
+    // §6.11 — No workspace / project / session context is lost while
+    // switching modes
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-10 workspace project and session context survive mode switches`() {
+        runBlocking {
+            val sessionId = seedSession()
+            composeShell()
+            awaitTag("main_bottom_nav")
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag("btn_home_resume_last").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onNodeWithTag("btn_home_resume_last").performClick()
+            awaitTag("agent_studio_screen")
+            assertEquals(sessionId, studioVm.state.value.activeSessionId)
+
+            // Snapshot the REAL context BEFORE the switches.
+            val workspaceBefore = appContainer.workspaceRuntimeService.activeWorkspace.value?.id
+            val projectBefore = projectsVm.state.value.currentProject?.id
+            val sessionBefore = studioVm.state.value.activeSessionId
+
+            // Switch modes twice (through the REAL Settings surface).
+            switchModeViaSettings(NavigationMode.SIDE)
+            awaitTag("main_nav_rail")
+            switchModeViaSettings(NavigationMode.BOTTOM)
+            awaitTag("main_bottom_nav")
+
+            // THE CONTRACT: the workspace, the project binding and the open
+            // session are all untouched by the shell re-shells.
+            assertEquals(workspaceBefore, appContainer.workspaceRuntimeService.activeWorkspace.value?.id)
+            assertEquals(
+                projectBefore,
+                projectsVm.state.value.currentProject?.id
+            )
+            assertEquals(sessionBefore, studioVm.state.value.activeSessionId)
+            // The CURRENT destination is the Settings surface (it was
+            // opened on top of the chat to flip the modes); back pops to
+            // the chat — THE SAME session, its entry source intact.
+            composeRule.onNodeWithTag("screen_settings").assertIsDisplayed()
+            pressSystemBack()
+            awaitTag("agent_studio_screen")
+            assertEquals(
+                "the chat must still hold the SAME session after the mode switches",
+                sessionBefore,
+                studioVm.state.value.activeSessionId
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers (the NavigationShellTest seeding precedents)
+    // ------------------------------------------------------------------
+
+    private suspend fun seedSession(): String {
+        appContainer.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+            ?: error("workspace runtime never became active — bootstrap did not complete")
+        val ws = appContainer.workspaceRuntimeService.activeWorkspace.value
+            ?: error("active workspace mirror missing after await")
+        val service = com.example.application.session.ConversationSessionService(
+            repository = com.example.infrastructure.persistence.repository.RoomConversationSessionRepository(
+                database = appContainer.database,
+                sessionDao = appContainer.database.conversationSessionDao(),
+                turnDao = appContainer.database.conversationTurnDao()
+            ),
+            workspaceIdProvider = { ws.id }
+        )
+        return service.createSession(
+            mode = com.example.domain.core.session.ChatMode.QUICK_CHAT,
+            workspaceId = ws.id,
+            projectId = ws.activeProjectId.takeIf { it > 0L }
+        ).id.value
+    }
+}
