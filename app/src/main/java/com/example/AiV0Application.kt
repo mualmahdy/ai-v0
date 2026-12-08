@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.infrastructure.preferences.NavigationSettingsDataStore
 import com.example.presentation.di.AppContainer
 
 /**
@@ -45,4 +46,33 @@ class AiV0Application : Application() {
 
     /** The ONE process-wide dependency container (lazily built, never rebuilt). */
     val appContainer: AppContainer by lazy { AppContainer(this) }
+
+    /**
+     * STEP 2 (navigation modes, D-14) — the NAVIGATION settings store (the
+     * shell policy: the frozen three modes + their per-mode toggles), owned
+     * by the Application exactly like the container itself (THE ownership
+     * rule this class enforces: process-lifetime resources are owned here,
+     * never by an Activity). One file-scoped DataStore
+     * (navigation_settings.preferences_pb), one owner per process — an
+     * Activity recreation borrows the SAME instance, so no second store on
+     * the same file can ever exist.
+     *
+     * The DataStore actor runs in the CONTAINER's owned applicationScope
+     * (not an unmanaged scope): the deterministic teardown path the
+     * Workstream A tests rely on cancels that scope, which completes this
+     * actor and releases the file exactly like every other container-owned
+     * store.
+     *
+     * Declared here rather than inside AppContainer on purpose: the
+     * container's file is shared by every feature seam (3000+ lines); a
+     * chrome-policy store whose only consumer is the shell/MainActivity
+     * keeps the Step 2 diff minimal and reviewable, with the SAME
+     * lifetime semantics (Application ownership + the container's scope).
+     */
+    val navigationSettings: NavigationSettingsDataStore by lazy {
+        NavigationSettingsDataStore(
+            dataStoreFile = java.io.File(filesDir, NavigationSettingsDataStore.FILE_NAME),
+            scope = appContainer.applicationScope
+        )
+    }
 }
