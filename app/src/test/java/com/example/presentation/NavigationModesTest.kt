@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -128,6 +129,14 @@ import java.io.File
  * The pure layout decision (every mode × width combination) is
  * additionally pinned JVM-side in NavigationLayoutResolverTest, and the
  * store's persistence contract in NavigationSettingsDataStoreTest.
+ *
+ * FINAL STABILIZATION additions (this round): the A1 matrix — Lock
+ * Taskbar applied as an EXPLICIT EFFECTIVE SETTING at the shell
+ * boundary so the Bottom-only hide/recall mechanism can never leak into
+ * Adaptive's compact bottom presentation (MODES-01d..01g) — and the A2
+ * matrix — the forced compact side form exposes NO enabled expand
+ * action and never rewrites the stored preference (MODES-02c update,
+ * 02d..02f, and the Adaptive rail pin 02e).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -368,6 +377,114 @@ class NavigationModesTest {
     }
 
     // ------------------------------------------------------------------
+    // §6.1b — FINAL STABILIZATION (A1): Lock Taskbar is a BOTTOM-mode
+    // setting — applied as an EFFECTIVE SETTING at the shell boundary,
+    // so the Bottom-only hide/recall mechanism never leaks into
+    // Adaptive's compact bottom presentation (a responsive presentation
+    // of the ADAPTIVE policy, pinned by definition) nor into SIDE (no
+    // bottom bar at all).
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01d Bottom unlocked shows the hide affordance`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.BOTTOM,
+                lockTaskbar = false
+            )
+        )
+        awaitTag("main_bottom_nav")
+        // Unlocked: the hide affordance exists — the bar itself stays
+        // visible until the user acts on it.
+        awaitTag("bottom_nav_hide_affordance")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01e Bottom unlocked hide swaps the bar for the recall handle and recall restores it`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.BOTTOM,
+                lockTaskbar = false
+            )
+        )
+        awaitTag("main_bottom_nav")
+        awaitTag("bottom_nav_hide_affordance")
+        // Hide: the bar is REPLACED by the compact recall handle (the
+        // clear recall affordance D-14 mode 1 requires).
+        composeRule.onNodeWithTag("btn_bottom_nav_hide").performClick()
+        awaitTag("bottom_nav_recall")
+        assertTagAbsent("main_bottom_nav")
+        assertTagAbsent("bottom_nav_hide_affordance")
+        // Recall: the full bar comes back.
+        composeRule.onNodeWithTag("btn_bottom_nav_recall").performClick()
+        awaitTag("main_bottom_nav")
+        awaitTag("bottom_nav_hide_affordance")
+        assertTagAbsent("bottom_nav_recall")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01f switching unlocked Bottom to Adaptive compact removes the Bottom-only affordance and keeps the bar usable`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.BOTTOM,
+                lockTaskbar = false
+            )
+        )
+        awaitTag("main_bottom_nav")
+        awaitTag("bottom_nav_hide_affordance")
+        // Set the Bottom runtime hidden state too (bar currently hidden,
+        // recall handle visible).
+        composeRule.onNodeWithTag("btn_bottom_nav_hide").performClick()
+        awaitTag("bottom_nav_recall")
+        // Switch to ADAPTIVE through the REAL Settings surface.
+        switchModeViaSettings(NavigationMode.ADAPTIVE)
+        // THE A1 CONTRACT: the compact bottom presentation of ADAPTIVE is
+        // a responsive presentation of Adaptive — pinned by definition.
+        // It must NOT inherit Bottom's hide affordance…
+        assertTagAbsent("bottom_nav_hide_affordance")
+        // …and it must NOT inherit Bottom's hidden state: the full bar is
+        // back and the recall handle is gone.
+        awaitTag("main_bottom_nav")
+        assertTagAbsent("bottom_nav_recall")
+        // Adaptive compact remains VISIBLE AND USABLE after the switch:
+        // the bar still navigates through the single coordinator.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        // And the mode switch never rewrote the stored Bottom preference.
+        runBlocking { assertFalse(navStore.loadSettings().lockTaskbar) }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-01g returning to Bottom restores the stored Lock Taskbar preference`() {
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.BOTTOM,
+                lockTaskbar = false
+            )
+        )
+        awaitTag("main_bottom_nav")
+        // Away to Adaptive and back — every hop through the REAL Settings
+        // surface (the exact user path).
+        switchModeViaSettings(NavigationMode.ADAPTIVE)
+        awaitTag("main_bottom_nav") // adaptive compact: bottom presentation
+        switchModeViaSettings(NavigationMode.BOTTOM)
+        // THE CONTRACT: the user's stored Bottom preference re-applies the
+        // moment Bottom is selected again — the unlocked bar regains its
+        // hide affordance. The stored preference was never cleared or
+        // rewritten while another mode was selected.
+        awaitTag("bottom_nav_hide_affordance")
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertEquals(NavigationMode.BOTTOM, stored.mode)
+            assertFalse("the stored lockTaskbar preference must survive the mode round trip", stored.lockTaskbar)
+        }
+    }
+
+    // ------------------------------------------------------------------
     // §6.2 — Side Navigation appears and collapses/expands
     // ------------------------------------------------------------------
 
@@ -405,8 +522,71 @@ class NavigationModesTest {
         composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
         awaitTag("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
-        // The width-forced collapsed form: the expand toggle is present.
+        // FINAL STABILIZATION (A2): the width-forced collapsed form offers
+        // NO ENABLED expand action — the control renders DISABLED with
+        // honest compact-presentation semantics (it cannot expand below
+        // 600dp, and it never rewrites the stored preference). A clickable
+        // no-op that flips the stored preference while the resolver keeps
+        // the bar collapsed is exactly the defect this pins away.
+        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-02d compact SIDE keeps the stored expanded preference untouched`() = runBlocking {
+        // The user's stored preference is EXPANDED…
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                primarySidebarCollapsed = false
+            )
+        )
+        awaitTag("main_nav_rail")
+        // …but the compact width forces the icon-only form (the width
+        // rule is unchanged), with a DISABLED expand control…
+        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+        // …and the STORED preference is never rewritten by the forced
+        // state — no artificial preference change may land in the store
+        // when the requested visual action cannot occur.
+        val stored = navStore.loadSettings()
+        assertEquals(NavigationMode.SIDE, stored.mode)
+        assertFalse("the stored expanded preference must be untouched by the compact width", stored.primarySidebarCollapsed)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-02e the adaptive rail presentation offers no enabled expand action`() {
+        // ADAPTIVE at expanded width: the icon-only rail is the mode's OWN
+        // presentation (the pre-Step-2 NavigationRail footprint, pinned by
+        // NavigationLayoutResolverTest) — its expand control is disabled
+        // exactly like compact SIDE: never a no-op affordance, and never a
+        // preference write (that toggle is a Side-mode setting).
+        composeShell() // default ADAPTIVE
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-02f collapse state changes never dispose the NavHost or alter its back stack`() {
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        // A real journey first: the back stack must survive the collapse
+        // cycle exactly as it was.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        // Collapse, then expand — the NavHost's composition is never
+        // disposed (the side bar is a layout SIBLING of the content).
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
         awaitTag("btn_sidebar_expand")
+        composeRule.onNodeWithTag("btn_sidebar_expand").performClick()
+        awaitTag("btn_sidebar_collapse")
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+        // And the back stack still unwinds normally afterwards: back from
+        // projects pops to the work center — never a reset or dead stack.
+        pressSystemBack()
+        awaitTag("home_screen")
     }
 
     // ------------------------------------------------------------------
