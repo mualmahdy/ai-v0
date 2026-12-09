@@ -8,6 +8,92 @@
 
 ---
 
+## D-15 — Information architecture closure: the five top-level destinations stand in their current order; "More" keeps its three groups; the two radars stay separate (product owner decision, 2026-12-09 — Step 3, scenario A/A/A)
+
+**Decision (2026-12-09, product owner — "Step 3 — Information Architecture &
+Top-Level Destinations Closure" execution order, scenario A/A/A — the
+documented retention):** the three remaining open IA decisions of Phase 0 are
+CLOSED as follows. This is a product-governance documentation closure; it is
+NOT a re-design or re-implementation of the navigation shell — **no app code
+changed** (docs-only diff, verified in the closure report). The prior
+decision history in `PHASE-0-OPEN-DECISIONS.md` is preserved as history.
+
+1. **OD-01 (remainder — the top-level destination list & order): option A.**
+   The five current top-level destinations stand **in their current order**:
+   الرئيسية `home` → المحادثة `studio` → المشاريع `projects` → النشاط
+   `activity` → المزيد `more` (labels: nav_home/nav_chat/nav_projects/
+   nav_activity/nav_more; the ONE taxonomy `TopLevelDestinations.kt`).
+   Execution («التنفيذ») **remains a secondary destination** — NOT promoted
+   to a sixth top-level destination in this step. Its existing entry points
+   all stand (none removed; no back/entry-source semantics changed): the
+   tasks board (the "المهام وخطط العمل" card in "More"), the live-execution
+   card inside the studio conversation, and the execution-artifacts section
+   in Activity. **Future reopen conditions (functional indicators only —
+   recorded for review, NOT to be instrumented now; no new analytics system
+   is to be built in this step):** the promotion may be reconsidered only if
+   evidence shows execution becoming an independent, recurring center of
+   work — a complete execution-management cycle (planning → tracking →
+   results); management of running/pending/stopped/failed tasks; a real
+   need for follow-up/resume/approval handling; workflow-usage growth making
+   execution a daily center of gravity; usage evidence or usability-test
+   results supporting promotion. Until then it stays a detail surface, not a
+   top-level destination.
+2. **OD-03 ("More" structure): option A.** The three existing groups
+   (مساحة العمل / الذكاء / الحوكمة والنظام) and their cards stand AS-IS —
+   no redistribution, no renaming, no moves. The five-hubs model (spec §5.2)
+   is NOT implemented in this step; it is recorded as a **future reference
+   option for Phase 6 review**, adoptable only if the product owner
+   explicitly decides so then (the W2 path was explicitly NOT activated).
+   Measured repo fact (honest scope note): the cards in `DashboardScreen.kt`
+   are currently **eleven** — the "صحة النظام والإصلاح" card was added to
+   the governance group after this register was founded at ten — the
+   retention covers all eleven as they stand; the health card remains
+   OUTSIDE the ten test-pinned "More" path tests (a documented coverage gap
+   in the closure report — out of scope to fix here). **Terminology guard
+   (binding):** accessibility (قابلية الوصول — a path exists that allows
+   reaching the function) is DISTINCT from discoverability (قابلية
+   الاكتشاف — the user can know where the function lives and find it without
+   guessing). The current path tests prove accessibility ONLY; they do not
+   by themselves prove ease of discoverability — **do NOT claim the current
+   "More" structure is the best usability arrangement merely because path
+   tests pass.** Reopen when: evidence emerges of discoverability
+   difficulty/degradation, or comparative usability tests show the
+   five-hubs model materially improves function discoverability.
+3. **OD-04 (the two radars' placement): option A.** Separation and current
+   placements stand: the **operational capability radar** stays a section
+   inside Governance (its user: owner/operator — decision & cost); the
+   **technical-evolution radar** stays an independent screen in the
+   secondary routes (its user: the technical-capability builder).
+   **Merging the two radars is prohibited** — purpose, user, data, and
+   lifecycle differ. No change to radar logic, services, data sources,
+   capability states, or approval gates. If the five-hubs model is adopted
+   in a future phase, the radars' spatial distribution may be revisited
+   accordingly, preserving their functional independence.
+
+**Scope & boundaries (binding):** a docs-only governance closure on branch
+`feat/step-3-ia-destinations` from `main@497a0d7`. One information
+architecture across the three approved navigation modes (D-14 — Bottom /
+Side / Adaptive): the shell composes from the ONE `topLevelDestinations`
+taxonomy — no per-mode destination lists. `WorkspaceNavigationCoordinator`,
+`TopLevelDestinations`, and `NavigationDestinationLabels` are untouched;
+D-14 (the three modes) and OD-07 (the Step-1 back contract) are NOT
+reopened; no sixth top-level destination; no destination removed; no
+order/route/label/icon-identity change; W2 (the five-hubs redistribution)
+explicitly NOT activated.
+
+**Evidence base:** `docs/phase-0/PHASE-0-OPEN-DECISIONS.md` (the options
+history — preserved as history), the Step 3 execution order (scenario
+A/A/A), the ten path-pinned "More" entries in `NavigationShellTest`,
+`NAVIGATION-ALTERNATIVES-ANALYSIS.md` §0, and the measured repo state
+(`DashboardScreen.kt`, `WorkspaceRoutes.kt`, `TopLevelDestinations.kt`,
+`strings.xml` labels). Closure report with the discoverability walkthrough
+and gate evidence: `docs/reports/STEP-3-IA-CLOSURE.md`.
+
+**Reopen when:** the product owner explicitly issues a new decision order
+(per decision — the three reopen clauses above govern each).
+
+---
+
 ## D-14 — Navigation architecture FROZEN: exactly three modes — Bottom Navigation, Side Navigation, Adaptive Navigation (product owner decision, 2026-12-07)
 
 **Decision (2026-12-07, product owner — "Navigation Architecture Decision
