@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import com.example.presentation.state.CapabilityKind
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
@@ -143,7 +145,7 @@ fun StudioScreen(
                 .writeToSafTarget(shareContext, uri, pending.bytes)
             if (!written) {
                 studioViewModel.reportArtifactExchangeUnavailable(
-                    "تعذّرت كتابة الملف في الموقع المختار — تحقق من مساحة التخزين وحاول مجدداً."
+                    shareContext.getString(R.string.chat_screen_export_write_failed)
                 )
             }
         }
@@ -190,11 +192,15 @@ fun StudioScreen(
                     text,
                     onImported = { title, turns, payloads ->
                         studioViewModel.reportArtifactExchangeUnavailable(
-                            "استُوردت الجلسة «$title» ($turns دوراً، $payloads مخرجاً مُستعاداً) — تجدها في متصفح الجلسات."
+                            shareContext.getString(
+                                R.string.chat_screen_session_imported, title, turns, payloads
+                            )
                         )
                     },
                     onRejected = { reason ->
-                        studioViewModel.reportArtifactExchangeUnavailable("رُفض استيراد الحزمة: $reason")
+                        studioViewModel.reportArtifactExchangeUnavailable(
+                            shareContext.getString(R.string.chat_screen_session_import_rejected, reason)
+                        )
                     }
                 )
             }
@@ -313,7 +319,7 @@ fun StudioScreen(
             // sheet closes immediately), then the real outcome resolves it.
             val pendingId = studioViewModel.appendPendingCapability(
                 kind = CapabilityKind.SEARCH,
-                title = "بحث ذكي: $query"
+                title = shareContext.getString(R.string.chat_screen_capability_search_title, query)
             )
             // CHAT FINAL CLOSURE (§4/§5): the session the invocation belongs
             // to rides the invocation (pinned scope snapshot end-to-end).
@@ -328,7 +334,7 @@ fun StudioScreen(
         onInvokeKnowledge = { query ->
             val pendingId = studioViewModel.appendPendingCapability(
                 kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                title = "استرجاع المعرفة: $query"
+                title = shareContext.getString(R.string.chat_screen_capability_knowledge_title, query)
             )
             chatCapabilitiesViewModel.invokeKnowledgeRetrieval(
                 query = query,
@@ -393,7 +399,7 @@ fun StudioScreen(
             val projectId = projectsState.currentProject?.id
             if (activeArtifact == null || projectId == null) {
                 studioViewModel.reportArtifactExchangeUnavailable(
-                    "لا يوجد مخرج مفتوح للمشاركة، أو لا يوجد مشروع نشط يحدد نطاق الملف."
+                    shareContext.getString(R.string.chat_screen_share_no_output)
                 )
             } else {
                 val shareIntent = com.example.presentation.ui.components.SandboxFileExchange
@@ -406,11 +412,14 @@ fun StudioScreen(
                     )
                 if (shareIntent == null) {
                     studioViewModel.reportArtifactExchangeUnavailable(
-                        "تعذّر الوصول إلى ملف المخرج داخل مساحة المشروع — ربما حُذف أو تغيّر نطاقه."
+                        shareContext.getString(R.string.chat_screen_share_output_unavailable)
                     )
                 } else {
                     shareContext.startActivity(
-                        android.content.Intent.createChooser(shareIntent, "مشاركة المخرج")
+                        android.content.Intent.createChooser(
+                            shareIntent,
+                            shareContext.getString(R.string.chat_screen_share_output_chooser)
+                        )
                     )
                 }
             }
@@ -446,11 +455,11 @@ fun StudioScreen(
     sessionExportFormatTarget?.let { targetSessionId ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { sessionExportFormatTarget = null },
-            title = { androidx.compose.material3.Text("تصدير الجلسة") },
+            title = { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_session_title)) },
             text = {
                 androidx.compose.foundation.layout.Column {
                     androidx.compose.material3.Text(
-                        text = "اختر صيغة التصدير — سيُحفظ الملف على الجهاز عبر منتقي النظام.",
+                        text = stringResource(R.string.chat_screen_export_format_hint),
                         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -460,21 +469,21 @@ fun StudioScreen(
                             runSessionExport(targetSessionId, com.example.application.transfer.SessionExportService.Format.TXT)
                         },
                         modifier = Modifier.testTag("export_format_txt")
-                    ) { androidx.compose.material3.Text("نص عادي (TXT)") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_format_txt)) }
                     androidx.compose.material3.TextButton(
                         onClick = {
                             sessionExportFormatTarget = null
                             runSessionExport(targetSessionId, com.example.application.transfer.SessionExportService.Format.MARKDOWN)
                         },
                         modifier = Modifier.testTag("export_format_md")
-                    ) { androidx.compose.material3.Text("Markdown — نص منسّق مع المرفقات والمصادر") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_format_markdown)) }
                     androidx.compose.material3.TextButton(
                         onClick = {
                             sessionExportFormatTarget = null
                             runSessionExport(targetSessionId, com.example.application.transfer.SessionExportService.Format.JSON)
                         },
                         modifier = Modifier.testTag("export_format_json")
-                    ) { androidx.compose.material3.Text("JSON — التمثيل القانوني الكامل") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_format_json)) }
                     androidx.compose.material3.TextButton(
                         onClick = {
                             sessionExportFormatTarget = null
@@ -486,7 +495,9 @@ fun StudioScreen(
                                     )
                                     if (skipped.isNotEmpty()) {
                                         studioViewModel.reportArtifactExchangeUnavailable(
-                                            "الحزمة لا تتضمن محتوى ${skipped.size} مخرجاً (تجاوز حدود الحجم) — سيُصدَّر باقياهها."
+                                            shareContext.getString(
+                                                R.string.chat_screen_export_package_skipped, skipped.size
+                                            )
                                         )
                                     }
                                 },
@@ -496,7 +507,7 @@ fun StudioScreen(
                             )
                         },
                         modifier = Modifier.testTag("export_format_package")
-                    ) { androidx.compose.material3.Text("حزمة قابلة للاستيراد — تشمل المخرجات ومرفقاتها") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_format_package)) }
                     androidx.compose.material3.TextButton(
                         onClick = {
                             sessionExportFormatTarget = null
@@ -513,21 +524,24 @@ fun StudioScreen(
                                         putExtra(android.content.Intent.EXTRA_TEXT, markdown)
                                     }
                                     context.startActivity(
-                                        android.content.Intent.createChooser(send, "مشاركة الجلسة")
+                                        android.content.Intent.createChooser(
+                                            send,
+                                            shareContext.getString(R.string.chat_screen_share_session_chooser)
+                                        )
                                     )
                                 },
                                 onUnavailable = { sessionsViewModel.reportExportUnavailable() }
                             )
                         },
                         modifier = Modifier.testTag("export_format_share")
-                    ) { androidx.compose.material3.Text("مشاركة كنص عبر تطبيقات الجهاز") }
+                    ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_format_share)) }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { sessionExportFormatTarget = null }
-                ) { androidx.compose.material3.Text("إلغاء") }
+                ) { androidx.compose.material3.Text(stringResource(R.string.chat_screen_export_cancel)) }
             }
         )
     }
