@@ -231,7 +231,7 @@ object MathTypesetter {
                     "sum", "prod", "int" -> {
                         usedStructural = true
                         val glyph = when (command) {
-                            "sum" to "\u2211"; "prod" to "\u220f"; else to "\u222b"
+                            "sum" -> "\u2211"; "prod" -> "\u220f"; else -> "\u222b"
                         }
                         var node: MathNode = MathNode.Atom(glyph)
                         if (index < chars.size && chars[index] == '_') {
@@ -633,7 +633,7 @@ object DiagramParser {
      * rendered top-down — the mobile constraint is documented).
      */
     private val EDGE = Regex(
-        "^([\\p{L}\\p{N}_.\\- ]{1,30}?)\\s*-{2,3}\\s*(?:\\[?([^\\]]{1,30}?)\\]?)-{0,2}>?\\s*([\\p{L}\\p{N}_.\\- ]{1,30}?)$"
+        "^([\\p{L}\\p{N}_.\\- ]{1,30}?)\\s*-{2,3}\\s*(?:\\[?([^\\]]{1,30}?)\\]?)?-{0,2}>?\\s*([\\p{L}\\p{N}_.\\- ]{1,30}?)$"
     )
 
     fun parse(source: String): List<DiagramEdgeLabeled> = source.lines()
@@ -779,7 +779,7 @@ object BidiSanitizer {
 
     /** Technical runs (paths, URLs, code identifiers) that must stay LTR. */
     private val LTR_RUN = Regex(
-        "([a-zA-Z0-9_./:\\@#?&=%+\-]{2,})"
+        "([a-zA-Z0-9_./:\\\\@#?&=%+\\-]{2,})"
     )
 
     /**
