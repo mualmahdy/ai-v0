@@ -38,6 +38,10 @@
     <string name="shell_dialog_workspace_desc_label">الوصف (اختياري)</string>
     <string name="shell_dialog_create_workspace_body">تنشئ مساحة عمل بملعب (Sandbox) وملفات وقاعدة معرفة وذاكرة وميزانية مستقلة.</string>
     <string name="shell_banner_dismiss">إخفاء</string>
+    <!-- Shell access affordances + the dismissible info banner title (W1). -->
+    <string name="shell_workspace_switcher_cd">تبديل مساحة العمل</string>
+    <string name="shell_settings_cd">الإعدادات</string>
+    <string name="shell_banner_title">تنبيه</string>
 
     <!-- ============ PHASE 3 — AppLock authenticator availability hints (MainActivity) ============ -->
     <string name="applock_hint_none_enrolled">لا يوجد أسلوب مصادقة مسجل على الجهاز (بصمة قوية أو قفل الشاشة) — سجّل أحدهما من إعدادات الجهاز ثم أعد المحاولة.</string>

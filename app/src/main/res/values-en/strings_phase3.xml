@@ -11,11 +11,10 @@
 
          NOTE: this file carries the PHASE-3 keys (the language-selection
          UI, the display-format placeholders, the shell/AppLock extraction).
-         The translation of the PRE-EXISTING 210 strings (values/strings.xml
-         — navigation shell, Home, Projects, More, Settings, Health, etc.)
-         is the wave-extraction prerequisite (D-12: extraction precedes any
-         second-locale resources for those surfaces); it ships with the
-         extraction waves per the execution report's remaining-work map.
+         The translation of the PRE-EXISTING strings consumed by the landed
+         waves ships with those waves in values-en/strings.xml (D-12:
+         extraction precedes any second-locale resources for a surface —
+         per-surface, per the execution report's remaining-work map).
          ================================================================== -->
 
     <!-- ============ PHASE 3 (D-16/OD-06) — shared display format strings ============ -->
@@ -48,6 +47,9 @@
     <string name="shell_dialog_workspace_desc_label">Description (optional)</string>
     <string name="shell_dialog_create_workspace_body">Creates a workspace with its own sandbox, files, knowledge base, memory and independent budget.</string>
     <string name="shell_banner_dismiss">Hide</string>
+    <string name="shell_workspace_switcher_cd">Switch workspace</string>
+    <string name="shell_settings_cd">Settings</string>
+    <string name="shell_banner_title">Notice</string>
 
     <!-- ============ PHASE 3 — AppLock authenticator availability hints (MainActivity) ============ -->
     <string name="applock_hint_none_enrolled">No authentication method is enrolled on this device (strong biometric or screen lock) — enroll one from device settings and try again.</string>
