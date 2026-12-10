@@ -1429,7 +1429,7 @@ private fun CollapsibleReasoning(
     tagSuffix: String
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val wordCount = reasoning.trim().split(Regex("\s+")).count { it.isNotEmpty() }
+    val wordCount = reasoning.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(10.dp),
