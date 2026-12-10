@@ -298,6 +298,7 @@ fun ChatWorkspace(
             }
     }
 
+    // FUNCTIONAL CLOSURE (§5): the operational truth of "an LLM is usable":
     // lifecycle ENABLED **or** ACTIVE (the runtime promotes healthy resources
     // to ACTIVE — checking only ENABLED missed them) AND health not UNAVAILABLE
     // (an enabled-but-down resource is NOT operational).
@@ -375,8 +376,8 @@ fun ChatWorkspace(
             // LAYOUT CONTRACT (the input-acceptance fix): the timeline is
             // the WEIGHTED middle child — it takes exactly the space that
             // REMAINS between the header above and the composer below.
-            // (A non-weighted child measured with fillMaxSize would claim the
-            // FULL column height and lay the composer OUT OF BOUNDS —
+            // (A non-weighted child measured with fillMaxSize would claim
+            // the FULL column height and lay the composer OUT OF BOUNDS —
             // the reported defect: the chat screen accepted no input
             // because the field was pushed off-screen.)
             ConversationTimeline(
@@ -808,8 +809,8 @@ fun ChatWorkspace(
             // D-FIW-9 (continuation round 2): the edit mode — the SAME dialog
             // prefilled with the EXISTING definition; the confirm routes to
             // the ViewModel's updateAgent (version raise + catalog refresh +
-            // active-agent swap). A failed save keeps the dialog open with the
-            // fields intact — the edit is never silently lost.
+            // active-agent swap). A failed save keeps the dialog open with
+            // the fields intact — the edit is never silently lost.
             editTarget = editAgentTarget,
             onUpdateAgent = { agentId, name, role, description, systemPrompt, capabilities ->
                 onUpdateAgent(agentId, name, role, description, systemPrompt, capabilities)
