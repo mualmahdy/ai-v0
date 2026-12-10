@@ -183,9 +183,16 @@ class SettingsCategoriesTest {
         composeRule.onNodeWithTag("settings_cat_account").performClick()
         composeRule.waitForIdle()
         // The honest note (the app is fully local — no account system).
+        // PHASE 3 / R-L4: the note resolves from the SAME resource the
+        // surface renders (settings_cat_account_honest) — the values-en
+        // table added by Phase 3 makes the TEST locale (Robolectric's
+        // en-US default) render the ENGLISH note, so a hard-coded Arabic
+        // literal here would time out forever. Assertion strength UNCHANGED.
+        val accountHonestNote =
+            composeRule.activity.getString(com.example.R.string.settings_cat_account_honest)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule
-                .onAllNodes(androidx.compose.ui.test.hasText("لا يوجد ما يُضبط هنا", substring = true))
+                .onAllNodes(androidx.compose.ui.test.hasText(accountHonestNote, substring = true))
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }

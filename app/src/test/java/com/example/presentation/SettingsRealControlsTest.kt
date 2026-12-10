@@ -201,9 +201,18 @@ class SettingsRealControlsTest {
             .performScrollTo()
             .assertIsDisplayed()
         // The honest READY availability line.
+        // PHASE 3 / R-L4: the availability line resolves from the SAME
+        // resource the surface renders (settings_cat_privacy_lock_ready) —
+        // the values-en table added by Phase 3 makes the TEST locale
+        // (Robolectric's en-US default) render the ENGLISH line, so a
+        // hard-coded Arabic literal here would time out forever.
+        // Assertion strength UNCHANGED (the same honest-availability text
+        // the surface displays).
+        val lockReadyLine =
+            composeRule.activity.getString(com.example.R.string.settings_cat_privacy_lock_ready)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule
-                .onAllNodes(androidx.compose.ui.test.hasText("المصادقة متاحة", substring = true))
+                .onAllNodes(androidx.compose.ui.test.hasText(lockReadyLine, substring = true))
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
