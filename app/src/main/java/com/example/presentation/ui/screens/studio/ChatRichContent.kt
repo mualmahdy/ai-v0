@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.example.R
 
 /**
  * ============================================================================
@@ -372,7 +374,7 @@ private fun MathBlock(formula: String) {
                                 modifier = Modifier.widthIn(min = 160.dp)
                             )
                             Text(
-                                text = "تقريب يونيكود — البنية خارج المجموعة المدعومة للصف الحقيقي",
+                                text = stringResource(R.string.chat_rich_math_fallback_notice),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -428,9 +430,9 @@ private fun RichCodeBlock(language: String?, code: String) {
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(language ?: "كود", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
+                    Text(language ?: stringResource(R.string.chat_rich_code_label), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f))
                     IconButton(onClick = { clipboard.setText(AnnotatedString(code)) }) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "نسخ الكود", modifier = Modifier.padding(4.dp))
+                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.chat_rich_copy_code_cd), modifier = Modifier.padding(4.dp))
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -595,10 +597,11 @@ private fun RichChart(block: RichChatBlock.Chart) {
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.AccountTree, contentDescription = "مخطط بياني", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.AccountTree, contentDescription = stringResource(R.string.chat_rich_chart_cd), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (isLine) "مخطط خطي" else "مخطط أعمدة",
+                    if (isLine) stringResource(R.string.chat_rich_chart_line)
+                    else stringResource(R.string.chat_rich_chart_bar),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
