@@ -1,6 +1,8 @@
 package com.example
 
 import android.app.Application
+import com.example.application.language.AppLanguageController
+import com.example.infrastructure.preferences.LanguageSettingsDataStore
 import com.example.infrastructure.preferences.NavigationSettingsDataStore
 import com.example.presentation.di.AppContainer
 
@@ -74,5 +76,39 @@ class AiV0Application : Application() {
             dataStoreFile = java.io.File(filesDir, NavigationSettingsDataStore.FILE_NAME),
             scope = appContainer.applicationScope
         )
+    }
+
+    /**
+     * PHASE 3 (D-16 / OD-05) — the LANGUAGE policy store, owned by the
+     * Application exactly like the container and the navigation store
+     * (THE ownership rule this class enforces: process-lifetime resources
+     * are owned here, never by an Activity — one file-scoped DataStore,
+     * one owner per process, so an Activity recreation borrows the SAME
+     * instance and no second store on the same file can ever exist).
+     *
+     * Role per API level: on 24–32 this store IS the persisted manual
+     * language choice (no framework storage there); on 33+ the FRAMEWORK
+     * persists per-app locales (system storage owns the truth) and the
+     * controller reads the policy from it — this store is the API 24–32
+     * authority only. MainActivity's attachBaseContext does a one-time
+     * blocking read through the controller (the screenshot-protection
+     * precedent) — the store actor runs in the container's owned scope
+     * like every other chrome-policy store here.
+     */
+    val languageSettings: LanguageSettingsDataStore by lazy {
+        LanguageSettingsDataStore(
+            dataStoreFile = java.io.File(filesDir, LanguageSettingsDataStore.FILE_NAME),
+            scope = appContainer.applicationScope
+        )
+    }
+
+    /**
+     * PHASE 3 (D-16 / OD-05) — the app-language application controller
+     * (API 33+ official per-app language / API 24–32 compat mechanism —
+     * see its class doc). Process-owned for the same reason as every
+     * store above: the Activity borrows it, the Application owns it.
+     */
+    val appLanguageController: AppLanguageController by lazy {
+        AppLanguageController(this, languageSettings)
     }
 }

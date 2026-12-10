@@ -1,0 +1,55 @@
+    <!-- ==================================================================
+         PHASE 3 (D-16 / OD-05) — ENGLISH RESOURCES (Phase-3 keys).
+
+         English is a FULLY supported UI language, not a partial translation:
+         every user-facing string the app owns resolves here when the
+         effective app locale is English. Technical identifiers, protocol
+         values, file names and model output are intentionally NOT
+         translated anywhere (see the D-16 language policy).
+
+         NOTE: this file carries the PHASE-3 keys (the language-selection
+         UI, the display-format placeholders, the shell/AppLock extraction).
+         The translation of the PRE-EXISTING 210 strings (values/strings.xml
+         — navigation shell, Home, Projects, More, Settings, Health, etc.)
+         is the wave-extraction prerequisite (D-12: extraction precedes any
+         second-locale resources for those surfaces); it ships with the
+         extraction waves per the execution report's remaining-work map.
+         ================================================================== -->
+
+    <!-- ============ PHASE 3 (D-16/OD-06) — shared display format strings ============ -->
+    <string name="value_unknown">Unknown</string>
+    <string name="file_size_unit_b">%1$s B</string>
+    <string name="file_size_unit_kb">%1$s KB</string>
+    <string name="file_size_unit_mb">%1$s MB</string>
+    <string name="file_size_unit_gb">%1$s GB</string>
+
+    <!-- ============ PHASE 3 — language selection (System Default / العربية / English) ============ -->
+    <string name="settings_language_title">App language</string>
+    <string name="settings_language_current">Current language: %1$s</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_system_desc">The app follows the device language automatically</string>
+    <string name="settings_language_arabic">العربية</string>
+    <string name="settings_language_arabic_desc">Right-to-left interface</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_english_desc">Left-to-right interface</string>
+    <string name="settings_language_switch_note">Applies immediately — your session, project, workspace and current path are preserved.</string>
+
+    <!-- ============ PHASE 3 — Wave 1: shell (MainAppScreen + shared components) ============ -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_create">Create</string>
+    <string name="shell_bootstrap_failed">App bootstrap failed</string>
+    <string name="shell_bootstrap_phase">Status: %1$s</string>
+    <string name="shell_bootstrap_retry">Retry bootstrap</string>
+    <string name="shell_bootstrap_restart_hint">Or restart the app and try again</string>
+    <string name="shell_create_workspace">Create a new workspace</string>
+    <string name="shell_dialog_workspace_name_label">Workspace name</string>
+    <string name="shell_dialog_workspace_desc_label">Description (optional)</string>
+    <string name="shell_dialog_create_workspace_body">Creates a workspace with its own sandbox, files, knowledge base, memory and independent budget.</string>
+    <string name="shell_banner_dismiss">Hide</string>
+
+    <!-- ============ PHASE 3 — AppLock authenticator availability hints (MainActivity) ============ -->
+    <string name="applock_hint_none_enrolled">No authentication method is enrolled on this device (strong biometric or screen lock) — enroll one from device settings and try again.</string>
+    <string name="applock_hint_no_hardware">This device does not support biometric authentication, and no alternate screen lock is available.</string>
+    <string name="applock_hint_hardware_unavailable">The authentication device is currently unavailable — try again shortly.</string>
+    <string name="applock_hint_unsupported">The requested authentication combination is not supported on this device.</string>
+</resources>

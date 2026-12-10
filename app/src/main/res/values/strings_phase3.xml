@@ -1,0 +1,45 @@
+    <!-- ============ PHASE 3 (D-16/OD-06) — shared display format strings ============ -->
+    <!-- The localized placeholder for null/UNKNOWN display values — never a
+         fabricated zero (the honest-display rule). -->
+    <string name="value_unknown">غير معروف</string>
+    <!-- Localized file-size units (the number joins at the Compose seam). -->
+    <string name="file_size_unit_b">%1$s بايت</string>
+    <string name="file_size_unit_kb">%1$s ك.ب</string>
+    <string name="file_size_unit_mb">%1$s م.ب</string>
+    <string name="file_size_unit_gb">%1$s ج.ب</string>
+
+    <!-- ============ PHASE 3 — language selection (System Default / العربية / English) ============ -->
+    <string name="settings_language_title">لغة التطبيق</string>
+    <string name="settings_language_current">اللغة الحالية: %1$s</string>
+    <string name="settings_language_system">لغة النظام</string>
+    <string name="settings_language_system_desc">يتبع التطبيق لغة الجهاز تلقائياً</string>
+    <string name="settings_language_arabic">العربية</string>
+    <string name="settings_language_arabic_desc">واجهة من اليمين إلى اليسار</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_english_desc">واجهة من اليسار إلى اليمين</string>
+    <string name="settings_language_switch_note">يُطبَّق التغيير فوراً مع الحفاظ على جلستك ومشروعك ومساحة عملك ومسارك الحالي.</string>
+
+    <!-- ============ PHASE 3 — Wave 1: shell (MainAppScreen + shared components) ============ -->
+    <!-- Generic shared actions (the shared WorkspaceComponents confirm
+         dialog + the shell dialogs read from HERE — screen-scoped action
+         keys stay with their screens). -->
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_create">إنشاء</string>
+    <!-- Bootstrap failure gate (MainAppScreen). -->
+    <string name="shell_bootstrap_failed">فشل تجهيز التطبيق</string>
+    <string name="shell_bootstrap_phase">الحالة: %1$s</string>
+    <string name="shell_bootstrap_retry">إعادة محاولة التجهيز</string>
+    <string name="shell_bootstrap_restart_hint">أو أعد تشغيل التطبيق ثم جرّب مجدداً</string>
+    <!-- Workspace switcher (top bar) + create-workspace dialog. -->
+    <string name="shell_create_workspace">إنشاء مساحة عمل جديدة</string>
+    <string name="shell_dialog_workspace_name_label">اسم مساحة العمل</string>
+    <string name="shell_dialog_workspace_desc_label">الوصف (اختياري)</string>
+    <string name="shell_dialog_create_workspace_body">تنشئ مساحة عمل بملعب (Sandbox) وملفات وقاعدة معرفة وذاكرة وميزانية مستقلة.</string>
+    <string name="shell_banner_dismiss">إخفاء</string>
+
+    <!-- ============ PHASE 3 — AppLock authenticator availability hints (MainActivity) ============ -->
+    <string name="applock_hint_none_enrolled">لا يوجد أسلوب مصادقة مسجل على الجهاز (بصمة قوية أو قفل الشاشة) — سجّل أحدهما من إعدادات الجهاز ثم أعد المحاولة.</string>
+    <string name="applock_hint_no_hardware">الجهاز لا يدعم المصادقة الحيوية، ولا يوجد قفل شاشة بديل متاح.</string>
+    <string name="applock_hint_hardware_unavailable">جهاز المصادقة غير متاح حالياً — أعد المحاولة بعد قليل.</string>
+    <string name="applock_hint_unsupported">مزيج المصادقة المطلوب غير مدعوم على هذا الجهاز.</string>
+</resources>
