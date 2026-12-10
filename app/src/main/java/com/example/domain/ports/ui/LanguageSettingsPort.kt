@@ -28,4 +28,20 @@ interface LanguageSettingsPort {
 
     /** Persists the language policy. */
     suspend fun savePreference(preference: AppLanguagePreference)
+
+    /**
+     * SYNCHRONOUS policy snapshot — the ATTACH-TIME read contract.
+     *
+     * The API 24–32 compat path must read the persisted policy inside
+     * `attachBaseContext` BEFORE any composition and before any suspension
+     * point, so the application-layer controller needs a synchronous read
+     * through this DOMAIN contract (not a concrete infrastructure type —
+     * the layering rule: application depends on domain ports, never on
+     * DataStore adapters). This is a TIMING contract, not Android logic:
+     * no Android type appears here, and implementations decide HOW the
+     * synchronous read happens (the adapter fulfills it from its cached
+     * store — see LanguageSettingsDataStore's one-time blocking-read
+     * precedent).
+     */
+    fun blockingLoadPreference(): AppLanguagePreference
 }

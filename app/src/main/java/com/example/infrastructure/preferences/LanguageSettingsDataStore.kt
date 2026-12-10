@@ -66,8 +66,12 @@ class LanguageSettingsDataStore(
      * the same one-time blocking-read precedent as the screenshot-protection
      * flag in onCreate (DataStore keeps the file cached in memory after the
      * first read, so a recreate pays no I/O).
+     *
+     * Overrides the DOMAIN port contract (LanguageSettingsPort) so the
+     * application-layer controller depends on the port, not on this
+     * concrete adapter (the layering rule).
      */
-    fun blockingLoadPreference(): AppLanguagePreference = runBlocking {
+    override fun blockingLoadPreference(): AppLanguagePreference = runBlocking {
         runCatching { preference.first() }.getOrDefault(AppLanguagePreference.SYSTEM)
     }
 

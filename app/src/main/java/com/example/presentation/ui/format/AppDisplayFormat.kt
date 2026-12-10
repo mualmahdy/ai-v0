@@ -162,15 +162,26 @@ object AppDisplayFormatters {
     // File sizes (localized units join the number at the Compose seam)
     // ------------------------------------------------------------------
 
-    /** The number of a file-size display (locale digits + grouping). */
+    /**
+     * The number of a file-size display (locale digits + grouping).
+     *
+     * The number DIVIDES by the SAME binary threshold the tier picks
+     * ([fileSizeUnitTier]) — every tier entry boundary (1024 B, 1,048,576
+     * B, 1,073,741,824 B) renders 1 of its unit: 1024 bytes = "1" KB,
+     * 1,048,576 bytes = "1" MB. The KB tier was a REAL bug before the
+     * fix: the tier classified 1024..1,048,575 bytes as KB while this
+     * formatter fell into the raw-byte `else` branch and rendered the
+     * un-divided byte count under a "KB" unit label.
+     */
     fun formatFileSizeNumber(bytes: Long, locale: Locale): String {
         val value = when {
             bytes >= 1_073_741_824 -> bytes / 1_073_741_824.0
             bytes >= 1_048_576 -> bytes / 1_048_576.0
+            bytes >= 1024 -> bytes / 1024.0
             else -> bytes.toDouble()
         }
         val digits = when {
-            bytes >= 1_048_576 -> 1
+            bytes >= 1024 -> 1
             else -> 0
         }
         val nf = java.text.NumberFormat.getNumberInstance(locale)

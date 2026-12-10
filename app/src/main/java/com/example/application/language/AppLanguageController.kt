@@ -5,7 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.os.LocaleList
 import com.example.domain.core.ui.AppLanguagePreference
-import com.example.infrastructure.preferences.LanguageSettingsDataStore
+import com.example.domain.ports.ui.LanguageSettingsPort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,19 +28,24 @@ import kotlinx.coroutines.withContext
  *   (this app's MainActivity is a FragmentActivity because BiometricPrompt
  *   requires a fragment host — D-16 explicitly forbids changing that
  *   inheritance or the AppLock mechanism for language): the choice is
- *   persisted in the process-owned [LanguageSettingsDataStore] and applied
- *   by MainActivity's attachBaseContext configuration wrapping; the caller
- *   recreates the Activity (the controller tells it via the return flag)
- *   so the new configuration takes effect.
+ *   persisted in the app-owned policy store (the [LanguageSettingsPort]
+ *   DOMAIN contract — application NEVER depends on the concrete
+ *   infrastructure adapter; the Application composition root wires the
+ *   real implementation) and applied by MainActivity's attachBaseContext
+ *   configuration wrapping; the caller recreates the Activity (the
+ *   controller tells it via the return flag) so the new configuration takes
+ *   effect. The port's blockingLoadPreference is the DOMAIN-owned
+ *   attach-time synchronous read contract (a timing contract — no Android
+ *   logic in the domain interface).
  *
  * ONE read path for the UI (both levels): [currentPreference] reads the
  * framework's app locales on 33+ (the OS storage is the authority there —
  * including changes made from system settings) and the DataStore policy on
- * 24–32. The policy store keeps NO authority on 33+ (two authorities would
- * drift); it exists because 24–32 has no framework storage.
+ * 24-32. The policy store keeps NO authority on 33+ (two authorities would
+ * drift); it exists because 24-32 has no framework storage.
  *
  * STATE SAFETY (D-16): switching goes through Activity recreation on BOTH
- * paths — the framework's own on 33+, the caller's on 24–32. ViewModels
+ * paths — the framework's own on 33+, the caller's on 24-32. ViewModels
  * (sessions, workspace, project, studio runtime) and the saved-state back
  * stack survive recreation, so the session/project/workspace/screen path
  * are NOT lost. In-flight conversation streams live in StudioViewModel —
@@ -48,7 +53,7 @@ import kotlinx.coroutines.withContext
  */
 class AppLanguageController(
     private val appContext: Context,
-    private val policyStore: LanguageSettingsDataStore
+    private val policyStore: LanguageSettingsPort
 ) {
 
     /**
