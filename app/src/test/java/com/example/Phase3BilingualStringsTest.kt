@@ -28,6 +28,8 @@ import java.util.Locale
  *    consumed by the shell surfaces + the Settings language category)
  *    resolves in BOTH locales — the D-12 rule honored per surface: an
  *    extracted surface's second-locale resources ship WITH its wave;
+ *  - every WAVE-2 chat key (the studio cluster) resolves in BOTH locales and
+ *    is genuinely translated (test 5) — the D-12 rule for the chat wave;
  *  - every string that carries positional format arguments in ONE locale
  *    carries the SAME argument set in the other (a mixed-argument copy
  *    would crash or garble at runtime);
@@ -84,8 +86,8 @@ class Phase3BilingualStringsTest {
         "shell_bootstrap_restart_hint",
         "shell_create_workspace", "shell_dialog_workspace_name_label",
         "shell_dialog_workspace_desc_label", "shell_dialog_create_workspace_body",
-        "shell_banner_dismiss", "shell_workspace_switcher_cd", "shell_settings_cd",
-        "shell_banner_title",
+        "shell_banner_dismiss", "shell_workspace_switcher_cd",
+        "shell_settings_cd", "shell_banner_title",
         // MainActivity's AppLock availability hints.
         "applock_hint_none_enrolled", "applock_hint_no_hardware",
         "applock_hint_hardware_unavailable", "applock_hint_unsupported"
@@ -243,5 +245,35 @@ class Phase3BilingualStringsTest {
         // No fabricated zero in the placeholder itself.
         assertTrue(!arabic.contains("0"))
         assertTrue(!english.contains("0"))
+    }
+
+    // ------------------------------------------------------------------
+    // 5. WAVE 2 (the studio cluster) — D-12 per-surface rule: the extracted
+    //    chat surfaces' EN resources ship WITH the wave. Every chat_* key
+    //    resolves in BOTH locales and carries a real EN translation (none
+    //    of the wave-2 keys is an intentional endonym/identical pair).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `every WAVE-2 chat key resolves in both locales and is genuinely translated`() {
+        val fieldNames = com.example.R.string::class.java.fields.map { it.name }
+        val chatKeys = fieldNames.filter { it.startsWith("chat_") }
+        assertTrue(
+            "the wave-2 studio-cluster table must be present (found ${chatKeys.size} chat_* keys)",
+            chatKeys.size >= 250
+        )
+        chatKeys.forEach { name ->
+            val resId = id(name)
+            assertTrue("'$name' must be a string resource", resId != 0)
+            val arabic = arContext.getString(resId)
+            val english = enContext.getString(resId)
+            assertTrue("'$name' must resolve non-empty in AR", arabic.isNotEmpty())
+            assertTrue("'$name' must resolve non-empty in EN", english.isNotEmpty())
+            assertNotEquals(
+                "'$name' must carry a real EN translation (got the AR fallback: '$english')",
+                arabic,
+                english
+            )
+        }
     }
 }
