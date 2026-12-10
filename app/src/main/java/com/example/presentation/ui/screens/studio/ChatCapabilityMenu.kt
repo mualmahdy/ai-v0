@@ -63,9 +63,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.extension.McpServerDescriptor
 import com.example.domain.core.extension.SkillManifest
 import com.example.domain.core.provider.HealthStatus
@@ -134,7 +136,7 @@ fun ChatCapabilityMenu(
                 .verticalScroll(rememberScrollState())
         ) {
             Text(
-                text = "القدرات",
+                text = stringResource(R.string.chat_capmenu_hub_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 10.dp)
@@ -158,7 +160,7 @@ fun ChatCapabilityMenu(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("جارٍ التنفيذ…", style = MaterialTheme.typography.labelMedium)
+                    Text(stringResource(R.string.chat_capmenu_invoking_label), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
@@ -207,7 +209,7 @@ private fun CapabilityRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (item.status == ChatCapabilityStatus.PLANNED) {
-                        "${item.title} — قريباً"
+                        stringResource(R.string.chat_capmenu_planned_suffix, item.title)
                     } else {
                         item.title
                     },
@@ -233,7 +235,7 @@ private fun CapabilityRow(
             if (item.isDegraded && clickable) {
                 Icon(
                     Icons.Default.WarningAmber,
-                    contentDescription = "متاح بنمط تراجعي",
+                    contentDescription = stringResource(R.string.chat_capmenu_degraded_cd),
                     tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(16.dp)
                 )
@@ -279,9 +281,9 @@ fun ChatSearchSheet(
     var query by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("search_sheet")) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-            Text("بحث ذكي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_capmenu_search_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "بحث متعدد المصادر مع ترتيب ومراجع — النتيجة تظهر داخل المحادثة.",
+                stringResource(R.string.chat_capmenu_search_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -289,7 +291,7 @@ fun ChatSearchSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("عن ماذا تبحث؟") },
+                placeholder = { Text(stringResource(R.string.chat_capmenu_search_query_hint)) },
                 modifier = Modifier.fillMaxWidth().testTag("search_query_field")
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -303,9 +305,9 @@ fun ChatSearchSheet(
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("تشغيل البحث")
+                    Text(stringResource(R.string.chat_capmenu_run_search))
                 }
-                TextButton(onClick = onDismiss) { Text("إلغاء") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         }
     }
@@ -324,12 +326,12 @@ fun ChatKnowledgeSheet(
     var query by remember { mutableStateOf("") }
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag("knowledge_sheet")) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 20.dp)) {
-            Text("استرجاع من قاعدة المعرفة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_capmenu_knowledge_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 if (documentCount > 0) {
-                    "بحث في $documentCount مستنداً مفهرساً — النتيجة تظهر داخل المحادثة."
+                    stringResource(R.string.chat_capmenu_knowledge_indexed, documentCount)
                 } else {
-                    "لا توجد مستندات مفهرسة بعد."
+                    stringResource(R.string.chat_capmenu_knowledge_empty)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -338,7 +340,7 @@ fun ChatKnowledgeSheet(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("ما الذي تريد استرجاعه من المعرفة؟") },
+                placeholder = { Text(stringResource(R.string.chat_capmenu_knowledge_query_hint)) },
                 modifier = Modifier.fillMaxWidth().testTag("knowledge_query_field")
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -352,9 +354,9 @@ fun ChatKnowledgeSheet(
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                         Spacer(modifier = Modifier.width(6.dp))
                     }
-                    Text("تشغيل الاسترجاع")
+                    Text(stringResource(R.string.chat_capmenu_run_knowledge))
                 }
-                TextButton(onClick = onDismiss) { Text("إلغاء") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         }
     }
@@ -384,16 +386,16 @@ fun ChatSkillBrowserSheet(
                 .padding(bottom = 20.dp)
                 .heightIn(max = 520.dp)
         ) {
-            Text("المهارات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_capmenu_skills_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "مهارات مسجلة فعلياً — التنفيذ عبر مسار الأدوات المحكوم.",
+                stringResource(R.string.chat_capmenu_skills_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             if (skills.isEmpty()) {
                 Text(
-                    "لا توجد مهارات مفعّلة حالياً.",
+                    stringResource(R.string.chat_capmenu_skills_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -492,7 +494,7 @@ private fun SkillRunCard(
                         enabled = !isInvoking,
                         modifier = Modifier.testTag("btn_run_skill_${skill.id}")
                     ) {
-                        Text("تشغيل المهارة")
+                        Text(stringResource(R.string.chat_capmenu_run_skill))
                     }
                 }
             }
@@ -523,16 +525,16 @@ fun ChatToolBrowserSheet(
                 .padding(bottom = 20.dp)
                 .heightIn(max = 520.dp)
         ) {
-            Text("الأدوات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_capmenu_tools_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "أدوات مسجلة فعلياً — التنفيذ عبر بوابة القبول والتفويض نفسها.",
+                stringResource(R.string.chat_capmenu_tools_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             if (tools.isEmpty()) {
                 Text(
-                    "لا توجد أدوات مسجلة حالياً.",
+                    stringResource(R.string.chat_capmenu_tools_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -613,7 +615,7 @@ private fun ToolRunCard(
                         enabled = !isInvoking,
                         modifier = Modifier.testTag("btn_run_tool_${tool.name}")
                     ) {
-                        Text("تنفيذ الأداة")
+                        Text(stringResource(R.string.chat_capmenu_run_tool))
                     }
                 }
             }
@@ -638,7 +640,7 @@ private fun TypedParameterField(
     isError: Boolean
 ) {
     val type = parameter.type.lowercase().trim()
-    val requiredMarker = if (parameter.isRequired) " (مطلوب)" else " (اختياري)"
+    val requiredMarker = if (parameter.isRequired) stringResource(R.string.chat_capmenu_param_required) else stringResource(R.string.chat_capmenu_param_optional)
     val label = parameter.name + requiredMarker
 
     when {
@@ -732,8 +734,8 @@ private fun TypedParameterField(
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
-                label = { Text("$label — ${if (type == "object") "كائن JSON" else "مصفوفة JSON"}") },
-                placeholder = { Text(if (type == "object") """{"key": "value"}""" else """["a", "b"]""") },
+                label = { Text("$label — ${if (type == "object") stringResource(R.string.chat_capmenu_json_object_type) else stringResource(R.string.chat_capmenu_json_array_type)}") },
+                placeholder = { Text(if (type == "object") ""{"key": "value"}"" else ""["a", "b"]"") },
                 isError = isError,
                 minLines = 2,
                 modifier = Modifier
@@ -788,16 +790,16 @@ fun ChatMcpBrowserSheet(
                 .padding(bottom = 20.dp)
                 .heightIn(max = 560.dp)
         ) {
-            Text("خوادم MCP", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_capmenu_mcp_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "أدوات الخادم تظهر بعد اتصال ناجح (مصافحة فعلية) — الحالة معروضة كما هي.",
+                stringResource(R.string.chat_capmenu_mcp_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             if (servers.isEmpty()) {
                 Text(
-                    "لا توجد خوادم MCP مسجلة.",
+                    stringResource(R.string.chat_capmenu_mcp_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -852,10 +854,10 @@ private fun McpServerCard(
                     Text(server.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         when {
-                            !server.isEnabled -> "معطّل"
+                            !server.isEnabled -> stringResource(R.string.chat_capmenu_mcp_status_disabled)
                             server.health == HealthStatus.HEALTHY ->
-                                "متصل — ${server.exposedTools.size} أداة متاحة"
-                            else -> "غير متصل — يتطلب اتصالاً (مصافحة) لاكتشاف الأدوات"
+                                stringResource(R.string.chat_capmenu_mcp_status_connected, server.exposedTools.size)
+                            else -> stringResource(R.string.chat_capmenu_mcp_status_disconnected)
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -870,7 +872,7 @@ private fun McpServerCard(
                         if (isDiscovering) {
                             CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("الاتصال")
+                            Text(stringResource(R.string.chat_capmenu_mcp_connect))
                         }
                     }
                 }
@@ -902,7 +904,7 @@ private fun McpServerCard(
                                 argsJson = it
                                 argsError = null
                             },
-                            placeholder = { Text("""وسائط JSON (اختياري) — مثال: {"query": "…"}""") },
+                            placeholder = { Text(stringResource(R.string.chat_capmenu_mcp_args_hint)) },
                             isError = argsError != null,
                             modifier = Modifier.fillMaxWidth().testTag("mcp_args_${mcpTool.name}")
                         )
@@ -931,7 +933,7 @@ private fun McpServerCard(
                             enabled = !isInvoking,
                             modifier = Modifier.testTag("btn_run_mcp_${mcpTool.name}")
                         ) {
-                            Text("استدعاء")
+                            Text(stringResource(R.string.chat_capmenu_mcp_invoke))
                         }
                     }
                 }
