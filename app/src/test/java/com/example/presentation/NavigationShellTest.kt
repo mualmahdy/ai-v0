@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.example.R
 import com.example.presentation.di.ActivityViewModelFactory
 import com.example.presentation.di.AgentsViewModelFactory
 import com.example.presentation.di.AppContainer
@@ -764,9 +765,17 @@ class NavigationShellTest {
             composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
         }
         // THE CONTRACT (degree 1 of the back ladder): the layer's own
-        // dismiss affordance («إلغاء") closes the DIALOG alone — the
-        // underlying destination is not popped and not replaced.
-        composeRule.onNodeWithText("إلغاء").performClick()
+        // dismiss affordance (the localized action_cancel — «إلغاء» /
+        // «Cancel») closes the DIALOG alone — the underlying destination
+        // is not popped and not replaced. R-L4 (Phase 3, wave 1): the
+        // shared ConfirmDialog's cancel label moved from the inline
+        // literal to the action_cancel resource, so the test locates the
+        // SAME real affordance through the SAME resource the dialog
+        // renders — no assertion weakened (the node must still exist
+        // and clicking it must still close the dialog).
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.action_cancel)
+        ).performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isEmpty()
         }
