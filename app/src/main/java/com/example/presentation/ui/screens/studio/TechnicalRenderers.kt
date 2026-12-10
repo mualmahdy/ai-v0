@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -229,7 +231,7 @@ object MathTypesetter {
                     "sum", "prod", "int" -> {
                         usedStructural = true
                         val glyph = when (command) {
-                            "sum" -> "\u2211"; "prod" -> "\u220f"; else -> "\u222b"
+                            "sum" to "\u2211"; "prod" to "\u220f"; else to "\u222b"
                         }
                         var node: MathNode = MathNode.Atom(glyph)
                         if (index < chars.size && chars[index] == '_') {
@@ -587,7 +589,7 @@ fun LineChartRenderer(points: List<ChartPoint>, modifier: Modifier = Modifier) {
 fun ChartDataFallback(points: List<ChartPoint>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "بيانات غير قابلة للرسم — عرض جدولي صادق:",
+            text = stringResource(R.string.chat_tech_chart_fallback_title),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -631,7 +633,7 @@ object DiagramParser {
      * rendered top-down — the mobile constraint is documented).
      */
     private val EDGE = Regex(
-        "^([\\p{L}\\p{N}_.\\- ]{1,30}?)\\s*-{2,3}\\s*(?:\\[?([^\\]]{1,30}?)\\]?)?-{0,2}>?\\s*([\\p{L}\\p{N}_.\\- ]{1,30}?)$"
+        "^([\\p{L}\\p{N}_.\\- ]{1,30}?)\\s*-{2,3}\\s*(?:\\[?([^\\]]{1,30}?)\\]?)-{0,2}>?\\s*([\\p{L}\\p{N}_.\\- ]{1,30}?)$"
     )
 
     fun parse(source: String): List<DiagramEdgeLabeled> = source.lines()
@@ -685,7 +687,7 @@ fun DiagramRenderer(edges: List<DiagramEdgeLabeled>, rawSource: String) {
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text(
-                    "تعذر عرض المخطط (بنية غير مدعومة) — المصدر الأصلي:",
+                    stringResource(R.string.chat_tech_diagram_fallback_title),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -777,7 +779,7 @@ object BidiSanitizer {
 
     /** Technical runs (paths, URLs, code identifiers) that must stay LTR. */
     private val LTR_RUN = Regex(
-        "([a-zA-Z0-9_./:\\\\@#?&=%+\\-]{2,})"
+        "([a-zA-Z0-9_./:\\@#?&=%+\-]{2,})"
     )
 
     /**
