@@ -24,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 
 /**
  * ============================================================================
@@ -50,9 +52,9 @@ fun ChatEmptyState(
     // Honest starter actions: they only prefill the composer — the user
     // stays in control of the actual send.
     val starters = listOf(
-        "لخّص لي موضوعاً أتعلمه",
-        "اكتب لي خطة عمل لمشروع صغير",
-        "اشرح لي فكرة برمجية ببساطة"
+        stringResource(R.string.chat_empty_starter_summarize),
+        stringResource(R.string.chat_empty_starter_plan),
+        stringResource(R.string.chat_empty_starter_explain)
     )
 
     Column(
@@ -78,14 +80,14 @@ fun ChatEmptyState(
         }
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "كيف أساعدك؟",
+            text = stringResource(R.string.chat_empty_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "اكتب رسالتك للبدء، أو جرّب إحدى البدايات التالية:",
+            text = stringResource(R.string.chat_empty_subtitle),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -131,7 +133,7 @@ fun ChatEmptyState(
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("استئناف جلسة سابقة")
+                Text(stringResource(R.string.chat_empty_resume_session))
             }
         }
     }
