@@ -126,6 +126,12 @@ import com.example.presentation.viewmodel.MainViewModel
  *     surface;
  *   - Global diagnostic banner + snackbar error surfaces in ONE place,
  *     each fed from its owning feature's own channel.
+ *
+ * PHASE 3 (D-12/D-16, wave 1): every shell-owned literal reads from the
+ * resources now (strings_phase3 — full AR/EN parity) so the shell renders
+ * completely in the effective UI language; string-bearing state that
+ * OTHER features own (error/banners messages) stays with its owner and
+ * extracts in its own wave.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -744,9 +750,11 @@ fun MainAppScreen(
  * GAP-23 (Design Closure 2026) — full-screen honest bootstrap-failure gate.
  * Rendered INSTEAD of the app shell when the startup state machine ended in
  * `Failed`: the phase label, the machine-readable failure message (with its
- * actionable Arabic guidance), and an idempotent retry. No navigation, no
+ * actionable guidance), and an idempotent retry. No navigation, no
  * workspace switcher — the app does not offer functionality its substrate
- * could not guarantee.
+ * could not guarantee. (Phase 3 / D-16: the gate's own chrome reads from
+ * strings_phase3 — the failure MESSAGE itself stays with its owning
+ * bootstrap state machine until its wave.)
  */
 @Composable
 private fun BootstrapFailureGate(
@@ -770,14 +778,14 @@ private fun BootstrapFailureGate(
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "فشل تجهيز التطبيق",
+            text = stringResource(com.example.R.string.shell_bootstrap_failed),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.error
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "الحالة: $phaseLabel",
+            text = stringResource(com.example.R.string.shell_bootstrap_phase, phaseLabel),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -795,11 +803,11 @@ private fun BootstrapFailureGate(
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("إعادة محاولة التجهيز")
+            Text(stringResource(com.example.R.string.shell_bootstrap_retry))
         }
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(onClick = onRetry) {
-            Text("أو أعد تشغيل التطبيق ثم جرّب مجدداً")
+            Text(stringResource(com.example.R.string.shell_bootstrap_restart_hint))
         }
     }
 }
@@ -1227,7 +1235,7 @@ private fun WorkspaceTopBar(
                         )
                         Icon(
                             Icons.Default.ArrowDropDown,
-                            contentDescription = "تبديل مساحة العمل",
+                            contentDescription = stringResource(com.example.R.string.shell_workspace_switcher_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1278,7 +1286,10 @@ private fun WorkspaceTopBar(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إنشاء مساحة عمل جديدة", color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = stringResource(com.example.R.string.shell_create_workspace),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         },
                         onClick = {
@@ -1305,7 +1316,7 @@ private fun WorkspaceTopBar(
             ) {
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = "الإعدادات",
+                    contentDescription = stringResource(com.example.R.string.shell_settings_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1333,10 +1344,14 @@ private fun DismissibleInfoBanner(
             modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 0.dp, bottom = 0.dp)
         ) {
             Box(modifier = Modifier.weight(1f)) {
-                DiagnosticBanner(title = "تنبيه", message = message, isDegraded = isDegraded)
+                DiagnosticBanner(
+                    title = stringResource(com.example.R.string.shell_banner_title),
+                    message = message,
+                    isDegraded = isDegraded
+                )
             }
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("btn_dismiss_banner")) {
-                Text("إخفاء")
+                Text(stringResource(com.example.R.string.shell_banner_dismiss))
             }
         }
     }
@@ -1399,24 +1414,29 @@ private fun CreateWorkspaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء مساحة عمل جديدة", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = stringResource(com.example.R.string.shell_create_workspace),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم مساحة العمل") },
+                    label = { Text(stringResource(com.example.R.string.shell_dialog_workspace_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("new_workspace_name")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("الوصف (اختياري)") },
+                    label = { Text(stringResource(com.example.R.string.shell_dialog_workspace_desc_label)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "تنشئ مساحة عمل بملعب (Sandbox) وملفات وقاعدة معرفة وذاكرة وميزانية مستقلة.",
+                    text = stringResource(com.example.R.string.shell_dialog_create_workspace_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1427,10 +1447,17 @@ private fun CreateWorkspaceDialog(
                 onClick = { onConfirm(name.trim(), description.trim()) },
                 enabled = name.isNotBlank()
             ) {
-                Text("إنشاء", fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(com.example.R.string.action_create),
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(com.example.R.string.action_cancel))
+            }
+        }
     )
 }
 
