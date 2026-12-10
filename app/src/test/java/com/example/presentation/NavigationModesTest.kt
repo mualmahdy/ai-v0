@@ -662,15 +662,23 @@ class NavigationModesTest {
         // not a navigation system.
         composeRule.onNodeWithTag("nav_tab_projects").performClick()
         awaitTag("projects_screen")
+        // PHASE 3 / R-L4: the destination label now resolves from the SAME
+        // resource the shell renders (nav_projects) — the values-en table
+        // added by Phase 3 makes the TEST locale (Robolectric's en-US
+        // default) render the ENGLISH label, so a hard-coded Arabic literal
+        // here would time out forever. The assertion strength is UNCHANGED:
+        // it pins the taxonomy's own label text, read from the resource the
+        // production code displays.
+        val projectsLabel = composeRule.activity.getString(com.example.R.string.nav_projects)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             val node = composeRule
                 .onAllNodesWithTag("secondary_context_destination")
                 .fetchSemanticsNodes()
                 .firstOrNull()
-            node != null && node.collectTexts().any { it.contains("المشاريع") }
+            node != null && node.collectTexts().any { it.contains(projectsLabel) }
         }
         // THE CONTEXTUAL CONTRACT: the panel's destination row carries
-        // the projects label (the taxonomy's own Arabic wording).
+        // the projects label (the taxonomy's own wording).
         val rowTexts = composeRule
             .onAllNodesWithTag("secondary_context_destination")
             .fetchSemanticsNodes()
@@ -678,7 +686,7 @@ class NavigationModesTest {
             .collectTexts()
         assertTrue(
             "the panel must show the projects destination label, got: $rowTexts",
-            rowTexts.any { it.contains("المشاريع") }
+            rowTexts.any { it.contains(projectsLabel) }
         )
     }
 
