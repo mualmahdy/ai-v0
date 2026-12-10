@@ -1,0 +1,247 @@
+package com.example
+
+import android.content.Context
+import android.content.res.Configuration
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.Locale
+
+/**
+ * ============================================================================
+ * Phase3BilingualStringsTest — the AR/EN resource parity contract
+ * (Phase 3 — D-16 / D-12)
+ * ============================================================================
+ *
+ * English is a FULLY supported UI language (D-16), so the bilingual contract
+ * must hold per-surface exactly where the extraction waves landed:
+ *
+ *  - every PHASE-3 key (the language-selection UI, the display-format
+ *    placeholders, the shell/AppLock extraction) resolves in BOTH locales,
+ *    and is genuinely translated (AR != EN) EXCEPT the documented endonym
+ *    rule (العربية / English render as their OWN names in both locales);
+ *  - every WAVE-1 shell key translated in this wave (the pre-existing keys
+ *    consumed by the shell surfaces + the Settings language category)
+ *    resolves in BOTH locales — the D-12 rule honored per surface: an
+ *    extracted surface's second-locale resources ship WITH its wave;
+ *  - every string that carries positional format arguments in ONE locale
+ *    carries the SAME argument set in the other (a mixed-argument copy
+ *    would crash or garble at runtime);
+ *  - the honest unknown placeholder (value_unknown) exists in both locales —
+ *    the null-display contract of the formatting layer's Compose seam.
+ */
+@RunWith(RobolectricTestRunner::class)
+class Phase3BilingualStringsTest {
+
+    private val appContext: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    /** A context whose resource resolution pins the given locale. */
+    private fun contextFor(locale: Locale): Context =
+        appContext.createConfigurationContext(Configuration().apply { setLocale(locale) })
+
+    // values/ IS the Arabic default; an explicit non-en locale guarantees the
+    // default table (never values-en).
+    private val arContext get() = contextFor(Locale("ar"))
+    private val enContext get() = contextFor(Locale("en"))
+
+    private fun id(name: String): Int =
+        appContext.resources.getIdentifier(name, "string", appContext.packageName)
+
+    private fun ar(name: String): String {
+        val resId = id(name)
+        assertTrue("the AR default table must define '$name'", resId != 0)
+        return arContext.getString(resId)
+    }
+
+    private fun en(name: String): String {
+        val resId = id(name)
+        assertTrue("the EN table must define '$name'", resId != 0)
+        return enContext.getString(resId)
+    }
+
+    // ------------------------------------------------------------------
+    // 1. The PHASE-3 contract keys (values/strings_phase3.xml + values-en)
+    // ------------------------------------------------------------------
+
+    private val phase3Keys = listOf(
+        // Shared display-format strings (OD-06).
+        "value_unknown",
+        "file_size_unit_b", "file_size_unit_kb", "file_size_unit_mb", "file_size_unit_gb",
+        // Language selection (OD-05 — the Settings category).
+        "settings_language_title", "settings_language_current",
+        "settings_language_system", "settings_language_system_desc",
+        "settings_language_arabic", "settings_language_arabic_desc",
+        "settings_language_english", "settings_language_english_desc",
+        "settings_language_switch_note",
+        // Wave 1: the shell (MainAppScreen + the shared components).
+        "action_cancel", "action_create",
+        "shell_bootstrap_failed", "shell_bootstrap_phase", "shell_bootstrap_retry",
+        "shell_bootstrap_restart_hint",
+        "shell_create_workspace", "shell_dialog_workspace_name_label",
+        "shell_dialog_workspace_desc_label", "shell_dialog_create_workspace_body",
+        "shell_banner_dismiss", "shell_workspace_switcher_cd", "shell_settings_cd",
+        "shell_banner_title",
+        // MainActivity's AppLock availability hints.
+        "applock_hint_none_enrolled", "applock_hint_no_hardware",
+        "applock_hint_hardware_unavailable", "applock_hint_unsupported"
+    )
+
+    /** The endonym rule: these render as their OWN names in BOTH locales. */
+    private val intentionallyIdentical = setOf(
+        "settings_language_arabic",   // العربية everywhere
+        "settings_language_english"   // English everywhere
+    )
+
+    @Test
+    fun `every PHASE-3 key resolves in both locales and is genuinely translated`() {
+        phase3Keys.forEach { key ->
+            val arabic = ar(key)
+            val english = en(key)
+            assertTrue("'$key' must resolve non-empty in AR", arabic.isNotEmpty())
+            assertTrue("'$key' must resolve non-empty in EN", english.isNotEmpty())
+            if (key !in intentionallyIdentical) {
+                assertNotEquals(
+                    "'$key' must carry a real EN translation (got the AR fallback: '$english')",
+                    arabic,
+                    english
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `the endonym rule - العربية and English render as their own names in both locales`() {
+        assertEquals("العربية", ar("settings_language_arabic"))
+        assertEquals("العربية", en("settings_language_arabic"))
+        assertEquals("English", ar("settings_language_english"))
+        assertEquals("English", en("settings_language_english"))
+    }
+
+    // ------------------------------------------------------------------
+    // 2. The WAVE-1 shell translation (the pre-existing keys consumed by the
+    //    shell surfaces + the Settings language category — D-12: the
+    //    extracted surface's EN resources ship with its wave)
+    // ------------------------------------------------------------------
+
+    private val wave1ShellKeys = listOf(
+        // The ONE destination taxonomy (TopLevelDestinations).
+        "nav_home", "nav_chat", "nav_projects", "nav_activity", "nav_more",
+        // Top bar (workspace switcher + status chip).
+        "topbar_workspace_fallback", "topbar_active_intelligence",
+        "topbar_no_active_intelligence", "topbar_enabled_resources",
+        "topbar_no_project", "topbar_project_subtitle",
+        // Shell chrome affordances (Step 2 components).
+        "bottom_nav_hide", "bottom_nav_recall",
+        "sidebar_collapse", "sidebar_expand", "sidebar_compact_presentation",
+        // Secondary panel.
+        "secondary_panel_workspace", "secondary_panel_project", "secondary_panel_no_project",
+        "secondary_panel_current_screen", "secondary_panel_context_section",
+        "secondary_panel_pinned_section", "secondary_panel_pinned_empty",
+        "secondary_panel_expand", "secondary_panel_collapse",
+        // Navigation settings (the frozen three modes, D-14).
+        "navigation_mode_title", "nav_mode_bottom", "nav_mode_bottom_desc",
+        "nav_mode_side", "nav_mode_side_desc", "nav_mode_adaptive", "nav_mode_adaptive_desc",
+        "navigation_lock_taskbar", "navigation_lock_taskbar_summary",
+        "navigation_primary_collapse", "navigation_primary_collapse_summary",
+        "navigation_secondary_enable", "navigation_secondary_enable_summary",
+        "navigation_secondary_collapse", "navigation_secondary_collapse_summary",
+        // "More" — the three groups and their cards (D-15).
+        "more_group_workspace", "more_group_workspace_hint",
+        "more_group_intelligence", "more_group_intelligence_hint",
+        "more_group_governance", "more_group_governance_hint",
+        "more_stats_enabled", "more_stats_registered", "more_stats_providers",
+        "more_tasks_title", "more_tasks_desc", "more_files_title", "more_files_desc",
+        "more_knowledge_title", "more_knowledge_desc", "more_providers_title",
+        "more_providers_desc", "more_decision_title", "more_decision_desc",
+        "more_radar_title", "more_radar_desc", "more_explorer_title", "more_explorer_desc",
+        "more_governance_title", "more_governance_desc", "more_health_title",
+        "more_health_desc", "more_extensions_title", "more_extensions_desc",
+        "more_settings_title", "more_settings_desc",
+        // The Settings surface touched by the language category (3.3).
+        "settings_cat_account", "settings_cat_account_honest",
+        "settings_cat_privacy", "settings_cat_privacy_body",
+        "settings_cat_privacy_screenshot_title", "settings_cat_privacy_screenshot_label",
+        "settings_cat_privacy_screenshot_hint", "settings_cat_privacy_lock_title",
+        "settings_cat_privacy_lock_summary", "settings_cat_privacy_lock_ready",
+        "settings_cat_privacy_lock_not_ready", "settings_cat_privacy_lock_mode_immediate",
+        "settings_cat_privacy_lock_mode_timeout", "settings_cat_privacy_lock_instant_note",
+        "settings_cat_privacy_lock_timeout_label", "settings_cat_privacy_lock_timeout_s30",
+        "settings_cat_privacy_lock_timeout_m1", "settings_cat_privacy_lock_timeout_m5",
+        "settings_cat_privacy_lock_timeout_m15",
+        "settings_cat_appearance", "settings_cat_appearance_theme_title",
+        "settings_cat_appearance_theme_system", "settings_cat_appearance_theme_light",
+        "settings_cat_appearance_theme_dark",
+        "settings_cat_navigation", "settings_cat_language", "settings_cat_chat_ai",
+        "settings_cat_network", "settings_cat_workspace",
+        "settings_cat_budget", "settings_cat_budget_body", "settings_cat_budget_open",
+        "settings_cat_budget_open_ledger",
+        "settings_cat_providers", "settings_cat_providers_body", "settings_cat_providers_open",
+        "settings_cat_tools", "settings_cat_tools_body", "settings_cat_tools_open",
+        "settings_cat_data", "settings_cat_data_honest", "settings_cat_about"
+    )
+
+    @Test
+    fun `every WAVE-1 shell key carries a real EN translation`() {
+        wave1ShellKeys.forEach { key ->
+            val arabic = ar(key)
+            val english = en(key)
+            assertTrue("'$key' must resolve non-empty in AR", arabic.isNotEmpty())
+            assertTrue(
+                "'$key' must carry a real EN translation (got the AR fallback: '$english')",
+                arabic.isNotEmpty() && english.isNotEmpty() && arabic != english
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 3. Format-argument parity across the WHOLE table (a mixed-argument
+    //    copy would crash or garble at runtime)
+    // ------------------------------------------------------------------
+
+    private val placeholderPattern = Regex("%\\d+\\$[sdf]")
+
+    private fun placeholders(text: String): Set<String> =
+        placeholderPattern.findAll(text).map { it.value }.toSet()
+
+    @Test
+    fun `every string with positional format arguments keeps the SAME argument set in both locales`() {
+        // Every key visible to this build (R reflection over the merged
+        // string table), checked in both directions.
+        val fieldNames = com.example.R.string::class.java.fields.map { it.name }
+        assertTrue("the merged string table must not be empty", fieldNames.isNotEmpty())
+        fieldNames.forEach { name ->
+            val resId = id(name)
+            if (resId == 0) return@forEach // not a localized string key
+            val arabic = arContext.getString(resId)
+            val english = enContext.getString(resId)
+            val arArgs = placeholders(arabic)
+            val enArgs = placeholders(english)
+            assertTrue(
+                "'$name' mixes format arguments between locales (AR $arArgs vs EN $enArgs)",
+                arArgs == enArgs
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 4. The honest unknown placeholder (the formatting seam's null
+    //    contract renders it — never a fabricated zero)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `the unknown-value placeholder exists and is localized in both locales`() {
+        val arabic = ar("value_unknown")
+        val english = en("value_unknown")
+        assertTrue(arabic.isNotEmpty())
+        assertTrue(english.isNotEmpty())
+        assertNotEquals(arabic, english)
+        // No fabricated zero in the placeholder itself.
+        assertTrue(!arabic.contains("0"))
+        assertTrue(!english.contains("0"))
+    }
+}
