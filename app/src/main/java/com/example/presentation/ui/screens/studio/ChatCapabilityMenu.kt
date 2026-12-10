@@ -735,7 +735,7 @@ private fun TypedParameterField(
                 value = value,
                 onValueChange = onValueChange,
                 label = { Text("$label — ${if (type == "object") stringResource(R.string.chat_capmenu_json_object_type) else stringResource(R.string.chat_capmenu_json_array_type)}") },
-                placeholder = { Text(if (type == "object") ""{"key": "value"}"" else ""["a", "b"]"") },
+                placeholder = { Text(if (type == "object") """{"key": "value"}""" else """["a", "b"]""") },
                 isError = isError,
                 minLines = 2,
                 modifier = Modifier
