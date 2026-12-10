@@ -65,6 +65,7 @@ import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
 import com.example.presentation.viewmodel.StudioViewModel
 import com.example.presentation.viewmodel.TasksViewModel
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.workspaceTypography
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
@@ -191,7 +192,7 @@ class MainActivity : FragmentActivity() {
     // durable-session registry left the MainViewModel (same freeze rule).
     // The per-Activity studio signal bus connects them: StudioViewModel
     // emits cross-feature projections (execution events, session policy
-    // changes); MainViewModel collects them into its display mirrors.
+    // changes); MainViewModel collects them into their display mirrors.
     private val studioSignalBus = MutableSharedFlow<StudioSignal>(extraBufferCapacity = 256)
 
     private val studioViewModel: StudioViewModel by viewModels {
@@ -462,7 +463,16 @@ class MainActivity : FragmentActivity() {
                 com.example.domain.core.ui.ThemeMode.LIGHT -> false
                 com.example.domain.core.ui.ThemeMode.DARK -> true
             }
-            MyApplicationTheme(darkTheme = darkTheme) {
+            MyApplicationTheme(
+                darkTheme = darkTheme,
+                // PHASE 3 (3.1 / D-16): the typography foundation is BOUND
+                // to the SAME effective locale that drives the layout
+                // direction and LocalAppDisplayLocale (the unified
+                // workspaceTypography builder — FontFamily.Default stays;
+                // the shipped measurements are unchanged, both supported
+                // locales resolve to the same scale today).
+                typography = workspaceTypography(effectiveLocale)
+            ) {
                 // PHASE 3 (D-16 / OD-05): the app-level layout direction is
                 // DERIVED from the effective UI locale (AppLocaleResolver:
                 // Arabic RTL / English LTR / the Arabic-default fallback

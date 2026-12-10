@@ -213,6 +213,33 @@ class Phase3FormatTest {
     }
 
     @Test
+    fun `the KB tier boundary divides by 1024 - 1024 bytes render 1 KB not the raw byte count`() {
+        // The regression this pins: 1024..1,048,575 bytes were tier=KB but
+        // the number fell into the raw-byte else-branch ("1,024 KB").
+        assertEquals("1", AppDisplayFormatters.formatFileSizeNumber(1024L, EN))
+        assertEquals("1.5", AppDisplayFormatters.formatFileSizeNumber(1536L, EN))
+        // The LAST KB value (1,048,575 B = 1,023.999 KB) groups as 1,024.
+        assertEquals("1,024", AppDisplayFormatters.formatFileSizeNumber(1_048_575L, EN))
+        // The byte tier itself stays the raw count.
+        assertEquals("1,023", AppDisplayFormatters.formatFileSizeNumber(1023L, EN))
+    }
+
+    @Test
+    fun `the MB and GB tier entries render 1 of their unit`() {
+        assertEquals("1", AppDisplayFormatters.formatFileSizeNumber(1_048_576L, EN))
+        assertEquals("1", AppDisplayFormatters.formatFileSizeNumber(1_073_741_824L, EN))
+    }
+
+    @Test
+    fun `the KB tier number follows the display locale's numbering system`() {
+        val formatted = AppDisplayFormatters.formatFileSizeNumber(1536L, AR)
+        assertTrue(
+            "expected Arabic-Indic digits in the ar rendering, got: $formatted",
+            formatted.any { it in '\u0660'.. '\u0669' }
+        )
+    }
+
+    @Test
     fun `file-size unit tiers follow the binary thresholds`() {
         assertEquals(0, AppDisplayFormatters.fileSizeUnitTier(0L))
         assertEquals(0, AppDisplayFormatters.fileSizeUnitTier(1023L))
