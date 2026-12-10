@@ -1,5 +1,8 @@
 package com.example
 
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -19,6 +22,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.fragment.app.FragmentActivity
+import com.example.R
+import com.example.application.language.AppLanguageController
+import com.example.domain.core.ui.AppLocaleResolver
 import com.example.presentation.di.AppContainer
 import com.example.presentation.di.ActivityViewModelFactory
 import com.example.presentation.di.AgentsViewModelFactory
@@ -38,6 +44,7 @@ import com.example.presentation.di.StudioViewModelFactory
 import com.example.presentation.di.TasksViewModelFactory
 import com.example.presentation.di.WorkflowsViewModelFactory
 import com.example.presentation.ui.MainAppScreen
+import com.example.presentation.ui.format.LocalAppDisplayLocale
 import com.example.presentation.ui.screens.applock.AppLockGate
 import com.example.presentation.viewmodel.ActivityViewModel
 import com.example.presentation.viewmodel.AgentsViewModel
@@ -93,6 +100,68 @@ class MainActivity : FragmentActivity() {
     // Workstream A rule). See AiV0Application.navigationSettings.
     private val navigationSettings by lazy {
         (application as AiV0Application).navigationSettings
+    }
+
+    // PHASE 3 (D-16 / OD-05): the app-language application controller —
+    // borrowed from the Application exactly like the container and the
+    // navigation store (process lifetime; the Application owns the
+    // controller AND the policy store — never an Activity-owned store;
+    // the same Workstream A rule). The controller owns the per-API
+    // mechanism: on 33+ the OFFICIAL per-app language (framework
+    // LocaleManager — OS-persisted, auto-recreate), on 24–32 the
+    // documented compat path (the process-owned policy store +
+    // attachBaseContext wrapping below + caller recreate). See
+    // AiV0Application.appLanguageController.
+    private val appLanguageController by lazy {
+        (application as AiV0Application).appLanguageController
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 3 (D-16 / OD-05) — the language policy's attach-time
+    // application (the API 24–32 compat path). On API 33+ the framework
+    // applies the per-app locales to the Activity configuration itself
+    // (the official mechanism — this override is a pass-through there).
+    // On API 24–32 the process-owned policy store is the persisted
+    // choice; the ONE deterministic resolution rule
+    // (AppLocaleResolver.effectiveLocale) turns policy + device locales
+    // into the effective UI locale, applied here by wrapping the base
+    // configuration BEFORE any composition — the same one-time
+    // blocking-read precedent as the screenshot-protection flag in
+    // onCreate (DataStore caches the file after the first read, so a
+    // recreation pays no I/O). The choice therefore survives restarts on
+    // EVERY supported API level; MainActivity's inheritance
+    // (FragmentActivity — BiometricPrompt's fragment host) and the
+    // AppLock mechanism are untouched (the binding D-16 constraint).
+    // ------------------------------------------------------------------
+    override fun attachBaseContext(newBase: Context) {
+        val base = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val preference = AppLanguageController.from(newBase).blockingCurrentPreference()
+            val effective = AppLocaleResolver.effectiveLocale(
+                preference,
+                deviceLocaleLanguagesOf(newBase)
+            )
+            val currentFirst = newBase.resources.configuration.locales.get(0)
+            if (currentFirst != null &&
+                currentFirst.language.equals(effective.language, ignoreCase = true)
+            ) {
+                newBase // already the effective locale — no wrap needed
+            } else {
+                val config = Configuration(newBase.resources.configuration)
+                config.setLocale(effective)
+                newBase.createConfigurationContext(config)
+            }
+        } else {
+            newBase
+        }
+        super.attachBaseContext(base)
+    }
+
+    /** The configuration's locale languages, resolution-priority-ordered. */
+    private fun deviceLocaleLanguagesOf(context: Context): List<String> {
+        val locales = context.resources.configuration.locales
+        return (0 until locales.size()).mapNotNull { index ->
+            locales.get(index)?.language
+        }
     }
 
     private val viewModel: MainViewModel by viewModels {
@@ -272,6 +341,11 @@ class MainActivity : FragmentActivity() {
      * Shows the SYSTEM authentication prompt when the STATE MACHINE asks for
      * it (fail-closed: availability problems keep the lock — they are honest
      * non-successes, never a bypass).
+     *
+     * PHASE 3 (D-16): the cover hints read from the RESOURCES
+     * (applock_hint_*) — resolved in the Activity's OWN locale, so they
+     * always render in the language the user selected (the same
+     * D-12/D-16 extraction rule as every other user-facing literal).
      */
     private fun requestAppUnlock() {
         val service = appContainer.appLockService
@@ -285,13 +359,13 @@ class MainActivity : FragmentActivity() {
         appLockAvailabilityHint = when (availability) {
             com.example.application.applock.AppLockAuthAvailability.READY -> null
             com.example.application.applock.AppLockAuthAvailability.NONE_ENROLLED ->
-                "لا يوجد أسلوب مصادقة مسجل على الجهاز (بصمة قوية أو قفل الشاشة) — سجّل أحدهما من إعدادات الجهاز ثم أعد المحاولة."
+                getString(R.string.applock_hint_none_enrolled)
             com.example.application.applock.AppLockAuthAvailability.NO_HARDWARE ->
-                "الجهاز لا يدعم المصادقة الحيوية، ولا يوجد قفل شاشة بديل متاح."
+                getString(R.string.applock_hint_no_hardware)
             com.example.application.applock.AppLockAuthAvailability.HARDWARE_UNAVAILABLE ->
-                "جهاز المصادقة غير متاح حالياً — أعد المحاولة بعد قليل."
+                getString(R.string.applock_hint_hardware_unavailable)
             com.example.application.applock.AppLockAuthAvailability.UNSUPPORTED ->
-                "مزيج المصادقة المطلوب غير مدعوم على هذا الجهاز."
+                getString(R.string.applock_hint_unsupported)
         }
         // Fail-closed: an unavailable authenticator keeps the app LOCKED (the
         // cover explains why); the state machine is not asked to authenticate.
@@ -328,6 +402,26 @@ class MainActivity : FragmentActivity() {
         // code) — adapter restore, MDP Q-table load, memory decay, and
         // process-death task recovery now happen on every app start.
         appContainer.bootstrapRuntime()
+        // PHASE 3 (D-16 / OD-05): the language POLICY — read once per
+        // Activity creation (the one-time blocking-read precedent of the
+        // screenshot-protection flag; on 33+ this reads the FRAMEWORK's
+        // app locales, on 24–32 the policy store attachBaseContext already
+        // cached). The ONE deterministic resolution rule
+        // (AppLocaleResolver.effectiveLocale) turns policy + the wrapped
+        // configuration's locales into the EFFECTIVE UI locale — the
+        // single source for BOTH the app-level layout direction and the
+        // display-format locale (they can never disagree with the language
+        // the strings render in).
+        val languagePreference = appLanguageController.blockingCurrentPreference()
+        val effectiveLocale = AppLocaleResolver.effectiveLocale(
+            languagePreference,
+            deviceLocaleLanguagesOf(this)
+        )
+        val appLayoutDirection = if (AppLocaleResolver.isRtl(effectiveLocale)) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
         setContent {
             // STAGE 7 — the REAL theme setting: the persisted policy resolves
             // against the live system dark-mode at composition time (SYSTEM
@@ -369,10 +463,20 @@ class MainActivity : FragmentActivity() {
                 com.example.domain.core.ui.ThemeMode.DARK -> true
             }
             MyApplicationTheme(darkTheme = darkTheme) {
-                // The app is Arabic-first (all user-facing copy is Arabic), so the
-                // layout direction is pinned to RTL regardless of device locale —
-                // mirrors, paddings and navigation follow the reading direction.
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                // PHASE 3 (D-16 / OD-05): the app-level layout direction is
+                // DERIVED from the effective UI locale (AppLocaleResolver:
+                // Arabic RTL / English LTR / the Arabic-default fallback
+                // stays RTL so the mirrored layout never mismatches the
+                // rendered script) — replacing the transitional hard-coded
+                // RTL pin D-1 documented (BILINGUAL-READINESS-AUDIT
+                // §4.1/§4.2: flip the value's SOURCE, not the layouts).
+                // The SAME resolution provides the display-format locale
+                // (AppDisplayFormat's LocalAppDisplayLocale) so numbers/
+                // dates/currency always agree with the rendered strings.
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides appLayoutDirection,
+                    LocalAppDisplayLocale provides effectiveLocale
+                ) {
                     // APP LOCK GATE: while the state machine demands
                     // authentication the app content is NOT composed at all
                     // (fail-closed cover; the system prompt is launched through
@@ -428,6 +532,28 @@ class MainActivity : FragmentActivity() {
                                 onNavigationSettingsChange = { updated ->
                                     lifecycleScope.launch {
                                         navigationSettings.savePolicy(updated)
+                                    }
+                                },
+                                // PHASE 3 (D-16/OD-05): the language policy
+                                // (value + lambda — the exact value+lambda
+                                // ownership split of themeMode: the Activity
+                                // owns the store AND the controller; the
+                                // Settings language category reads and writes
+                                // the policy only). On 33+ the framework
+                                // persists the choice and recreates the
+                                // Activity itself; on 24–32 the controller
+                                // persists to the policy store and THIS
+                                // caller recreates (the returned flag) — the
+                                // documented compat mechanism, chosen BY the
+                                // controller, invisible to this call site.
+                                // Both paths preserve the session/project/
+                                // workspace/path (recreation by design).
+                                appLanguagePreference = languagePreference,
+                                onAppLanguagePreference = { preference ->
+                                    lifecycleScope.launch {
+                                        if (appLanguageController.applyPreference(preference)) {
+                                            recreate()
+                                        }
                                     }
                                 },
                                 // D-FIW-8 (continuation round 2): the unified
