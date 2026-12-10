@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.presentation.state.ApprovalBlockState
 import com.example.presentation.state.ChatArtifactRef
 import com.example.presentation.state.ChatAutoScrollPolicy
@@ -357,7 +359,7 @@ fun ConversationTimeline(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "رسائل جديدة",
+                        text = stringResource(R.string.chat_tl_new_messages),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
@@ -478,7 +480,7 @@ private fun UserMessage(
                                     ) {
                                         Icon(
                                             Icons.AutoMirrored.Filled.InsertDriveFile,
-                                            contentDescription = "مرفق: ${attachment.name}",
+                                            contentDescription = stringResource(R.string.chat_tl_attachment_cd, attachment.name),
                                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                             modifier = Modifier.size(12.dp)
                                         )
@@ -504,9 +506,9 @@ private fun UserMessage(
         }
         Row {
             MessageAction(
-                label = "نسخ",
+                label = stringResource(R.string.chat_tl_action_copy),
                 icon = Icons.Default.ContentCopy,
-                contentDescription = "نسخ الرسالة",
+                contentDescription = stringResource(R.string.chat_tl_copy_message_cd),
                 onClick = onCopy,
                 tag = "btn_copy_user_${entry.id}"
             )
@@ -515,9 +517,9 @@ private fun UserMessage(
             // composer for a RE-SEND as a NEW message — the label says
             // exactly that (no misleading "edit in place" impression).
             MessageAction(
-                label = "تعديل وإعادة الإرسال",
+                label = stringResource(R.string.chat_tl_action_edit_resend),
                 icon = Icons.Default.Edit,
-                contentDescription = "تحرير نص الرسالة في حقل الإدخال ثم إرساله كرسالة جديدة (الأصل لا يتغير)",
+                contentDescription = stringResource(R.string.chat_tl_action_edit_resend_cd),
                 onClick = onEdit,
                 tag = "btn_edit_user_${entry.id}"
             )
@@ -576,11 +578,11 @@ private fun AssistantMessage(
                     // D-11 MERGE: one turn that erred then completed degraded —
                     // the honest merged label, not a bare "فشل" that hides the
                     // recovered output.
-                    StatusPill(text = "اكتمل جزئياً بعد خطأ", color = MaterialTheme.colorScheme.tertiary)
+                    StatusPill(text = stringResource(R.string.chat_tl_status_partial_after_error), color = MaterialTheme.colorScheme.tertiary)
                 } else if (failed) {
-                    StatusPill(text = "فشل التنفيذ", color = MaterialTheme.colorScheme.error)
+                    StatusPill(text = stringResource(R.string.chat_tl_status_execution_failed), color = MaterialTheme.colorScheme.error)
                 } else if (entry.isDegraded) {
-                    StatusPill(text = "اكتمل بنمط تراجعي", color = MaterialTheme.colorScheme.tertiary)
+                    StatusPill(text = stringResource(R.string.chat_tl_status_completed_degraded), color = MaterialTheme.colorScheme.tertiary)
                 }
             }
 
@@ -599,7 +601,7 @@ private fun AssistantMessage(
 
             if (entry.text.isBlank()) {
                 Text(
-                    text = "— لا يوجد نص لهذه الدورة —",
+                    text = stringResource(R.string.chat_tl_no_text_for_turn),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -626,13 +628,15 @@ private fun AssistantMessage(
 
             // ---- Execution summary (the collapsed lifecycle — §5) ----
             Spacer(modifier = Modifier.height(6.dp))
+            val tokensLabel = stringResource(R.string.chat_tl_tokens_label, entry.tokensConsumed)
+            val eventsLabel = stringResource(R.string.chat_tl_events_label, entry.eventCount)
             Text(
                 text = buildString {
                     append(if (entry.durationMs > 0) "%.1fs".format(entry.durationMs / 1000.0) else "—")
                     append("   •   ")
-                    append("رموز: ${entry.tokensConsumed}")
+                    append(tokensLabel)
                     append("   •   ")
-                    append("أحداث: ${entry.eventCount}")
+                    append(eventsLabel)
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Default,
@@ -642,9 +646,9 @@ private fun AssistantMessage(
             // ---- Message actions (§10): real callbacks only ----
             Row(modifier = Modifier.padding(top = 2.dp)) {
                 MessageAction(
-                    label = "نسخ",
+                    label = stringResource(R.string.chat_tl_action_copy),
                     icon = Icons.Default.ContentCopy,
-                    contentDescription = "نسخ الإجابة",
+                    contentDescription = stringResource(R.string.chat_tl_copy_answer_cd),
                     onClick = onCopy,
                     tag = "btn_copy_asst_${entry.id}"
                 )
@@ -652,25 +656,25 @@ private fun AssistantMessage(
                 // REAL versioned project artifact (v1) — the entry's card
                 // opens in the artifact canvas for edit/diff/rollback.
                 MessageAction(
-                    label = "حفظ كمخرج",
+                    label = stringResource(R.string.chat_tl_action_save_artifact),
                     icon = Icons.Default.Save,
-                    contentDescription = "حفظ هذه النتيجة كمخرج داخل المشروع",
+                    contentDescription = stringResource(R.string.chat_tl_action_save_artifact_cd),
                     onClick = onSaveAsArtifact,
                     tag = "btn_save_artifact_${entry.id}"
                 )
                 if (failed) {
                     MessageAction(
-                        label = "إعادة المحاولة",
+                        label = stringResource(R.string.chat_tl_action_retry),
                         icon = Icons.Default.Refresh,
-                        contentDescription = "إعادة إرسال السؤال الذي فشل",
+                        contentDescription = stringResource(R.string.chat_tl_action_retry_cd),
                         onClick = onRetry,
                         tag = "btn_retry_asst_${entry.id}"
                     )
                 } else {
                     MessageAction(
-                        label = "إعادة التوليد",
+                        label = stringResource(R.string.chat_tl_action_regenerate),
                         icon = Icons.Default.Refresh,
-                        contentDescription = "إعادة توليد الإجابة",
+                        contentDescription = stringResource(R.string.chat_tl_action_regenerate_cd),
                         onClick = onRegenerate,
                         tag = "btn_regen_asst_${entry.id}"
                     )
@@ -717,7 +721,7 @@ private fun CollapsibleSources(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = "المصادر (${sources.size})",
+                text = stringResource(R.string.chat_tl_sources_count, sources.size),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -725,7 +729,7 @@ private fun CollapsibleSources(
             )
             Icon(
                 if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "إخفاء المصادر" else "عرض المصادر",
+                contentDescription = if (expanded) stringResource(R.string.chat_tl_hide_sources_cd) else stringResource(R.string.chat_tl_show_sources_cd),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp)
             )
@@ -741,12 +745,14 @@ private fun CollapsibleSources(
                 val domain = sourceDomain(source.url)
                 val openable = source.url.isWebUrl()
                 val origin = domain ?: source.providerId
+                val confidenceLabel = stringResource(R.string.chat_tl_confidence_label)
+                val openSourceCd = stringResource(R.string.chat_tl_open_source_cd, source.title)
                 val rowText = buildString {
                     append("${index + 1}. ")
                     append(source.title)
                     if (origin != null) append(" — $origin")
                     source.confidenceScore?.let {
-                        append("\nالثقة: ")
+                        append("\n" + confidenceLabel)
                         append("%.2f".format(it))
                     }
                 }
@@ -772,7 +778,7 @@ private fun CollapsibleSources(
                             .fillMaxWidth()
                             .padding(vertical = 1.dp)
                             .heightIn(min = 48.dp)
-                            .semantics { contentDescription = "فتح المصدر: ${source.title}" }
+                            .semantics { contentDescription = openSourceCd }
                             .testTag("source_item_${tagSuffix}_$index")
                     ) {
                         Row(
@@ -885,10 +891,10 @@ private fun CapabilityResultMessage(
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        StatusPill(text = "قيد التنفيذ", color = MaterialTheme.colorScheme.primary)
+                        StatusPill(text = stringResource(R.string.chat_tl_status_in_progress), color = MaterialTheme.colorScheme.primary)
                     }
-                    entry.isDegraded -> StatusPill(text = "نمط تراجعي", color = MaterialTheme.colorScheme.tertiary)
-                    !failed -> StatusPill(text = "تم", color = MaterialTheme.colorScheme.primary)
+                    entry.isDegraded -> StatusPill(text = stringResource(R.string.chat_tl_status_fallback_mode), color = MaterialTheme.colorScheme.tertiary)
+                    !failed -> StatusPill(text = stringResource(R.string.chat_tl_status_done), color = MaterialTheme.colorScheme.primary)
                 }
             }
 
@@ -937,9 +943,9 @@ private fun CapabilityResultMessage(
 
             Row {
                 MessageAction(
-                    label = "نسخ",
+                    label = stringResource(R.string.chat_tl_action_copy),
                     icon = Icons.Default.ContentCopy,
-                    contentDescription = "نسخ نتيجة القدرة",
+                    contentDescription = stringResource(R.string.chat_tl_copy_capability_cd),
                     onClick = onCopy,
                     tag = "btn_copy_cap_${entry.id}"
                 )
@@ -985,17 +991,17 @@ private fun ApprovalBlockMessage(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Default.Gavel,
-                    contentDescription = "طلب موافقة",
+                    contentDescription = stringResource(R.string.chat_tl_approval_request_cd),
                     tint = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when (entry.state) {
-                        ApprovalBlockState.PENDING -> "يتطلب التنفيذ موافقتك"
-                        ApprovalBlockState.APPROVED -> "تمت الموافقة"
-                        ApprovalBlockState.REJECTED -> "تم الرفض"
-                        ApprovalBlockState.EXPIRED -> "انتهت صلاحية الطلب"
+                        ApprovalBlockState.PENDING -> stringResource(R.string.chat_tl_approval_state_pending)
+                        ApprovalBlockState.APPROVED -> stringResource(R.string.chat_tl_approval_state_approved)
+                        ApprovalBlockState.REJECTED -> stringResource(R.string.chat_tl_approval_state_rejected)
+                        ApprovalBlockState.EXPIRED -> stringResource(R.string.chat_tl_approval_state_expired)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
@@ -1006,7 +1012,7 @@ private fun ApprovalBlockMessage(
                     }
                 )
                 Spacer(modifier = Modifier.weight(1f))
-                StatusPill(text = "مستوى الخطر: ${entry.riskLevel}", color = MaterialTheme.colorScheme.tertiary)
+                StatusPill(text = stringResource(R.string.chat_tl_risk_level, entry.riskLevel), color = MaterialTheme.colorScheme.tertiary)
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -1024,7 +1030,7 @@ private fun ApprovalBlockMessage(
             }
             if (entry.justification.isNotBlank()) {
                 Text(
-                    text = "السياسة: ${entry.justification}",
+                    text = stringResource(R.string.chat_tl_policy_label, entry.justification),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1042,7 +1048,7 @@ private fun ApprovalBlockMessage(
                         ) {
                             Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("موافقة")
+                            Text(stringResource(R.string.chat_tl_approve))
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
@@ -1053,7 +1059,7 @@ private fun ApprovalBlockMessage(
                         ) {
                             Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("رفض")
+                            Text(stringResource(R.string.chat_tl_reject))
                         }
                     }
                     // The standing-consent affordance (recorded EXECUTE grant
@@ -1064,10 +1070,10 @@ private fun ApprovalBlockMessage(
                         onClick = { confirmGrantAlways = true },
                         modifier = Modifier.testTag("btn_grant_always_${entry.approvalId}")
                     ) {
-                        Text("السماح دائماً لهذه الأداة")
+                        Text(stringResource(R.string.chat_tl_grant_always_tool))
                     }
                     Text(
-                        text = "السماح دائماً = منح صلاحية تنفيذ دائمة لهذه الأداة على مستوى الجهاز (كل الجلسات) — وليس موافقة لهذا الطلب فقط.",
+                        text = stringResource(R.string.chat_tl_grant_always_explainer),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1082,7 +1088,7 @@ private fun ApprovalBlockMessage(
                     ) {
                         Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("إعادة المحاولة بالموافقة الممنوحة")
+                        Text(stringResource(R.string.chat_tl_retry_with_grant))
                     }
                 }
                 else -> Unit
@@ -1095,12 +1101,10 @@ private fun ApprovalBlockMessage(
     if (confirmGrantAlways) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmGrantAlways = false },
-            title = { Text("السماح دائماً بهذه الأداة؟") },
+            title = { Text(stringResource(R.string.chat_tl_grant_always_dialog_title)) },
             text = {
                 Text(
-                    "سيُسجَّل منح EXECUTE دائم للأداة «${entry.toolName}» على مستوى الجهاز " +
-                            "(كل الجلسات والمساحات)، ولن يُطلب موافقتك مجدداً على استدعاءاتها. " +
-                            "هذا ليس موافقة على الطلب الحالي فقط — يمكنك سحب المنح لاحقاً من شاشة الحوكمة."
+                    stringResource(R.string.chat_tl_grant_always_dialog_body, entry.toolName)
                 )
             },
             confirmButton = {
@@ -1110,13 +1114,13 @@ private fun ApprovalBlockMessage(
                         onGrantAlways(entry.approvalId)
                     },
                     modifier = Modifier.testTag("btn_confirm_grant_always_${entry.approvalId}")
-                ) { Text("السماح دائماً") }
+                ) { Text(stringResource(R.string.chat_tl_grant_always_confirm)) }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { confirmGrantAlways = false },
                     modifier = Modifier.testTag("btn_cancel_grant_always_${entry.approvalId}")
-                ) { Text("إلغاء") }
+                ) { Text(stringResource(R.string.chat_tl_cancel)) }
             }
         )
     }
@@ -1130,12 +1134,13 @@ private fun capabilityKindIcon(kind: CapabilityKind): ImageVector = when (kind) 
     CapabilityKind.KNOWLEDGE_RETRIEVAL -> Icons.Default.School
 }
 
+@Composable
 private fun capabilityKindLabel(kind: CapabilityKind): String = when (kind) {
-    CapabilityKind.TOOL -> "أداة"
-    CapabilityKind.SKILL -> "مهارة"
+    CapabilityKind.TOOL -> stringResource(R.string.chat_tl_kind_tool)
+    CapabilityKind.SKILL -> stringResource(R.string.chat_tl_kind_skill)
     CapabilityKind.MCP -> "MCP"
-    CapabilityKind.SEARCH -> "بحث ذكي"
-    CapabilityKind.KNOWLEDGE_RETRIEVAL -> "استرجاع المعرفة"
+    CapabilityKind.SEARCH -> stringResource(R.string.chat_tl_kind_search)
+    CapabilityKind.KNOWLEDGE_RETRIEVAL -> stringResource(R.string.chat_tl_kind_knowledge)
 }
 
 @Composable
@@ -1256,7 +1261,7 @@ fun ExecutionLifecycleView(
                     ) {
                         Icon(
                             Icons.Default.ContentCopy,
-                            contentDescription = "نسخ النص الجزئي",
+                            contentDescription = stringResource(R.string.chat_tl_copy_partial_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1279,6 +1284,8 @@ fun ExecutionLifecycleView(
             // — real counts + the honest elapsed time; expanding reveals the
             // step history projected from the REAL kernel events.
             if (hasDetails) {
+                val toolCountLine = stringResource(R.string.chat_tl_tool_count, live.toolCount)
+                val actionCountLine = stringResource(R.string.chat_tl_action_count, live.actionCount)
                 Surface(
                     onClick = { detailsExpanded = !detailsExpanded },
                     shape = RoundedCornerShape(10.dp),
@@ -1294,10 +1301,10 @@ fun ExecutionLifecycleView(
                     ) {
                         Text(
                             text = buildString {
-                                if (live.toolCount > 0) append("${live.toolCount} أداة")
+                                if (live.toolCount > 0) append(toolCountLine)
                                 if (live.actionCount > 0) {
                                     if (isNotEmpty()) append(" • ")
-                                    append("${live.actionCount} إجراء")
+                                    append(actionCountLine)
                                 }
                                 if (durationSeconds > 0) {
                                     if (isNotEmpty()) append(" • ")
@@ -1310,7 +1317,7 @@ fun ExecutionLifecycleView(
                         )
                         Icon(
                             if (detailsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = if (detailsExpanded) "إخفاء تفاصيل التنفيذ" else "عرض تفاصيل التنفيذ",
+                            contentDescription = if (detailsExpanded) stringResource(R.string.chat_tl_hide_exec_details_cd) else stringResource(R.string.chat_tl_show_exec_details_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -1325,7 +1332,7 @@ fun ExecutionLifecycleView(
                     ) {
                         if (live.steps.isEmpty()) {
                             Text(
-                                text = "لا تفاصيل بعد — الخطوات الفعلية تظهر هنا فور حدوثها.",
+                                text = stringResource(R.string.chat_tl_no_details_yet),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1382,7 +1389,7 @@ fun ExecutionLifecycleView(
                 if (cancelled) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "نص جزئي — أُلغي التنفيذ قبل اكتماله (لم يُحفظ في السجل الدائم).",
+                        text = stringResource(R.string.chat_tl_partial_text_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -1392,17 +1399,18 @@ fun ExecutionLifecycleView(
     }
 }
 
-/** The user-facing phase label (Arabic-only copy — D-12). */
+/** The user-facing phase label — resolved from the chat_tl_phase_* resources (bilingual per D-16). */
+@Composable
 internal fun lifecycleLabel(live: LiveExecutionState): String = when (live.phase) {
-    ExecutionPhase.QUEUED -> "في الانتظار…"
-    ExecutionPhase.PLANNING -> "تخطيط"
-    ExecutionPhase.EXECUTING -> "تنفيذ"
-    ExecutionPhase.AWAITING_APPROVAL -> "بانتظار موافقة"
-    ExecutionPhase.THINKING -> "يفكر…"
-    ExecutionPhase.STREAMING -> "بث الإجابة…"
-    ExecutionPhase.COMPLETED -> "اكتمل التنفيذ"
-    ExecutionPhase.FAILED -> "فشل التنفيذ"
-    ExecutionPhase.CANCELLED -> "أُلغي التنفيذ"
+    ExecutionPhase.QUEUED -> stringResource(R.string.chat_tl_phase_queued)
+    ExecutionPhase.PLANNING -> stringResource(R.string.chat_tl_phase_planning)
+    ExecutionPhase.EXECUTING -> stringResource(R.string.chat_tl_phase_executing)
+    ExecutionPhase.AWAITING_APPROVAL -> stringResource(R.string.chat_tl_phase_awaiting_approval)
+    ExecutionPhase.THINKING -> stringResource(R.string.chat_tl_phase_thinking)
+    ExecutionPhase.STREAMING -> stringResource(R.string.chat_tl_phase_streaming)
+    ExecutionPhase.COMPLETED -> stringResource(R.string.chat_tl_phase_completed)
+    ExecutionPhase.FAILED -> stringResource(R.string.chat_tl_status_execution_failed)
+    ExecutionPhase.CANCELLED -> stringResource(R.string.chat_tl_phase_cancelled)
 }
 
 /**
@@ -1421,7 +1429,7 @@ private fun CollapsibleReasoning(
     tagSuffix: String
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val wordCount = reasoning.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    val wordCount = reasoning.trim().split(Regex("\s+")).count { it.isNotEmpty() }
     Surface(
         onClick = { expanded = !expanded },
         shape = RoundedCornerShape(10.dp),
@@ -1440,14 +1448,14 @@ private fun CollapsibleReasoning(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "التفكير ($wordCount كلمة)",
+                    text = stringResource(R.string.chat_tl_reasoning_header, wordCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) "إخفاء التفكير" else "عرض التفكير",
+                    contentDescription = if (expanded) stringResource(R.string.chat_tl_hide_reasoning_cd) else stringResource(R.string.chat_tl_show_reasoning_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
