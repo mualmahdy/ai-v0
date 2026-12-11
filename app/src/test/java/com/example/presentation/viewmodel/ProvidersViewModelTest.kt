@@ -26,6 +26,7 @@ import com.example.infrastructure.validation.defaultResourceValidatorRegistry
 import com.example.testing.awaitWhere
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -134,8 +135,23 @@ class ProvidersViewModelTest {
         // flows directly); closing the DB underneath a pending query step
         // throws an uncaught "connection pool has been closed". Cancel
         // both scopes FIRST (the test-side onCleared()), then close.
-        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
-        if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+        // VM-scope JOIN hardening (the 58291dc CI cycle's
+        // "Dispatchers.Main is used concurrently with setting it" failures —
+        // the same class the four full-shell suites' d36da1c/d547df7
+        // hardening closes): cancelling a VM scope is ASYNCHRONOUS — an
+        // in-flight Room observer can resume on Main AFTER the next test's
+        // setMain/resetMain unless the scope's Job is JOINed before the DB
+        // close and the dispatcher reset. Join both (bounded), then close,
+        // then reset.
+        runCatching {
+            val vmJobs = buildList {
+                if (::viewModel.isInitialized) add(viewModel.viewModelScope.coroutineContext[Job])
+                if (::viewModelFakeVault.isInitialized) add(viewModelFakeVault.viewModelScope.coroutineContext[Job])
+            }
+            if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+            if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         db.close()
         Dispatchers.resetMain()
     }
