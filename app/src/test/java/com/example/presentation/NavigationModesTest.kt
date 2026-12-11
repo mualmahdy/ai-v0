@@ -72,6 +72,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -491,7 +492,18 @@ class NavigationModesTest {
         // hide affordance. The stored preference was never cleared or
         // rewritten while another mode was selected.
         awaitTag("bottom_nav_hide_affordance")
+        // Load-order robustness (the MODES-01g CI failure on d547df7's cycle:
+        // expected BOTTOM but was ADAPTIVE — the same race family this file's
+        // device twin modesD5 documents and fixed with the bounded Flow wait):
+        // the radio-driven write travels the REAL async path
+        // (navStoreScope.launch { savePolicy }); the UI affordance settling
+        // first does NOT prove the file write has landed. Observe the
+        // asynchronous truth instead of racing it — await the store's OWN
+        // emission of the switched mode (bounded), then read the file.
         runBlocking {
+            withTimeout(30_000) {
+                navStore.settings.first { it.mode == NavigationMode.BOTTOM }
+            }
             val stored = navStore.loadSettings()
             assertEquals(NavigationMode.BOTTOM, stored.mode)
             assertFalse("the stored lockTaskbar preference must survive the mode round trip", stored.lockTaskbar)
