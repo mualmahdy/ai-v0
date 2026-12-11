@@ -209,7 +209,8 @@ class SettingsRealControlsTest {
         // Assertion strength UNCHANGED (the same honest-availability text
         // the surface displays).
         val lockReadyLine =
-            composeRule.activity.getString(com.example.R.string.settings_cat_privacy_lock_ready)
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(com.example.R.string.settings_cat_privacy_lock_ready)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule
                 .onAllNodes(androidx.compose.ui.test.hasText(lockReadyLine, substring = true))

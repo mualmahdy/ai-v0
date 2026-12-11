@@ -189,7 +189,8 @@ class SettingsCategoriesTest {
         // en-US default) render the ENGLISH note, so a hard-coded Arabic
         // literal here would time out forever. Assertion strength UNCHANGED.
         val accountHonestNote =
-            composeRule.activity.getString(com.example.R.string.settings_cat_account_honest)
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(com.example.R.string.settings_cat_account_honest)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule
                 .onAllNodes(androidx.compose.ui.test.hasText(accountHonestNote, substring = true))
