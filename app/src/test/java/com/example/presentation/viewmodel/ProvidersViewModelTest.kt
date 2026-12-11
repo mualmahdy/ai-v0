@@ -247,8 +247,23 @@ class ProvidersViewModelTest {
         // The chain itself persisted through the real Room repositories.
         viewModelFakeVault.state.awaitWhere { it.generalizedProviders.size == providersBefore + 1 }
         val newProvider = viewModelFakeVault.state.value.generalizedProviders.last { it.name == "Groq Test" }
+        // Load-robustness hardening (the session-4 ComposeTimeout precedent):
+        // under a loaded full-suite run, the Room writes + the state
+        // projections of the FULL chain (service, configuration, resource)
+        // can each lag the providers-count emission this test just awaited —
+        // await the whole PERSISTED chain before reading any of it. No
+        // assertion changes: the same eventual state, awaited deterministically.
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedServices.any { it.providerId == newProvider.id } &&
+                s.generalizedConfigurations.any { c -> c.authAlias != null } &&
+                s.materializedResources.isNotEmpty()
+        }
         val newService = viewModelFakeVault.state.value.generalizedServices
             .first { it.providerId == newProvider.id }
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedConfigurations.any { it.serviceId == newService.id } &&
+                s.materializedResources.any { it.serviceId == newService.id }
+        }
         val newConfig = viewModelFakeVault.state.value.generalizedConfigurations
             .first { it.serviceId == newService.id }
         val newResource = viewModelFakeVault.state.value.materializedResources
@@ -280,7 +295,7 @@ class ProvidersViewModelTest {
             apiKey = null
         )
 
-        viewModelFakeVault.state.awaitWhere { it.wizardResult != null }
+        viewModelFakeVault.state.awaitWhere { !it.wizardRunning && it.wizardResult != null }
         val state = viewModelFakeVault.state.value
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
@@ -603,7 +618,7 @@ class ProvidersViewModelTest {
     }
 
     @Test
-    fun `disableResource flips an enabled resource to DISABLED`(): Unit = runBlocking {
+    fun `disableResource flips an enabled resource to DISABLED`() = runBlocking {
         viewModel.state.awaitWhere {
             it.materializedResources.any { r ->
                 r.serviceId == "local_embedding" && r.lifecycleState == ResourceLifecycleState.ENABLED

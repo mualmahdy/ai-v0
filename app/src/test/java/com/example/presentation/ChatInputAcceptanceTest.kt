@@ -281,9 +281,16 @@ class ChatInputAcceptanceTest {
         // carries NO click action, and its accessibility label states the
         // real reason — the verified absence of a speech execution path.
         composeRule.onNodeWithTag("voice_input_placeholder").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            "الإدخال الصوتي — غير متاح في هذا الإصدار (لا يوجد مسار تنفيذ للصوت)"
-        ).assertExists()
+        // PHASE 3 / R-L4: the placeholder's content description resolves from
+        // the SAME resource the composer renders (chat_composer_voice_unavailable_cd)
+        // — the values-en table added by Phase 3 makes the TEST locale
+        // (Robolectric's en-US default) render the ENGLISH description, so a
+        // hard-coded Arabic literal here would time out forever. Assertion
+        // strength UNCHANGED (still assertExists on the exact description).
+        val voiceUnavailableDescription =
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(com.example.R.string.chat_composer_voice_unavailable_cd)
+        composeRule.onNodeWithContentDescription(voiceUnavailableDescription).assertExists()
     }
 
     @Test
