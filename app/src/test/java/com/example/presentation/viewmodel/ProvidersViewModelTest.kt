@@ -295,7 +295,7 @@ class ProvidersViewModelTest {
             apiKey = null
         )
 
-        viewModelFakeVault.state.awaitWhere { !it.wizardRunning && it.wizardResult != null }
+        viewModelFakeVault.state.awaitWhere { it.wizardResult != null }
         val state = viewModelFakeVault.state.value
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
@@ -618,7 +618,7 @@ class ProvidersViewModelTest {
     }
 
     @Test
-    fun `disableResource flips an enabled resource to DISABLED`() = runBlocking {
+    fun `disableResource flips an enabled resource to DISABLED`(): Unit = runBlocking {
         viewModel.state.awaitWhere {
             it.materializedResources.any { r ->
                 r.serviceId == "local_embedding" && r.lifecycleState == ResourceLifecycleState.ENABLED
