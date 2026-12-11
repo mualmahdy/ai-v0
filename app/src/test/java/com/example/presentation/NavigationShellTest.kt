@@ -160,7 +160,21 @@ class NavigationShellTest {
 
     @After
     fun tearDown() {
-        createdViewModels.forEach { it.viewModelScope.cancel() }
+        // VM-scope JOIN hardening (the NAV-01 UncaughtExceptionsBeforeTest
+        // closure): cancelling a VM scope is ASYNCHRONOUS — an in-flight
+        // ActivityViewModel Room observer on the query executor can complete
+        // AFTER the DB close with a NON-cancellation exception (the closed
+        // connection pool), surfacing uncaught and getting re-attributed by
+        // kotlinx-coroutines-test to whichever test runs next (CI's
+        // NavigationShellTest > NAV-01 case). Joining every VM scope's Job
+        // BEFORE the container/DB teardown makes that window deterministic —
+        // the same join-the-scope-before-close discipline the container
+        // teardown below already applies to applicationScope.
+        runCatching {
+            val vmJobs = createdViewModels.map { it.viewModelScope.coroutineContext[Job] }
+            createdViewModels.forEach { it.viewModelScope.cancel() }
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         // CROSS-TEST ISOLATION (the documented process-death pattern):
         // AppDatabase.getInstance is a JVM-level singleton that OUTLIVES each
         // Robolectric test environment. Without closing the shared DB and
