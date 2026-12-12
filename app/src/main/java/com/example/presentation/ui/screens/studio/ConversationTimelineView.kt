@@ -84,6 +84,7 @@ import com.example.presentation.state.ApprovalBlockState
 import com.example.presentation.state.ChatArtifactRef
 import com.example.presentation.state.ChatAutoScrollPolicy
 import com.example.presentation.state.ChatEntry
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatSourceRef
 import com.example.presentation.state.CapabilityKind
 import com.example.presentation.state.ExecutionPhase
@@ -405,11 +406,15 @@ private fun RenderTimelineEntry(
             onOpenArtifact = onOpenArtifact
         )
 
-        is ChatEntry.CapabilityResult -> CapabilityResultMessage(
-            entry = entry,
-            onCopy = { onCopy(entry.detail ?: entry.summary) },
-            onOpenArtifact = onOpenArtifact
-        )
+        is ChatEntry.CapabilityResult -> {
+            // PHASE 3 (Wave 2): the copy payload resolves at composition.
+            val capabilityCopyText = entry.detail ?: uiString(entry.summary)
+            CapabilityResultMessage(
+                entry = entry,
+                onCopy = { onCopy(capabilityCopyText) },
+                onOpenArtifact = onOpenArtifact
+            )
+        }
 
         is ChatEntry.ApprovalBlock -> ApprovalBlockMessage(
             entry = entry,
@@ -559,7 +564,11 @@ private fun AssistantMessage(
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = entry.agentName,
+                    // PHASE 3 (Wave 2): blank name ⇒ the localized default
+                    // assistant name; real names stay as data.
+                    text = entry.agentName.ifBlank {
+                        stringResource(R.string.chat_vm_default_agent)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (failed) MaterialTheme.colorScheme.error
@@ -900,13 +909,13 @@ private fun CapabilityResultMessage(
 
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = entry.title,
+                text = uiString(entry.title),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2
             )
             Text(
-                text = entry.summary,
+                text = uiString(entry.summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (failed) MaterialTheme.colorScheme.error
                 else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1017,7 +1026,7 @@ private fun ApprovalBlockMessage(
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = entry.requestedAction,
+                text = uiString(entry.requestedAction),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -1242,7 +1251,7 @@ fun ExecutionLifecycleView(
                     live.phaseDetail?.let { detail ->
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = detail,
+                            text = uiString(detail),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1342,7 +1351,7 @@ fun ExecutionLifecycleView(
                                     ((step.timestampMs - live.startedAtMs).coerceAtLeast(0)) / 1000.0
                                 } else 0.0
                                 Text(
-                                    text = "+%.1fs • ${step.label}".format(elapsed),
+                                    text = "+%.1fs • ".format(elapsed) + uiString(step.label),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 2,
