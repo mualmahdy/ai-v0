@@ -75,6 +75,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.domain.core.ui.NavigationMode
 import com.example.domain.core.ui.NavigationSettings
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.DiagnosticBanner
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -300,9 +301,13 @@ fun MainAppScreen(
     // ADR-6 SLICE 2: the studio feature's honest error channel (agent-mode
     // gating, session create/open failures, execution errors) — surfaced
     // with the same global snackbar, dismissed from its own state.
+    // PHASE 3 (D-16, Wave 2): the studio feature's messages are resource-
+    // keyed [UiText] — resolved at DISPLAY against the effective locale
+    // (the VM never resolves; the snackbar reads the app context).
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(studioState.errorMessage) {
         studioState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             studioViewModel.dismissError()
         }
     }
@@ -641,7 +646,7 @@ fun MainAppScreen(
                 // dismiss (no shared mutable UiState between the VMs).
                 studioState.diagnosticBanner?.let { banner ->
                     DismissibleInfoBanner(
-                        message = banner,
+                        message = uiString(banner),
                         isDegraded = studioState.isDegraded,
                         onDismiss = { studioViewModel.dismissBanner() }
                     )
