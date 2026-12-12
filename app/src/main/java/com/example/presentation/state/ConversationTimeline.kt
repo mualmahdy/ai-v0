@@ -33,7 +33,7 @@ sealed interface ChatEntry {
     /**
      * One USER message. Appended to the timeline IMMEDIATELY when a send is
      * accepted (P0-C: the user's message never waits for the execution to
- *     * complete — it must not look like it vanished while the engine thinks).
+     * complete — it must not look like it vanished while the engine thinks).
      *
      * CHAT CAPABILITIES (Task 2 §5): a user message can carry ATTACHMENT
      * references (picked through SAF, imported through the real transfer
