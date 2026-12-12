@@ -647,6 +647,7 @@ private fun TypedParameterField(
     val type = parameter.type.lowercase().trim()
     val requiredMarker = if (parameter.isRequired) stringResource(R.string.chat_capmenu_param_required) else stringResource(R.string.chat_capmenu_param_optional)
     val label = parameter.name + requiredMarker
+
     when {
         // §18: enum → SELECTION (no free-typing a value outside the set).
         parameter.enumValues.isNotEmpty() -> {
