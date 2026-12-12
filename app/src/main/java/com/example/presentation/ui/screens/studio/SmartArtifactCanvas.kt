@@ -47,7 +47,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.presentation.state.ChatArtifactRef
-import com.example.presentation.state.formatArtifactSize
+import com.example.presentation.state.UiText
+import com.example.presentation.viewmodel.StudioViewModel
+import com.example.presentation.ui.format.displayFileSize
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.isTextuallyPreviewable
 
 /**
@@ -73,7 +76,10 @@ internal fun SmartArtifactCanvas(
     artifact: ChatArtifactRef?,
     content: String?,
     isLoading: Boolean,
-    error: String?,
+    /** PHASE 3 (Wave 2): the honest read/preview failure — resource-keyed. */
+    error: UiText?,
+    /** PHASE 3 (Wave 2): true when the preview text was truncated at the cap. */
+    isTruncated: Boolean = false,
     onEdit: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -140,7 +146,7 @@ internal fun SmartArtifactCanvas(
                             maxLines = 1
                         )
                         Text(
-                            text = "${selected.mimeType} • ${formatArtifactSize(selected.sizeBytes)}",
+                            text = "${selected.mimeType} • ${displayFileSize(selected.sizeBytes)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
@@ -192,6 +198,8 @@ internal fun SmartArtifactCanvas(
                 }
 
                 // ---- The canvas body: honest states, exactly one at a time ----
+                // PHASE 3 (Wave 2): the error channel resolves at display.
+                val resolvedCanvasError = error?.let { uiString(it) }
                 when {
                     isLoading -> {
                         Row(
@@ -203,9 +211,9 @@ internal fun SmartArtifactCanvas(
                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         }
                     }
-                    !error.isNullOrBlank() -> {
+                    !resolvedCanvasError.isNullOrBlank() -> {
                         Text(
-                            text = error,
+                            text = resolvedCanvasError,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.testTag("artifact_error")
@@ -256,6 +264,17 @@ internal fun SmartArtifactCanvas(
                         } else {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                                 RichMarkdownContent(markdown = content, modifier = Modifier.fillMaxWidth())
+                                if (isTruncated) {
+                                    androidx.compose.material3.Text(
+                                        text = stringResource(
+                                        R.string.chat_vm_preview_truncated_note,
+                                        com.example.presentation.viewmodel.StudioViewModel.ARTIFACT_PREVIEW_MAX_CHARS
+                                    ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
                                 // CLOSURE §8: direct-edit entry — opens the
                                 // reviewable edit surface (save = NEW version).
                                 androidx.compose.material3.TextButton(
@@ -287,6 +306,17 @@ internal fun SmartArtifactCanvas(
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier.fillMaxWidth()
                                 )
+                                if (isTruncated) {
+                                    androidx.compose.material3.Text(
+                                        text = stringResource(
+                                        R.string.chat_vm_preview_truncated_note,
+                                        com.example.presentation.viewmodel.StudioViewModel.ARTIFACT_PREVIEW_MAX_CHARS
+                                    ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -323,7 +353,7 @@ internal fun SmartArtifactCanvas(
                                                 )
                                                 androidx.compose.material3.Text(
                                                     text = (version.note ?: "") + " • " +
-                                                            formatArtifactSize(version.sizeBytes),
+                                                            displayFileSize(version.sizeBytes),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -401,7 +431,7 @@ internal fun ArtifactCard(
                     maxLines = 1
                 )
                 Text(
-                    text = "${artifact.mimeType} • ${formatArtifactSize(artifact.sizeBytes)}",
+                    text = "${artifact.mimeType} • ${displayFileSize(artifact.sizeBytes)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
