@@ -109,11 +109,18 @@ class NavigationBackStackDeviceTest {
         awaitShellBoot()
         // Open the create-workspace DIALOG (a real window-based layer) over
         // the Home work center.
+        // PHASE 3 / R-L4: the dialog affordance resolves from the SAME
+        // resource the shell renders (shell_create_workspace) — the
+        // values-en table added by Phase 3 makes the TEST locale (the
+        // emulator's en-US default) render the ENGLISH label, so a
+        // hard-coded Arabic literal here would time out forever.
+        val createWorkspaceLabel =
+            composeRule.activity.getString(com.example.R.string.shell_create_workspace)
         composeRule.onNodeWithTag("workspace_switcher").performClick()
         composeRule.waitUntil(timeoutMillis = 60_000) {
-            composeRule.onAllNodesWithText("إنشاء مساحة عمل جديدة").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(createWorkspaceLabel).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("إنشاء مساحة عمل جديدة").performClick()
+        composeRule.onNodeWithText(createWorkspaceLabel).performClick()
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithTag("new_workspace_name").fetchSemanticsNodes().isNotEmpty()
         }

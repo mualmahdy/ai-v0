@@ -29,6 +29,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -587,7 +589,7 @@ fun LineChartRenderer(points: List<ChartPoint>, modifier: Modifier = Modifier) {
 fun ChartDataFallback(points: List<ChartPoint>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "بيانات غير قابلة للرسم — عرض جدولي صادق:",
+            text = stringResource(R.string.chat_tech_chart_fallback_title),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -685,7 +687,7 @@ fun DiagramRenderer(edges: List<DiagramEdgeLabeled>, rawSource: String) {
         ) {
             Column(Modifier.padding(12.dp)) {
                 Text(
-                    "تعذر عرض المخطط (بنية غير مدعومة) — المصدر الأصلي:",
+                    stringResource(R.string.chat_tech_diagram_fallback_title),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

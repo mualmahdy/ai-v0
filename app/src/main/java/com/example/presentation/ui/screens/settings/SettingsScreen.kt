@@ -71,6 +71,7 @@ import com.example.domain.core.network.NetworkPolicy
 import com.example.domain.core.security.applock.AppLockMode
 import com.example.domain.core.security.applock.AppLockTimeout
 import com.example.domain.core.task.AutonomyPolicy
+import com.example.domain.core.ui.AppLanguagePreference
 import com.example.domain.core.ui.ThemeMode
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.presentation.ui.components.InfoRow
@@ -101,7 +102,10 @@ import com.example.presentation.viewmodel.SettingsViewModel
  *    Stage-7 BudgetScreen) and the governance observatory.
  *
  * The honesty rule is unchanged: categories with NO real capability (account,
- * language, data) still render honest notes — never fabricated toggles.
+ * data) still render honest notes — never fabricated toggles. PHASE 3
+ * (D-16/OD-05) converted the LANGUAGE category from its superseded honest
+ * note («العربية فقط») to the REAL three-option picker (system default /
+ * العربية / English) over the per-API language mechanism.
  * All category testTags are pinned (SettingsCategoriesTest).
  */
 @Composable
@@ -144,6 +148,14 @@ fun SettingsScreen(
      */
     navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
     onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
+    /**
+     * PHASE 3 (D-16 / OD-05): the app language POLICY (value + lambda —
+     * the theme/navigation pattern; the Activity owns the process-owned
+     * store AND the per-API application controller, this surface reads
+     * and writes the policy only).
+     */
+    appLanguagePreference: AppLanguagePreference = AppLanguagePreference.SYSTEM,
+    onAppLanguagePreference: (AppLanguagePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -565,17 +577,67 @@ fun SettingsScreen(
                 }
             }
 
-            // ===================== 4. Language & accessibility =====================
+            // ===================== 4. Language (REAL: the Phase-3 picker, D-16/OD-05) =====================
             item {
+                // The current selection's own label (العربية / English
+                // render as their own names in BOTH locales — the endonym
+                // rule; System renders its own localized label).
+                val currentLanguageLabel = when (appLanguagePreference) {
+                    AppLanguagePreference.SYSTEM -> stringResource(R.string.settings_language_system)
+                    AppLanguagePreference.ARABIC -> stringResource(R.string.settings_language_arabic)
+                    AppLanguagePreference.ENGLISH -> stringResource(R.string.settings_language_english)
+                }
                 SettingsCategory(
                     icon = Icons.Default.Language,
                     title = stringResource(R.string.settings_cat_language),
-                    summary = "العربية فقط • RTL مثبّت",
+                    summary = stringResource(R.string.settings_language_current, currentLanguageLabel),
                     tag = "settings_cat_language",
                     expanded = expandedCategory == "language",
                     onToggle = { expandedCategory = if (expandedCategory == "language") null else "language" }
                 ) {
-                    HonestNote(text = stringResource(R.string.settings_cat_language_body))
+                    // PHASE 3 (D-16 / OD-05): the REAL three-option picker
+                    // over the per-API language mechanism. This category's
+                    // former honest note («العربية فقط • RTL مثبّت») was
+                    // superseded by the shipped bilingual capability — the
+                    // strings live in strings_phase3 in BOTH locales with
+                    // full parity; the write flows through the value+lambda
+                    // policy seam (the Activity applies it through the
+                    // controller: framework per-app locales on 33+, the
+                    // documented compat path on 24–32 — both preserve the
+                    // choice and keep the session/project/workspace/path).
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_system),
+                        hint = stringResource(R.string.settings_language_system_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.SYSTEM,
+                        tag = "radio_language_system",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.SYSTEM) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_arabic),
+                        hint = stringResource(R.string.settings_language_arabic_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.ARABIC,
+                        tag = "radio_language_arabic",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.ARABIC) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_english),
+                        hint = stringResource(R.string.settings_language_english_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.ENGLISH,
+                        tag = "radio_language_english",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.ENGLISH) }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language_switch_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

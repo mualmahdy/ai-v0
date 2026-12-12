@@ -63,7 +63,14 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+@Config(qualifiers = "ar-" + RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+// PHASE 3 (wave 2 / R-L5): the studio surfaces' literals moved to
+// resources (chat_tl_*) — under the default en-US test locale they would
+// render ENGLISH and invalidate every existing baseline. The locale is
+// PINNED to Arabic so the baselines stay byte-identical (no baseline
+// update without a documented reason; the bilingual snapshot matrix —
+// TL-09 page x direction x language — stays at its scheduled test-plan
+// path, NOT here).
 class ChatSurfaceRoborazziMatrixTest {
 
     @get:Rule
@@ -245,7 +252,7 @@ class ChatSurfaceRoborazziMatrixTest {
     )
 
     private val thinkingReasoning =
-        "المستخدم يسأل عن مقارنة معمارية؛ سأبدأ بجمع الحقائق من الاستعلام الشبكي، " +
+        "المستخدم يسأل عن مقارنة معمارية؛ سأبدأ بجمع الحقائق من الاستعلام الشبكي, " +
             "ثم أرتّب أوجه المقارنة في جدول، وأختم بتوصية عملية مرتبطة بحجم مشروعه."
 
     @Test

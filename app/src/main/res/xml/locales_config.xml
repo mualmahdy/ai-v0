@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PHASE 3 (D-16 / OD-05): the per-app language declaration (API 33+).
+     Declares the app's supported UI languages so the OS per-app language
+     settings surface (and the framework LocaleManager) can offer them:
+     Arabic (the resource default — values/) and English (values-en).
+     Referenced from AndroidManifest via android:localeConfig. -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="ar" />
+    <locale android:name="en" />
+</locale-config>

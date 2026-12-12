@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
@@ -95,6 +96,17 @@ private val WorkspaceShapes = Shapes(
 fun MyApplicationTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false, // Use intentional custom cybernetic palette
+    // PHASE 3 (3.1 / D-16): the theme's TYPOGRAPHY now flows from the
+    // UNIFIED bilingual builder (workspaceTypography) bound to the
+    // effective display locale — the ONE production seam. The default
+    // keeps the system-locale scale for callers that compose without an
+    // explicit locale (tests, previews); the production shell (MainActivity)
+    // passes the SAME effective locale that drives the layout direction and
+    // LocalAppDisplayLocale, so the type scale can never disagree with the
+    // rendered language. Font measurements are UNCHANGED (both supported
+    // locales resolve to the same scale today) — this binds the foundation,
+    // it does not redesign it.
+    typography: Typography = workspaceTypography(),
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
@@ -105,7 +117,7 @@ fun MyApplicationTheme(
     CompositionLocalProvider(LocalExtendedColors provides ExtendedColors()) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = Typography,
+            typography = typography,
             shapes = WorkspaceShapes,
             content = content
         )

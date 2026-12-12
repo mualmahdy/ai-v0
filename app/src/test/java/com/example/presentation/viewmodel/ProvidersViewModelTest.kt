@@ -26,8 +26,11 @@ import com.example.infrastructure.validation.defaultResourceValidatorRegistry
 import com.example.testing.awaitWhere
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -132,8 +135,23 @@ class ProvidersViewModelTest {
         // flows directly); closing the DB underneath a pending query step
         // throws an uncaught "connection pool has been closed". Cancel
         // both scopes FIRST (the test-side onCleared()), then close.
-        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
-        if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+        // VM-scope JOIN hardening (the 58291dc CI cycle's
+        // "Dispatchers.Main is used concurrently with setting it" failures —
+        // the same class the four full-shell suites' d36da1c/d547df7
+        // hardening closes): cancelling a VM scope is ASYNCHRONOUS — an
+        // in-flight Room observer can resume on Main AFTER the next test's
+        // setMain/resetMain unless the scope's Job is JOINed before the DB
+        // close and the dispatcher reset. Join both (bounded), then close,
+        // then reset.
+        runCatching {
+            val vmJobs = buildList {
+                if (::viewModel.isInitialized) add(viewModel.viewModelScope.coroutineContext[Job])
+                if (::viewModelFakeVault.isInitialized) add(viewModelFakeVault.viewModelScope.coroutineContext[Job])
+            }
+            if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+            if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         db.close()
         Dispatchers.resetMain()
     }
@@ -247,8 +265,23 @@ class ProvidersViewModelTest {
         // The chain itself persisted through the real Room repositories.
         viewModelFakeVault.state.awaitWhere { it.generalizedProviders.size == providersBefore + 1 }
         val newProvider = viewModelFakeVault.state.value.generalizedProviders.last { it.name == "Groq Test" }
+        // Load-robustness hardening (the session-4 ComposeTimeout precedent):
+        // under a loaded full-suite run, the Room writes + the state
+        // projections of the FULL chain (service, configuration, resource)
+        // can each lag the providers-count emission this test just awaited —
+        // await the whole PERSISTED chain before reading any of it. No
+        // assertion changes: the same eventual state, awaited deterministically.
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedServices.any { it.providerId == newProvider.id } &&
+                s.generalizedConfigurations.any { c -> c.authAlias != null } &&
+                s.materializedResources.isNotEmpty()
+        }
         val newService = viewModelFakeVault.state.value.generalizedServices
             .first { it.providerId == newProvider.id }
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedConfigurations.any { it.serviceId == newService.id } &&
+                s.materializedResources.any { it.serviceId == newService.id }
+        }
         val newConfig = viewModelFakeVault.state.value.generalizedConfigurations
             .first { it.serviceId == newService.id }
         val newResource = viewModelFakeVault.state.value.materializedResources

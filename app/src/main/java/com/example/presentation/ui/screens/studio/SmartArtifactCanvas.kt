@@ -38,12 +38,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.presentation.state.ChatArtifactRef
 import com.example.presentation.state.formatArtifactSize
 import com.example.presentation.state.isTextuallyPreviewable
@@ -113,7 +115,7 @@ internal fun SmartArtifactCanvas(
             val selected = artifact
             if (selected == null) {
                 Text(
-                    text = "لا يوجد أثر محدد",
+                    text = stringResource(R.string.chat_artifact_none_selected),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -149,13 +151,13 @@ internal fun SmartArtifactCanvas(
                         enabled = !content.isNullOrEmpty(),
                         modifier = Modifier.testTag("artifact_copy")
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = "نسخ محتوى الأثر")
+                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.chat_artifact_copy_content_cd))
                     }
                     IconButton(
                         onClick = onEdit,
                         modifier = Modifier.testTag("artifact_request_edit")
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = "طلب تعديل الأثر")
+                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.chat_artifact_request_edit_cd))
                     }
                     // CLOSURE §8 (version lifecycle): the versions surface —
                     // history + rollback for THIS artifact.
@@ -163,7 +165,7 @@ internal fun SmartArtifactCanvas(
                         onClick = { versionsOpen = true },
                         modifier = Modifier.testTag("artifact_versions")
                     ) {
-                        Icon(Icons.Default.History, contentDescription = "سجل نسخ الأثر")
+                        Icon(Icons.Default.History, contentDescription = stringResource(R.string.chat_artifact_versions_cd))
                     }
                     // FIW Stage 1: the export cycle — a REAL save-to-device
                     // through SAF (byte-exact, works for binary artifacts too).
@@ -171,7 +173,7 @@ internal fun SmartArtifactCanvas(
                         onClick = onExport,
                         modifier = Modifier.testTag("artifact_export")
                     ) {
-                        Icon(Icons.Default.SaveAlt, contentDescription = "تصدير الأثر إلى الجهاز")
+                        Icon(Icons.Default.SaveAlt, contentDescription = stringResource(R.string.chat_artifact_export_cd))
                     }
                     // FIW Stage 1: the share cycle — a REAL file stream through
                     // the FileProvider (never a text-only fake for binaries).
@@ -179,13 +181,13 @@ internal fun SmartArtifactCanvas(
                         onClick = onShare,
                         modifier = Modifier.testTag("artifact_share")
                     ) {
-                        Icon(Icons.Default.Share, contentDescription = "مشاركة الأثر كملف")
+                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.chat_artifact_share_cd))
                     }
                     IconButton(
                         onClick = onClose,
                         modifier = Modifier.testTag("artifact_close")
                     ) {
-                        Icon(Icons.Default.Close, contentDescription = "إغلاق معاينة الأثر")
+                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chat_artifact_close_cd))
                     }
                 }
 
@@ -211,14 +213,14 @@ internal fun SmartArtifactCanvas(
                     }
                     content.isNullOrEmpty() && !selected.isTextuallyPreviewable() -> {
                         Text(
-                            text = "هذا النوع من الآثار لا يملك مسار معاينة نصية في النسخة الحالية.",
+                            text = stringResource(R.string.chat_artifact_preview_unsupported),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     content.isNullOrEmpty() -> {
                         Text(
-                            text = "الأثر فارغ.",
+                            text = stringResource(R.string.chat_artifact_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -238,7 +240,7 @@ internal fun SmartArtifactCanvas(
                                         .fillMaxWidth()
                                         .heightIn(min = 160.dp)
                                         .testTag("artifact_edit_field"),
-                                    label = { androidx.compose.material3.Text("تعديل المحتوى (يُحفظ كنسخة جديدة)") }
+                                    label = { androidx.compose.material3.Text(stringResource(R.string.chat_artifact_edit_label)) }
                                 )
                                 androidx.compose.material3.Button(
                                     onClick = {
@@ -249,7 +251,7 @@ internal fun SmartArtifactCanvas(
                                     modifier = Modifier
                                         .padding(top = 8.dp)
                                         .testTag("artifact_save_version")
-                                ) { androidx.compose.material3.Text("حفظ كنسخة جديدة") }
+                                ) { androidx.compose.material3.Text(stringResource(R.string.chat_artifact_save_version)) }
                             }
                         } else {
                             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -271,7 +273,7 @@ internal fun SmartArtifactCanvas(
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.size(4.dp))
-                                    androidx.compose.material3.Text("تحرير (يُحفظ كنسخة جديدة)")
+                                    androidx.compose.material3.Text(stringResource(R.string.chat_artifact_inline_edit))
                                 }
                             }
                         }
@@ -294,7 +296,7 @@ internal fun SmartArtifactCanvas(
                 if (versionsOpen) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { versionsOpen = false },
-                        title = { androidx.compose.material3.Text("نسخ الأثر") },
+                        title = { androidx.compose.material3.Text(stringResource(R.string.chat_artifact_versions_title)) },
                         text = {
                             androidx.compose.foundation.lazy.LazyColumn {
                                 items(
@@ -314,8 +316,8 @@ internal fun SmartArtifactCanvas(
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 androidx.compose.material3.Text(
-                                                    "النسخة ${version.version}" +
-                                                            if (version.isCurrent) " (الحالية)" else "",
+                                                    stringResource(R.string.chat_artifact_version_entry, version.version) +
+                                                            if (version.isCurrent) stringResource(R.string.chat_artifact_version_current) else "",
                                                     fontWeight = FontWeight.Bold,
                                                     style = MaterialTheme.typography.titleSmall
                                                 )
@@ -333,7 +335,7 @@ internal fun SmartArtifactCanvas(
                                                         versionsOpen = false
                                                     },
                                                     modifier = Modifier.testTag("artifact_rollback_${version.version}")
-                                                ) { androidx.compose.material3.Text("رجوع") }
+                                                ) { androidx.compose.material3.Text(stringResource(R.string.chat_artifact_rollback)) }
                                             }
                                         }
                                     }
@@ -344,7 +346,7 @@ internal fun SmartArtifactCanvas(
                         dismissButton = {
                             androidx.compose.material3.TextButton(
                                 onClick = { versionsOpen = false }
-                            ) { androidx.compose.material3.Text("إغلاق") }
+                            ) { androidx.compose.material3.Text(stringResource(R.string.chat_artifact_close)) }
                         }
                     )
                 }
@@ -367,6 +369,7 @@ internal fun ArtifactCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val openArtifactDescription = stringResource(R.string.chat_artifact_open_cd, artifact.name)
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(10.dp),
@@ -375,7 +378,7 @@ internal fun ArtifactCard(
             .fillMaxWidth()
             .padding(vertical = 2.dp)
             .heightIn(min = 48.dp)
-            .semantics { contentDescription = "فتح الأثر: ${artifact.name}" }
+            .semantics { contentDescription = openArtifactDescription }
             .testTag("artifact_card_${artifact.artifactId}")
     ) {
         Row(
@@ -405,7 +408,7 @@ internal fun ArtifactCard(
                 )
             }
             Text(
-                text = "فتح",
+                text = stringResource(R.string.chat_artifact_open),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )

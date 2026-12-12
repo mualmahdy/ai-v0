@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================================================================
+         PHASE 3 (D-16 / D-12) — ENGLISH RESOURCES for the PRE-EXISTING keys
+         consumed by the WAVE-1 surfaces (the shell: TopLevelDestinations,
+         MainAppScreen chrome, AppBottomNavigationBar, PrimarySideBar,
+         SecondaryPanel, WorkspaceComponents, DashboardScreen cards) and by
+         the Settings surface touched by the language category (3.3).
+
+         D-12 rule honored per surface: these keys are ALREADY-EXTRACTED
+         resources (values/strings.xml — the default locale); the wave-1
+         surface translation ships WITH the wave. The Arabic default values
+         are byte-untouched; keys of surfaces OUTSIDE the landed waves keep
+         resolving to the Arabic default (no English resource for them yet)
+         — the documented phased state (PHASE-3-EXECUTION-REPORT §6/§8).
+         ================================================================== -->
+
+    <!-- ============ Top-level destination labels (the ONE taxonomy) ============ -->
+    <string name="nav_home">Home</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_more">More</string>
+
+    <!-- ============ Top bar (workspace switcher + status chip) ============ -->
+    <string name="topbar_workspace_fallback">Smart Workspace</string>
+    <string name="topbar_active_intelligence">Active intelligence ×%1$d</string>
+    <string name="topbar_no_active_intelligence">No active intelligence</string>
+    <string name="topbar_enabled_resources">%1$d enabled resources</string>
+    <string name="topbar_no_project">No active project</string>
+    <string name="topbar_project_subtitle">Project: %1$s</string>
+
+    <!-- ============ Shell chrome affordances (Step 2 components) ============ -->
+    <string name="bottom_nav_hide">Hide the navigation bar</string>
+    <string name="bottom_nav_recall">Recall the navigation bar</string>
+    <string name="sidebar_collapse">Collapse the side bar</string>
+    <string name="sidebar_expand">Expand the side bar</string>
+    <string name="sidebar_compact_presentation">The side bar is in its compact presentation for this width — expanding is not available here</string>
+
+    <!-- ============ Secondary panel (the contextual pane) ============ -->
+    <string name="secondary_panel_workspace">Workspace</string>
+    <string name="secondary_panel_project">Active project</string>
+    <string name="secondary_panel_no_project">No active project</string>
+    <string name="secondary_panel_current_screen">Current screen</string>
+    <string name="secondary_panel_context_section">Current context</string>
+    <string name="secondary_panel_pinned_section">Pinned tools</string>
+    <string name="secondary_panel_pinned_empty">No pinned tools yet — pin management is not available yet</string>
+    <string name="secondary_panel_expand">Expand the secondary panel</string>
+    <string name="secondary_panel_collapse">Collapse the secondary panel</string>
+
+    <!-- ============ Navigation settings (the three frozen modes, D-14) ============ -->
+    <string name="navigation_mode_title">Navigation mode</string>
+    <string name="nav_mode_bottom">Bottom bar</string>
+    <string name="nav_mode_bottom_desc">A main navigation bar at the bottom of the screen, no side bar</string>
+    <string name="nav_mode_side">Side bar</string>
+    <string name="nav_mode_side_desc">A collapsible, expandable side bar with an optional secondary panel</string>
+    <string name="nav_mode_adaptive">Adaptive (default)</string>
+    <string name="nav_mode_adaptive_desc">Picks the layout automatically from the available screen width</string>
+    <string name="navigation_lock_taskbar">Lock the taskbar</string>
+    <string name="navigation_lock_taskbar_summary">When on, the bar stays pinned and always visible; when off it can be hidden and recalled from the recall handle</string>
+    <string name="navigation_primary_collapse">Collapse the primary bar</string>
+    <string name="navigation_primary_collapse_summary">Shows the primary side bar as icons only (not on narrow screens, where it collapses automatically)</string>
+    <string name="navigation_secondary_enable">Show the secondary panel</string>
+    <string name="navigation_secondary_enable_summary">An optional contextual panel for pinned tools and content related to the current screen — not a navigation system</string>
+    <string name="navigation_secondary_collapse">Collapse the secondary panel</string>
+    <string name="navigation_secondary_collapse_summary">Shows the panel as a narrow icon strip with its own state, independent of the primary bar</string>
+
+    <!-- ============ "More" — the three groups and their cards (D-15) ============ -->
+    <string name="more_group_workspace">Workspace</string>
+    <string name="more_group_workspace_hint">The workspace objects, content and plans</string>
+    <string name="more_group_intelligence">Intelligence</string>
+    <string name="more_group_intelligence_hint">Providers, the decision engine and the radar</string>
+    <string name="more_group_governance">Governance &amp; System</string>
+    <string name="more_group_governance_hint">The observatory, extensions and system settings</string>
+    <string name="more_stats_enabled">%1$d enabled resources</string>
+    <string name="more_stats_registered">%1$d registered resources</string>
+    <string name="more_stats_providers">%1$d registered providers</string>
+    <string name="more_tasks_title">Tasks &amp; Work Plans</string>
+    <string name="more_tasks_desc">Build and run multi-step DAG plans with real dependencies</string>
+    <string name="more_files_title">Workspace Files</string>
+    <string name="more_files_desc">Browse and read the sandbox files within the project scope</string>
+    <string name="more_knowledge_title">Knowledge Base</string>
+    <string name="more_knowledge_desc">A RAG knowledge base with a local semantic engine and long-term memory</string>
+    <string name="more_providers_title">Providers &amp; Models</string>
+    <string name="more_providers_desc">Connect and manage LLM, search and embedding providers, model discovery, and live verification</string>
+    <string name="more_decision_title">Decision Intelligence</string>
+    <string name="more_decision_desc">The case-based, reinforcement-learning decision engine — choosing actions and tools</string>
+    <string name="more_radar_title">Evolution Radar</string>
+    <string name="more_radar_desc">A technology scan and capability-development filters across a governed lifecycle</string>
+    <string name="more_explorer_title">Workspace Explorer</string>
+    <string name="more_explorer_desc">Every object in one place: agents, models, resources, tools, knowledge, files, plans and sessions</string>
+    <string name="more_governance_title">Governance &amp; Sustainability Observatory</string>
+    <string name="more_governance_desc">Evidence-derived capability status + budget, cost and rate limits</string>
+    <string name="more_health_title">System Health &amp; Repair</string>
+    <string name="more_health_desc">Interrupted executions, inconsistent states, and documented deterministic repair</string>
+    <string name="more_extensions_title">Extensions &amp; Skills</string>
+    <string name="more_extensions_desc">MCP servers, skill execution, and external integrations</string>
+    <string name="more_settings_title">Settings</string>
+    <string name="more_settings_desc">Network and autonomy policies, workspace management, the semantic model</string>
+
+    <!-- ============ Settings categories (the surface touched by 3.3) ============ -->
+    <string name="settings_cat_account">Account</string>
+    <string name="settings_cat_account_honest">The app is fully local and uses no user accounts — there is nothing to configure here yet.</string>
+    <string name="settings_cat_privacy">Privacy &amp; security</string>
+    <string name="settings_cat_privacy_body">Screenshot protection is controllable below (on by default), all network traffic passes through governed egress gates, and the data is fully local.</string>
+    <string name="settings_cat_privacy_screenshot_title">Screenshot protection</string>
+    <string name="settings_cat_privacy_screenshot_label">Block screenshots and recording</string>
+    <string name="settings_cat_privacy_screenshot_hint">Hides conversations and credentials from screenshots and the recent-apps list — on by default and applied immediately.</string>
+    <string name="settings_cat_privacy_lock_title">App lock</string>
+    <string name="settings_cat_privacy_lock_summary">Require system authentication (a strong biometric or the device lock) when returning to the app</string>
+    <string name="settings_cat_privacy_lock_ready">Authentication is available on this device — a strong biometric or the device lock</string>
+    <string name="settings_cat_privacy_lock_not_ready">Warning: no authentication method is enrolled on the device — enroll a fingerprint or screen lock from device settings, otherwise the app stays locked with no way to unlock</string>
+    <string name="settings_cat_privacy_lock_mode_immediate">Immediate — on every return to the app</string>
+    <string name="settings_cat_privacy_lock_mode_timeout">After an absence timeout</string>
+    <string name="settings_cat_privacy_lock_instant_note">When enabled, the lock may be requested immediately in this session — honesty before convenience; that is secure authentication behavior.</string>
+    <string name="settings_cat_privacy_lock_timeout_label">Re-lock timeout</string>
+    <string name="settings_cat_privacy_lock_timeout_s30">30 seconds</string>
+    <string name="settings_cat_privacy_lock_timeout_m1">1 minute</string>
+    <string name="settings_cat_privacy_lock_timeout_m5">5 minutes</string>
+    <string name="settings_cat_privacy_lock_timeout_m15">15 minutes</string>
+    <string name="settings_cat_appearance">Appearance</string>
+    <string name="settings_cat_appearance_theme_title">Display mode</string>
+    <string name="settings_cat_appearance_theme_system">Follow the system (automatic)</string>
+    <string name="settings_cat_appearance_theme_light">Always light</string>
+    <string name="settings_cat_appearance_theme_dark">Always dark</string>
+    <string name="settings_cat_navigation">Navigation</string>
+    <string name="settings_cat_language">Language &amp; accessibility</string>
+    <string name="settings_cat_chat_ai">Chat &amp; AI</string>
+    <string name="settings_cat_network">Network</string>
+    <string name="settings_cat_workspace">Workspace</string>
+    <string name="settings_cat_budget">Budget &amp; usage</string>
+    <string name="settings_cat_budget_body">Token usage, cost and rate limits are managed from the governance observatory — open it to follow the real constraints.</string>
+    <string name="settings_cat_budget_open">Open the governance observatory</string>
+    <string name="settings_cat_budget_open_ledger">Open the accounting budget (ledger and holds)</string>
+    <string name="settings_cat_providers">Providers</string>
+    <string name="settings_cat_providers_body">To connect a new LLM provider or manage enabled resources, go to the providers center.</string>
+    <string name="settings_cat_providers_open">Open the providers center</string>
+    <string name="settings_cat_tools">Tools &amp; extensions</string>
+    <string name="settings_cat_tools_body">MCP servers, skills, plugins and integrations are managed from the extensions center.</string>
+    <string name="settings_cat_tools_open">Open the extensions center</string>
+    <string name="settings_cat_data">Data (import and export)</string>
+    <string name="settings_cat_data_honest">All data is stored locally in a Room database and each project has its own sandbox files. Import and export packages are supported at the backend layer (project packages) without a UI yet.</string>
+    <string name="settings_cat_about">About the app</string>
+</resources>

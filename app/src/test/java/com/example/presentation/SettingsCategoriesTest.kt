@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.application.bootstrap.WorkspaceBootstrapOrchestrator
 import com.example.application.workspace.WorkspaceRuntimeService
 import com.example.domain.core.network.NetworkPolicy
+import com.example.domain.core.ui.AppLanguagePreference
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.presentation.ui.screens.settings.SettingsScreen
 import com.example.presentation.viewmodel.MainViewModel
@@ -56,10 +57,16 @@ import java.io.File
  *  - ALL TWELVE categories render (the package's explicit taxonomy);
  *  - the categories with REAL controls expand to them (chat & AI policies,
  *    workspace manager, network policy);
- *  - the honest capability-less categories (account, appearance, language,
- *    data) expand to an honest note — NEVER to fabricated toggles;
+ *  - the honest capability-less categories (account, appearance, data)
+ *    expand to an honest note — NEVER to fabricated toggles;
  *  - a real control works through the authoritative VM (the workspace
  *    network policy write).
+ *
+ * PHASE 3 (D-16/OD-05): the LANGUAGE category is REAL now — the
+ * three-option picker (System Default / العربية / English) whose writes
+ * flow through the value+lambda policy seam exactly as MainActivity wires
+ * it; pinned by the picker test below (the tag settings_cat_language and
+ * the category set itself are unchanged — the organization pin holds).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -176,12 +183,64 @@ class SettingsCategoriesTest {
         composeRule.onNodeWithTag("settings_cat_account").performClick()
         composeRule.waitForIdle()
         // The honest note (the app is fully local — no account system).
+        // PHASE 3 / R-L4: the note resolves from the SAME resource the
+        // surface renders (settings_cat_account_honest) — the values-en
+        // table added by Phase 3 makes the TEST locale (Robolectric's
+        // en-US default) render the ENGLISH note, so a hard-coded Arabic
+        // literal here would time out forever. Assertion strength UNCHANGED.
+        val accountHonestNote =
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(com.example.R.string.settings_cat_account_honest)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule
-                .onAllNodes(androidx.compose.ui.test.hasText("لا يوجد ما يُضبط هنا", substring = true))
+                .onAllNodes(androidx.compose.ui.test.hasText(accountHonestNote, substring = true))
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
+    }
+
+    @Test
+    fun `the language category expands to the REAL three-option picker and writes the policy seam`() {
+        newRealStack()
+        // The write must flow through the VALUE+LAMBDA policy seam exactly
+        // as MainActivity wires it (the Activity owns the controller; this
+        // surface only reports the chosen policy) — a recording lambda pins
+        // that contract at the JVM level.
+        var writtenPreference: AppLanguagePreference? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MyApplicationTheme {
+                    SettingsScreen(
+                        viewModel = mainViewModel,
+                        settingsViewModel = settingsViewModel,
+                        onNavigate = {},
+                        sessionNetworkPolicy = NetworkPolicy.HYBRID,
+                        onSessionNetworkPolicy = {},
+                        semanticModelReady = false,
+                        isProvisioningSemanticModel = false,
+                        onProvisionSemanticModel = {},
+                        appLanguagePreference = AppLanguagePreference.SYSTEM,
+                        onAppLanguagePreference = { preference -> writtenPreference = preference },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("settings_categories_list")
+            .performScrollToNode(androidx.compose.ui.test.hasTestTag("settings_cat_language"))
+        composeRule.onNodeWithTag("settings_cat_language").performClick()
+        // The three radios of the Phase-3 picker compose in the expanded
+        // category (D-16/OD-05 — the strings_phase3 vocabulary).
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("radio_language_english").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("radio_language_english").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 15_000) { writtenPreference != null }
+        assertEquals(
+            "the picker must report ENGLISH through the policy seam",
+            AppLanguagePreference.ENGLISH,
+            writtenPreference
+        )
     }
 
     @Test
