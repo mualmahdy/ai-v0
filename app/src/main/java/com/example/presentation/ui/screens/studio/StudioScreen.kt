@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.presentation.state.CapabilityKind
+import com.example.presentation.state.UiText
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
 import com.example.presentation.viewmodel.MainViewModel
@@ -145,7 +146,7 @@ fun StudioScreen(
                 .writeToSafTarget(shareContext, uri, pending.bytes)
             if (!written) {
                 studioViewModel.reportArtifactExchangeUnavailable(
-                    shareContext.getString(R.string.chat_screen_export_write_failed)
+                    UiText.Raw(shareContext.getString(R.string.chat_screen_export_write_failed))
                 )
             }
         }
@@ -192,14 +193,14 @@ fun StudioScreen(
                     text,
                     onImported = { title, turns, payloads ->
                         studioViewModel.reportArtifactExchangeUnavailable(
-                            shareContext.getString(
+                            UiText.Raw(shareContext.getString(
                                 R.string.chat_screen_session_imported, title, turns, payloads
-                            )
+                            ))
                         )
                     },
                     onRejected = { reason ->
                         studioViewModel.reportArtifactExchangeUnavailable(
-                            shareContext.getString(R.string.chat_screen_session_import_rejected, reason)
+                            UiText.Raw(shareContext.getString(R.string.chat_screen_session_import_rejected, reason))
                         )
                     }
                 )
@@ -243,6 +244,7 @@ fun StudioScreen(
         widthClass = widthClass,
         onNavigate = onNavigate,
         onPromptInput = studioViewModel::updatePromptInput,
+        onConsumePromptPrefill = studioViewModel::consumePromptPrefill,
         onSend = {
             // §5 (Task 2) + FUNCTIONAL CLOSURE (§14): the send consumes the
             // attachment drafts only when the ViewModel really ACCEPTED it; a
@@ -319,7 +321,12 @@ fun StudioScreen(
             // sheet closes immediately), then the real outcome resolves it.
             val pendingId = studioViewModel.appendPendingCapability(
                 kind = CapabilityKind.SEARCH,
-                title = shareContext.getString(R.string.chat_screen_capability_search_title, query)
+                // PHASE 3: the pending title is resource-keyed [UiText] — the
+                // SAME key the resolved entry will carry.
+                title = UiText.Res(
+                    "chat_screen_capability_search_title",
+                    listOf(query)
+                )
             )
             // CHAT FINAL CLOSURE (§4/§5): the session the invocation belongs
             // to rides the invocation (pinned scope snapshot end-to-end).
@@ -334,7 +341,10 @@ fun StudioScreen(
         onInvokeKnowledge = { query ->
             val pendingId = studioViewModel.appendPendingCapability(
                 kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                title = shareContext.getString(R.string.chat_screen_capability_knowledge_title, query)
+                title = UiText.Res(
+                    "chat_screen_capability_knowledge_title",
+                    listOf(query)
+                )
             )
             chatCapabilitiesViewModel.invokeKnowledgeRetrieval(
                 query = query,
@@ -346,7 +356,7 @@ fun StudioScreen(
         onInvokeTool = { toolName, argumentsJson, kind ->
             val pendingId = studioViewModel.appendPendingCapability(
                 kind = kind,
-                title = toolName
+                title = UiText.Raw(toolName)
             )
             chatCapabilitiesViewModel.invokeTool(
                 toolName = toolName,
@@ -399,7 +409,7 @@ fun StudioScreen(
             val projectId = projectsState.currentProject?.id
             if (activeArtifact == null || projectId == null) {
                 studioViewModel.reportArtifactExchangeUnavailable(
-                    shareContext.getString(R.string.chat_screen_share_no_output)
+                    UiText.Raw(shareContext.getString(R.string.chat_screen_share_no_output))
                 )
             } else {
                 val shareIntent = com.example.presentation.ui.components.SandboxFileExchange
@@ -412,7 +422,7 @@ fun StudioScreen(
                     )
                 if (shareIntent == null) {
                     studioViewModel.reportArtifactExchangeUnavailable(
-                        shareContext.getString(R.string.chat_screen_share_output_unavailable)
+                        UiText.Raw(shareContext.getString(R.string.chat_screen_share_output_unavailable))
                     )
                 } else {
                     shareContext.startActivity(
@@ -437,7 +447,8 @@ fun StudioScreen(
         // (ROM without a DocumentsUI activity) now surfaces on the composer's
         // honest attachment-error line instead of dying as a log line.
         onPickLaunchFailed = { reason ->
-            chatCapabilitiesViewModel.reportPickLaunchFailure(reason)
+            // PHASE 3: the guard's already-built text rides as [UiText.Raw].
+            chatCapabilitiesViewModel.reportPickLaunchFailure(UiText.Raw(reason))
         },
         // FIW Stage 1: session-package import entry (pane + sheet).
         onImportSessionPackage = {
@@ -495,14 +506,15 @@ fun StudioScreen(
                                     )
                                     if (skipped.isNotEmpty()) {
                                         studioViewModel.reportArtifactExchangeUnavailable(
-                                            shareContext.getString(
+                                            UiText.Raw(shareContext.getString(
                                                 R.string.chat_screen_export_package_skipped, skipped.size
-                                            )
+                                            ))
                                         )
                                     }
                                 },
                                 onUnavailable = { reason ->
-                                    studioViewModel.reportArtifactExchangeUnavailable(reason)
+                                    // PHASE 3: the export service's raw reason rides as [UiText.Raw].
+                                    studioViewModel.reportArtifactExchangeUnavailable(UiText.Raw(reason))
                                 }
                             )
                         },
