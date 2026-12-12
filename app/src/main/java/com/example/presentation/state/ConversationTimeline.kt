@@ -33,7 +33,7 @@ sealed interface ChatEntry {
     /**
      * One USER message. Appended to the timeline IMMEDIATELY when a send is
      * accepted (P0-C: the user's message never waits for the execution to
-     * complete — it must not look like it vanished while the engine thinks).
+ *     * complete — it must not look like it vanished while the engine thinks).
      *
      * CHAT CAPABILITIES (Task 2 §5): a user message can carry ATTACHMENT
      * references (picked through SAF, imported through the real transfer
@@ -100,7 +100,7 @@ sealed interface ChatEntry {
          * PHASE 3: resource-keyed [UiText] (the durable columns store the
          * codec envelope — see UiTextCodec). */
         val title: UiText,
-        /** One-line human outcome ("تم", "فشل: …", ...) — [UiText]. */
+        /** One-line human outcome ("تم"، "فشل: …"، ...) — [UiText]. */
         val summary: UiText,
         /** Optional longer content (tool output, ranked results…) — markdown. */
         val detail: String? = null,
@@ -387,7 +387,7 @@ object ExecutionLifecycleProjection {
                 // CHAT CAPABILITIES (Task 2 §14): the label comes from the
                 // REAL decision action the kernel started ("استعلام شبكي
                 // موثوق", "تنفيذ أداة برمجية مباشرة", "استرجاع المعرفة
-                // والوثائق (RAG)") — actual events, no chain-of-thought.
+                // والوثائق (RAG)"…) — actual events, no chain-of-thought.
                 phaseDetail = UiText.Raw(event.action.type.displayName.take(48))
             ).withStep(prefixKey = null, content = event.action.type.displayName, nowMs = nowMs)
 
