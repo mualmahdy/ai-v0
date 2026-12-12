@@ -74,10 +74,15 @@ object UiTextCodec {
 
     /**
      * Encodes [text] for a durable string column: [UiText.Raw] as-is;
-     * [UiText.Res] as the envelope `MARKER key [SEP arg]*` where each arg is
+     * [UiText.Res] as the envelope `MARKER key [SEP arg]* SEP` where each arg is
      * type-tagged (`i:`/`l:`/`d:`/`s:`) so NUMBER args keep their numeric
      * identity (they re-enter the localized format at display time and
      * render locale digits, not frozen Latin ones).
+     *
+     * The envelope ALWAYS TERMINATES with [SEP] (a NUL that honest user/
+     * tool/provider text never ends with) — the marker-collision guard:
+     * a plain-text value that merely happens to BEGIN with the marker has
+     * no terminator and therefore can never parse as an envelope.
      */
     fun encode(text: UiText): String = when (text) {
         // A Joined message is RUNTIME-ONLY presentation (the scope-switch
@@ -98,19 +103,26 @@ object UiTextCodec {
                     }
                 )
             }
+            append(SEP) // the terminating separator — the collision guard
         }
     }
 
     /**
      * Decodes a durable string column: the envelope (only when it parses
-     * FULLY — marker present and every field well-formed) becomes
-     * [UiText.Res]; anything else — including all legacy rows and any
-     * malformed value — becomes [UiText.Raw] and renders verbatim.
+     * FULLY — marker present, terminator present, and every field
+     * well-formed) becomes [UiText.Res]; anything else — including all
+     * legacy rows, any marker-leading plain text WITHOUT the terminator
+     * (the collision guard), and any malformed value — becomes
+     * [UiText.Raw] and renders verbatim.
      */
     fun decode(raw: String?): UiText? {
         if (raw == null) return null
         if (!raw.startsWith(MARKER)) return UiText.Raw(raw)
-        val fields = raw.substring(MARKER.length).split(SEP)
+        // COLLISION GUARD: a genuine envelope always ends with the NUL
+        // terminator; honest text that merely begins with the marker does
+        // not — it decodes verbatim, marker included.
+        if (!raw.endsWith(SEP)) return UiText.Raw(raw)
+        val fields = raw.substring(MARKER.length, raw.length - 1).split(SEP)
         val key = fields.firstOrNull().orEmpty()
         if (key.isEmpty()) return UiText.Raw(raw)
         val args = mutableListOf<Any>()

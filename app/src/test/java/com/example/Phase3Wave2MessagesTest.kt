@@ -180,6 +180,57 @@ class Phase3Wave2MessagesTest {
         assertEquals(UiText.Raw(malformed), UiTextCodec.decode(malformed))
     }
 
+    @Test
+    fun `marker collision - plain text beginning with the marker decodes verbatim`() {
+        // COLLISION GUARD (the envelope terminates with NUL): honest
+        // user/provider/tool text that merely happens to BEGIN with the
+        // marker has no terminator and no NUL structure — it must decode
+        // as Raw (verbatim, marker included), NEVER as a Res envelope.
+        val collision = "@@uires@@some honest text that is not an envelope"
+        assertEquals(UiText.Raw(collision), UiTextCodec.decode(collision))
+    }
+
+    @Test
+    fun `marker collision - key-like single token without the terminator decodes verbatim`() {
+        // The hardest collision case: the trailing text IS a plausible
+        // resource-key shape — without the terminating NUL it is still
+        // NOT an envelope we wrote, and it renders verbatim.
+        val collision = "@@uires@@chat_vm_default_agent"
+        assertEquals(UiText.Raw(collision), UiTextCodec.decode(collision))
+    }
+
+    @Test
+    fun `a no-arg Res round-trips through the terminator`() {
+        val original = res("chat_vm_default_agent")
+        val decoded = UiTextCodec.decode(UiTextCodec.encode(original))
+        assertEquals(original, decoded)
+        assertEquals(emptyList<Any>(), (decoded as UiText.Res).args)
+    }
+
+    @Test
+    fun `String and Int args - the types the integration passes - round-trip typed`() {
+        // String args (tool names, draft names, compact() counts-as-text):
+        val withStrings = res("chat_capvm_attach_delete_failed", listOf("report.pdf"))
+        val decodedStrings = UiTextCodec.decode(UiTextCodec.encode(withStrings)) as UiText.Res
+        assertEquals(listOf<Any>("report.pdf"), decodedStrings.args)
+        // Int args (retrieved-passage / search-result counts):
+        val withInt = res("chat_capres_knowledge_retrieved", listOf(12))
+        val decodedInt = UiTextCodec.decode(UiTextCodec.encode(withInt)) as UiText.Res
+        assertEquals(12, decodedInt.args.single())
+    }
+
+    @Test
+    fun `Long and Double args round-trip typed - the codec's closed numeric tag set`() {
+        // Not currently passed by the integration, but the codec's tag set
+        // (i/l/d/s) explicitly supports them — pinned so the typed identity
+        // cannot regress. No ARBITRARY numeric support is claimed: other
+        // types take the stringified fallback by design.
+        val withLong = res("chat_capres_knowledge_retrieved", listOf(5L))
+        assertEquals(5L, (UiTextCodec.decode(UiTextCodec.encode(withLong)) as UiText.Res).args.single())
+        val withDouble = res("chat_capres_knowledge_retrieved", listOf(1.5))
+        assertEquals(1.5, (UiTextCodec.decode(UiTextCodec.encode(withDouble)) as UiText.Res).args.single())
+    }
+
     // ------------------------------------------------------------------
     // 3. The wave-2 key table resolves in BOTH locales (the D-12 rule for
     //    this wave's surfaces: the second locale ships with the wave).
