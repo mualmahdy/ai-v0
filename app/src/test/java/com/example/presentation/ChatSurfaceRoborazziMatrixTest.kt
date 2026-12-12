@@ -17,6 +17,7 @@ import com.example.presentation.state.ChatEntryAttachment
 import com.example.presentation.state.ChatSourceRef
 import com.example.presentation.state.ExecutionPhase
 import com.example.presentation.state.ExecutionStep
+import com.example.presentation.state.UiText
 import com.example.presentation.state.LiveExecutionState
 import com.example.presentation.ui.screens.studio.ConversationTimeline
 import com.example.presentation.ui.screens.studio.ExecutionLifecycleView
@@ -150,8 +151,8 @@ class ChatSurfaceRoborazziMatrixTest {
             ChatEntry.CapabilityResult(
                 id = "cap1",
                 kind = CapabilityKind.SEARCH,
-                title = "بحث ويبي موثوق",
-                summary = "تم — 5 نتائج ذات صلة عالية",
+                title = UiText.Raw("بحث ويبي موثوق"),
+                summary = UiText.Raw("تم — 5 نتائج ذات صلة عالية"),
                 detail = null,
                 sources = listOf(ChatSourceRef(title = "مرجع أول", url = "https://example.com/1", providerId = "search", confidenceScore = 0.8f)),
                 isPending = false
@@ -163,7 +164,7 @@ class ChatSurfaceRoborazziMatrixTest {
                 toolName = "حذف ملفات مؤقتة",
                 riskLevel = "HIGH",
                 description = "حذف 12 ملفاً مؤقتاً من مساحة العمل",
-                requestedAction = "تنفيذ الحذف",
+                requestedAction = UiText.Raw("تنفيذ الحذف"),
                 justification = "سياسة الحوكمة تتطلب موافقة صريحة للعمليات عالية الخطورة",
                 state = ApprovalBlockState.PENDING
             )
@@ -245,8 +246,8 @@ class ChatSurfaceRoborazziMatrixTest {
         actionCount = 1,
         toolCount = 1,
         steps = listOf(
-            ExecutionStep(label = "استعلام شبكي موثوق", timestampMs = 1_500L),
-            ExecutionStep(label = "تم: وُجدت 5 نتائج", timestampMs = 2_800L)
+            ExecutionStep(label = UiText.Raw("استعلام شبكي موثوق"), timestampMs = 1_500L),
+            ExecutionStep(label = UiText.Raw("تم: وُجدت 5 نتائج"), timestampMs = 2_800L)
         ),
         originUserEntryId = "u3"
     )
@@ -308,8 +309,8 @@ class ChatSurfaceRoborazziMatrixTest {
             actionCount = 2,
             toolCount = 1,
             steps = listOf(
-                ExecutionStep(label = "تنفيذ أداة برمجية مباشرة", timestampMs = 1_200L),
-                ExecutionStep(label = "تم: اكتمل الحساب", timestampMs = 2_400L)
+                ExecutionStep(label = UiText.Raw("تنفيذ أداة برمجية مباشرة"), timestampMs = 1_200L),
+                ExecutionStep(label = UiText.Raw("تم: اكتمل الحساب"), timestampMs = 2_400L)
             ),
             originUserEntryId = "u4"
         )
