@@ -54,6 +54,8 @@ import com.example.R
 import com.example.domain.core.session.ChatMode
 import com.example.domain.core.session.TurnAttachment
 import com.example.presentation.state.ContextWindowGauge
+import com.example.presentation.state.UiText
+import com.example.presentation.ui.format.uiString
 
 /**
  * ============================================================================
@@ -117,7 +119,7 @@ fun ChatComposer(
      * FUNCTIONAL CLOSURE (§14): the attachment layer's honest error channel
      * (import failures, cleanup failures) — VISIBLE here, never swallowed.
      */
-    attachmentError: String? = null,
+    attachmentError: UiText? = null,
     /**
      * FRONTIER CONTEXT WINDOW: the conversation's real token gauge —
      * measured usage + the governance layer's REAL remaining budget.
@@ -222,8 +224,10 @@ fun ChatComposer(
             // import/cleanup failure is shown to the user the moment it
             // happens (it used to be set in state and never rendered).
             if (attachmentError != null) {
+                // PHASE 3 (Wave 2): the import-failure line resolves at display.
+                val resolvedAttachmentError = uiString(attachmentError)
                 Text(
-                    text = attachmentError,
+                    text = resolvedAttachmentError,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
@@ -287,8 +291,10 @@ fun ChatComposer(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            // PHASE 3 (Wave 2): the token-gauge label is [UiText].
+                            ContextWindowGauge.label(contextTokensUsed, contextTokensRemaining)?.let { gaugeLabel ->
                             Text(
-                                text = ContextWindowGauge.label(contextTokensUsed, contextTokensRemaining),
+                                text = uiString(gaugeLabel),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -302,6 +308,7 @@ fun ChatComposer(
                                     .width(72.dp)
                                     .padding(top = 2.dp)
                             )
+                            }
                         }
                     }
                 }
