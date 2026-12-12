@@ -67,6 +67,7 @@ import com.example.domain.core.resource.ResourceType
 import com.example.domain.core.session.ConversationSession
 import com.example.presentation.state.ChatAdaptiveLayout
 import com.example.presentation.state.ChatCapabilityKey
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatCapabilityStatus
 import com.example.presentation.ui.navigation.NavWidthClass
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -125,6 +126,8 @@ fun ChatWorkspace(
     widthClass: NavWidthClass,
     onNavigate: (String) -> Unit,
     onPromptInput: (String) -> Unit,
+    /** PHASE 3 (Wave 2): consumes the staged composer prefill after applying. */
+    onConsumePromptPrefill: () -> Unit = {},
     onSend: () -> Unit,
     onCancelExecution: () -> Unit,
     onRegenerate: (String) -> Unit,
@@ -210,6 +213,14 @@ fun ChatWorkspace(
     onDismissError: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // PHASE 3 (Wave 2): the creation-entry templates resolve ONCE per
+    // composition — the click lambda reports the resolved editable text.
+    val documentCreationTemplate = uiString(
+        com.example.presentation.state.ChatCapabilityTemplates.DOCUMENT
+    )
+    val codeCreationTemplate = uiString(
+        com.example.presentation.state.ChatCapabilityTemplates.CODE
+    )
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -421,6 +432,19 @@ fun ChatWorkspace(
                 modifier = Modifier.weight(1f)
             )
 
+            // PHASE 3 (D-16, Wave 2): the staged composer prefill (the
+            // artifact-edit request) is resolved HERE — at display, during
+            // composition — and reported through the same editable-input
+            // callback the starters and templates use; the VM never resolves
+            // text. The effect only reports the RESOLVED text.
+            val resolvedPrefill = state.promptPrefill?.let { uiString(it) }
+            androidx.compose.runtime.LaunchedEffect(resolvedPrefill) {
+                resolvedPrefill?.let { text ->
+                    onPromptInput(text)
+                    onConsumePromptPrefill()
+                }
+            }
+
             // ---- ROUND-3: the CONVERSATION-LEVEL error banner ----
             // Previously every honest failure message (attachment grounding
             // aborts, "add text with the attachments", session-establishment
@@ -430,6 +454,9 @@ fun ChatWorkspace(
             // The banner sits directly ABOVE the composer where the user's
             // attention already is, and is dismissible.
             state.errorMessage?.let { message ->
+                // PHASE 3 (Wave 2): the conversation-level error banner
+                // resolves the resource-keyed message at display.
+                val resolvedMessage = uiString(message)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
@@ -450,7 +477,7 @@ fun ChatWorkspace(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = message,
+                            text = resolvedMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
@@ -534,6 +561,7 @@ fun ChatWorkspace(
                 content = state.artifactContent,
                 isLoading = state.isArtifactLoading,
                 error = state.artifactError,
+                isTruncated = state.isArtifactContentTruncated,
                 onEdit = onRequestArtifactEdit,
                 onClose = onCloseArtifact,
                 // CLOSURE §8: the full version lifecycle surface.
@@ -562,6 +590,7 @@ fun ChatWorkspace(
                 content = state.artifactContent,
                 isLoading = state.isArtifactLoading,
                 error = state.artifactError,
+                isTruncated = state.isArtifactContentTruncated,
                 onEdit = onRequestArtifactEdit,
                 onClose = onCloseArtifact,
                 // CLOSURE §8: the full version lifecycle surface.
@@ -680,9 +709,9 @@ fun ChatWorkspace(
                     // generation path): the entry PREFILLS the draft (§18 —
                     // never auto-sends; the user stays in control of send).
                     ChatCapabilityKey.DOCUMENT_CREATION ->
-                        onPromptInput(com.example.presentation.state.ChatCapabilityTemplates.DOCUMENT)
+                        onPromptInput(documentCreationTemplate)
                     ChatCapabilityKey.CODE_CREATION ->
-                        onPromptInput(com.example.presentation.state.ChatCapabilityTemplates.CODE)
+                        onPromptInput(codeCreationTemplate)
                     // UNAVAILABLE ≠ HIDDEN (§3): the version-level disabled
                     // rows stay visible in the hub with their real reason —
                     // they are not clickable and reach no handler.
@@ -1324,7 +1353,7 @@ private fun ChatContextPane(
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         ContextRow(stringResource(R.string.chat_ws_context_row_phase), lifecycleLabel(live))
-                        live.phaseDetail?.let { ContextRow(stringResource(R.string.chat_ws_context_row_detail), it) }
+                        live.phaseDetail?.let { ContextRow(stringResource(R.string.chat_ws_context_row_detail), uiString(it)) }
                         ContextRow(stringResource(R.string.chat_ws_context_row_actions), "${live.actionCount}")
                         ContextRow(stringResource(R.string.chat_ws_context_row_tools), "${live.toolCount}")
                         ContextRow(stringResource(R.string.chat_ws_context_row_duration), "%.1fs".format((System.currentTimeMillis() - live.startedAtMs) / 1000.0))
