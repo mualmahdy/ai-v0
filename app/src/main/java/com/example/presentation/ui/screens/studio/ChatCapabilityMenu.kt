@@ -78,6 +78,7 @@ import com.example.presentation.state.ChatCapabilityCategory
 import com.example.presentation.state.ChatCapabilityItem
 import com.example.presentation.state.ChatCapabilityKey
 import com.example.presentation.state.ChatCapabilityStatus
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatInvocationCodec
 
 /**
@@ -145,7 +146,8 @@ fun ChatCapabilityMenu(
                 val rows = capabilities.filter { it.category == category }
                 if (rows.isEmpty()) return@forEach
                 Text(
-                    text = category.title,
+                    // PHASE 3 (Wave 2): the group title is resource-keyed.
+                    text = uiString(category.titleKey),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
@@ -207,11 +209,14 @@ private fun CapabilityRow(
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
+                // PHASE 3 (Wave 2): the row title/reason are resource-keyed
+                // [UiText] — resolved at display against the effective locale.
+                val resolvedTitle = uiString(item.title)
                 Text(
                     text = if (item.status == ChatCapabilityStatus.PLANNED) {
-                        stringResource(R.string.chat_capmenu_planned_suffix, item.title)
+                        stringResource(R.string.chat_capmenu_planned_suffix, resolvedTitle)
                     } else {
-                        item.title
+                        resolvedTitle
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -222,7 +227,7 @@ private fun CapabilityRow(
                     }
                 )
                 Text(
-                    text = item.reason ?: item.subtitle,
+                    text = item.reason?.let { uiString(it) } ?: uiString(item.subtitle),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (item.reason != null && item.status != ChatCapabilityStatus.AVAILABLE) {
                         MaterialTheme.colorScheme.outline
@@ -642,7 +647,6 @@ private fun TypedParameterField(
     val type = parameter.type.lowercase().trim()
     val requiredMarker = if (parameter.isRequired) stringResource(R.string.chat_capmenu_param_required) else stringResource(R.string.chat_capmenu_param_optional)
     val label = parameter.name + requiredMarker
-
     when {
         // §18: enum → SELECTION (no free-typing a value outside the set).
         parameter.enumValues.isNotEmpty() -> {
