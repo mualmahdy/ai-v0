@@ -408,7 +408,7 @@
     <string name="chat_vm_agent_mode_needs_agent">وضع الوكيل يتطلب اختيار وكيلاً من الكتالوج أولاً — أو بدّل إلى «محادثة سريعة».</string>
     <string name="chat_vm_attach_prep_failed">فشل تجهيز أدلة المرفقات — لم يُرسل الطلب. أعد المحاولة أو أزل المرفقات المعطلة.</string>
     <string name="chat_vm_attach_retry_prep_failed">فشل تجهيز أدلة المرفقات — لم تُعِد المحاولة. أعد المحاولة أو أزل المرفقات المعطلة.</string>
-    <string name="chat_vm_execution_no_session">تعذر إنشاء/استعادة الجلسة الدائمة للتنفيذ (%1$s) — لم يُنفَّذ الطلب حفاظاً على دوام المحادثة. أعد المحاولة.</string>
+    <string name="chat_vm_execution_no_session">تعذر إنشاء/استعادة الجلسة الدائمة للتنفيذ (%1$s) — لم يُنفَّذ الطلب حفاظاً على دوام المحادثة. أعد المحاولة.</string>
     <string name="chat_vm_processing_unexpected">حدث خطأ غير متوقع أثناء المعالجة: %1$s</string>
     <string name="chat_vm_execution_no_terminal">انتهى التنفيذ دون إشارة ختامية — راجع النتيجة المعروضة.</string>
     <string name="chat_vm_capability_persist_failed">تعذر حفظ نتيجة القدرة في سجل الجلسة: %1$s</string>
@@ -417,9 +417,9 @@
     <string name="chat_vm_approval_approve_failed">تعذر تسجيل الموافقة: %1$s</string>
     <string name="chat_vm_approval_reject_failed">تعذر تسجيل الرفض: %1$s</string>
     <string name="chat_vm_grants_unavailable">خدمة منح الأذونات غير متاحة في هذا التكوين.</string>
-    <string name="chat_vm_grant_no_pending">لا يوجد طلب موافقة قائم بهذا المعرف — ربما حُلّ سابقاً أو انتهت صلاحيته؛ لم يُسجَّل أي منح دائم.</string>
+    <string name="chat_vm_grant_no_pending">لا يوجد طلب موافقة قائم بهذا المعرف — ربما حُلّ سابقاً أو انتهت صلاحيته؛ لم يُسجَّل أي منح دائم.</string>
     <string name="chat_vm_grant_always_done">تم السماح دائماً بهذه الأداة: منح EXECUTE دائم على مستوى الجهاز </string>
-    <string name="chat_vm_grant_already_rejected">الطلب بالفعل مرفوض — لم يُسجَّل المنح الدائم.</string>
+    <string name="chat_vm_grant_already_rejected">الطلب بالفعل مرفوض — لم يُسجَّل المنح الدائم.</string>
     <string name="chat_vm_grant_expired">انتهت صلاحية طلب الموافقة قبل إتمام المنح الدائم — أعد المحاولة على طلب قائم.</string>
     <string name="chat_vm_grant_failed">تعذر تسجيل المنح الدائم: %1$s</string>
     <string name="chat_vm_approval_decision_persist_failed">تم تسجيل قرارك في بوابة الموافقة لكن تعذر تحديث السجل الدائم للجلسة (%1$s) — قد تظهر الحالة القديمة بعد إعادة فتح الجلسة.</string>
@@ -457,4 +457,114 @@
     <string name="chat_capres_tool_degraded">اكتمل بنمط تراجعي — %1$s</string>
     <string name="chat_capres_tool_failed">فشل التنفيذ: %1$s</string>
     <string name="chat_capres_invoke_failed">فشل الاستدعاء: %1$s</string>
+
+    <!-- ============ PHASE 3 — WAVE 3: ExecutionDetailScreen (مركز التنفيذ) ============ -->
+    <!-- Chrome + identity/controls/source/steps/tools/approvals/usage-cost/artifacts
+         sections + the PROTOCOL state-code display labels (the codes
+         themselves never change — only their rendered labels localize).
+         Technical values (actionType, riskLevel, provider/model ids, ms
+         durations, costStatus) stay verbatim by design (D-16 categories
+         4/5). -->
+    <string name="exd_cd_back">رجوع</string>
+    <string name="exd_cd_refresh">تحديث</string>
+    <string name="exd_title">مركز التنفيذ</string>
+    <string name="exd_loading">جارٍ تحميل سجل التنفيذ…</string>
+    <string name="exd_not_found_title">لم يُعثر على المهمة</string>
+    <string name="exd_not_found_body">لا يوجد سجل مهمة بهذا المعرّف — ربما حُذفت أو لم تُنشأ قط.</string>
+    <string name="exd_invalid_id_title">معرّف تنفيذ غير صالح</string>
+    <string name="exd_invalid_id_body">وصلت إلى مركز التنفيذ بلا معرّف مهمة صالح — ارجع واختر مهمة من لوحة المهام.</string>
+    <string name="exd_preview_unavailable">غير متاح.</string>
+    <string name="exd_close">إغلاق</string>
+    <string name="exd_hide">إخفاء</string>
+    <string name="exd_resume">استئناف</string>
+    <!-- Identity card. -->
+    <string name="exd_id_execution">معرّف التنفيذ</string>
+    <string name="exd_id_unknown_legacy">غير معروف (سياق قديم)</string>
+    <string name="exd_id_task">معرّف المهمة</string>
+    <string name="exd_state">الحالة</string>
+    <string name="exd_attempt">محاولة</string>
+    <string name="exd_attempt_unknown">غير معروفة</string>
+    <string name="exd_started">بدأ</string>
+    <string name="exd_degraded">متدهورة</string>
+    <string name="exd_degraded_reason_missing">سبب غير مسجل</string>
+    <string name="exd_error">خطأ</string>
+    <string name="exd_agent">الوكيل</string>
+    <string name="exd_model">النموذج</string>
+    <string name="exd_not_registered">غير مسجل</string>
+    <!-- Controls card hints. -->
+    <string name="exd_hint_live">التنفيذ حي الآن — الإلغاء متاح والاستئناف معطّل حتى توقفه.</string>
+    <string name="exd_hint_resume">الاستئناف يعيد التشغيل من آخر نقطة تحقق محفوظة (محاولة جديدة، بدون إعادة تنفيذ الخطوات المكتملة).</string>
+    <string name="exd_hint_no_resume">لا يوجد استئناف لهذه الحالة (%1$s) — لا إجراء بلا عملية خلفية حقيقية.</string>
+    <!-- Live card. -->
+    <string name="exd_live_now">التنفيذ حي الآن</string>
+    <string name="exd_live_started">بدأ التشغيل الحي</string>
+    <string name="exd_workspace">مساحة العمل</string>
+    <string name="exd_workspace_unattributed">غير منسوبة</string>
+    <!-- Source card. -->
+    <string name="exd_source">المصدر</string>
+    <string name="exd_workspace_unknown">غير معروفة</string>
+    <string name="exd_project">المشروع</string>
+    <string name="exd_project_unattributed">غير منسوب لمشروع</string>
+    <string name="exd_conversation">المحادثة</string>
+    <string name="exd_open_source_session">فتح المحادثة المصدر</string>
+    <string name="exd_no_session">تنفيذ غير مرتبط بمحادثة</string>
+    <!-- Steps card. -->
+    <string name="exd_steps_section">مراحل التنفيذ الفعلية</string>
+    <string name="exd_steps_empty">لا خطوات مُسجَّلة لهذا التنفيذ.</string>
+    <string name="exd_step_label">خطوة %1$d · %2$s</string>
+    <string name="exd_trace_section">سجل التتبّع</string>
+    <!-- Tools card. -->
+    <string name="exd_tools_section">الأدوات المستخدمة</string>
+    <string name="exd_tools_empty">لا استدعاءات أدوات مُسجَّلة.</string>
+    <!-- Approvals card. -->
+    <string name="exd_approvals_section">الموافقات</string>
+    <string name="exd_approvals_empty">لا طلبات موافقة على هذا التنفيذ.</string>
+    <string name="exd_approval_pending">⏳ بانتظار موافقة</string>
+    <string name="exd_approval_meta">%1$s · خطورة %2$s</string>
+    <!-- Usage & cost card (D-FIW-4: currencies never merge; UNKNOWN stays counted). -->
+    <string name="exd_usage_section">الاستخدام والتكلفة</string>
+    <string name="exd_tokens_consumed">الرموز المستهلكة</string>
+    <string name="exd_tokens_value">%1$s / حد %2$s</string>
+    <string name="exd_duration">مدة التنفيذ</string>
+    <string name="exd_duration_unknown">غير مسجلة</string>
+    <string name="exd_ledger_empty">لا قيود استخدام/تكلفة مُسجَّلة لهذا التنفيذ.</string>
+    <string name="exd_ledger_entries">قيود الدفتر</string>
+    <string name="exd_cost_actual_currency">التكلفة الفعلية (%1$s)</string>
+    <string name="exd_cost_estimated_currency">التكلفة التقديرية (%1$s)</string>
+    <string name="exd_multi_currency_note">عملات متعددة — كل عملة معروضة بمجموعها المستقل، دون دمج.</string>
+    <string name="exd_cost_actual">التكلفة الفعلية</string>
+    <string name="exd_no_actual_cost">لا قيد بتكلفة فعلية معروفة</string>
+    <string name="exd_unknown_cost">تكلفة غير معروفة</string>
+    <string name="exd_unknown_cost_value">%1$d قيداً — غير محسوبة لأنها غير مسجلة فعلياً</string>
+    <string name="exd_ledger_row">%1$s · %2$s · %3$s في / %4$s خارج · %5$s</string>
+    <string name="exd_provider_unknown">مزوّد غير معروف</string>
+    <string name="exd_model_unknown">نموذج غير معروف</string>
+    <string name="exd_cost_unknown_status">تكلفة غير معروفة (%1$s)</string>
+    <!-- Artifacts card. -->
+    <string name="exd_artifacts_section">الملفات والمخرجات الناتجة</string>
+    <string name="exd_artifacts_empty">لا مخرجات ناتجة مسجلة لهذا التنفيذ.</string>
+    <string name="exd_artifact_meta">%1$s · %2$d بايت · إصدار %3$d</string>
+    <string name="exd_mime_unregistered">نوع غير مسجل</string>
+    <string name="exd_preview">معاينة</string>
+    <!-- Task lifecycle state labels (protocol codes render via these). -->
+    <string name="exd_state_created">أُنشئت</string>
+    <string name="exd_state_ready">جاهزة</string>
+    <string name="exd_state_planning">تخطيط</string>
+    <string name="exd_state_running">قيد التنفيذ</string>
+    <string name="exd_state_waiting">بانتظار مدخل</string>
+    <string name="exd_state_blocked">محجوبة</string>
+    <string name="exd_state_replanning">إعادة تخطيط</string>
+    <string name="exd_state_completed">مكتملة</string>
+    <string name="exd_state_degraded">متدهورة</string>
+    <string name="exd_state_failed">فاشلة</string>
+    <string name="exd_state_cancelled">ملغاة</string>
+    <string name="exd_state_timed_out">منتهية المهلة</string>
+    <!-- Outcome + approval-resolution labels (protocol codes render via these). -->
+    <string name="exd_outcome_success">نجحت</string>
+    <string name="exd_outcome_failure">فشلت</string>
+    <string name="exd_outcome_degraded">متدهورة</string>
+    <string name="exd_resolution_approved">مُوافق عليها</string>
+    <string name="exd_resolution_denied">مرفوضة</string>
+    <string name="exd_resolution_expired">منتهية الصلاحية</string>
+    <string name="exd_resolution_pending">بانتظار قرار</string>
 </resources>
