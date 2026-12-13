@@ -276,4 +276,34 @@ class Phase3BilingualStringsTest {
             )
         }
     }
+
+    // ------------------------------------------------------------------
+    // 6. WAVE 3 (the execution/budget/governance cluster) — D-12
+    //    per-surface rule: every exd_/budget_/gov_ key resolves in BOTH
+    //    locales and carries a real EN translation (protocol-code display
+    //    labels included; none is an intentional endonym pair).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `every WAVE-3 key resolves in both locales and is genuinely translated`() {
+        val fieldNames = com.example.R.string::class.java.fields.map { it.name }
+        val wave3Keys = fieldNames.filter { it.startsWith("exd_") || it.startsWith("budget_") || it.startsWith("gov_") }
+        assertTrue(
+            "the wave-3 table must be present (found ${wave3Keys.size} exd_/budget_/gov_ keys)",
+            wave3Keys.size >= 80
+        )
+        wave3Keys.forEach { name ->
+            val resId = id(name)
+            assertTrue("'$name' must be a string resource", resId != 0)
+            val arabic = arContext.getString(resId)
+            val english = enContext.getString(resId)
+            assertTrue("'$name' must resolve non-empty in AR", arabic.isNotEmpty())
+            assertTrue("'$name' must resolve non-empty in EN", english.isNotEmpty())
+            assertNotEquals(
+                "'$name' must carry a real EN translation (got the AR fallback: '$english')",
+                arabic,
+                english
+            )
+        }
+    }
 }
