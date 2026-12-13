@@ -465,4 +465,114 @@
     <string name="chat_capres_tool_degraded">Completed in fallback mode — %1$s</string>
     <string name="chat_capres_tool_failed">Execution failed: %1$s</string>
     <string name="chat_capres_invoke_failed">Invocation failed: %1$s</string>
+
+    <!-- ============ PHASE 3 — WAVE 3: ExecutionDetailScreen (Execution Center) ============ -->
+    <!-- Chrome + identity/controls/source/steps/tools/approvals/usage-cost/artifacts
+         sections + the PROTOCOL state-code display labels (the codes
+         themselves never change — only their rendered labels localize).
+         Technical values (actionType, riskLevel, provider/model ids, ms
+         durations, costStatus) stay verbatim by design (D-16 categories
+         4/5). -->
+    <string name="exd_cd_back">Back</string>
+    <string name="exd_cd_refresh">Refresh</string>
+    <string name="exd_title">Execution Center</string>
+    <string name="exd_loading">Loading the execution record…</string>
+    <string name="exd_not_found_title">Task not found</string>
+    <string name="exd_not_found_body">No task record exists with this id — it may have been deleted or was never created.</string>
+    <string name="exd_invalid_id_title">Invalid execution id</string>
+    <string name="exd_invalid_id_body">You reached the execution center without a valid task id — go back and pick a task from the tasks board.</string>
+    <string name="exd_preview_unavailable">Unavailable.</string>
+    <string name="exd_close">Close</string>
+    <string name="exd_hide">Hide</string>
+    <string name="exd_resume">Resume</string>
+    <!-- Identity card. -->
+    <string name="exd_id_execution">Execution id</string>
+    <string name="exd_id_unknown_legacy">Unknown (legacy context)</string>
+    <string name="exd_id_task">Task id</string>
+    <string name="exd_state">State</string>
+    <string name="exd_attempt">Attempt</string>
+    <string name="exd_attempt_unknown">Unknown</string>
+    <string name="exd_started">Started</string>
+    <string name="exd_degraded">Degraded</string>
+    <string name="exd_degraded_reason_missing">No reason recorded</string>
+    <string name="exd_error">Error</string>
+    <string name="exd_agent">Agent</string>
+    <string name="exd_model">Model</string>
+    <string name="exd_not_registered">Not registered</string>
+    <!-- Controls card hints. -->
+    <string name="exd_hint_live">The execution is live right now — cancel is available and resume stays disabled until it stops.</string>
+    <string name="exd_hint_resume">Resume restarts from the last saved checkpoint (a new attempt, without re-running completed steps).</string>
+    <string name="exd_hint_no_resume">No resume exists for this state (%1$s) — no action without a real backend operation.</string>
+    <!-- Live card. -->
+    <string name="exd_live_now">Execution is live</string>
+    <string name="exd_live_started">Live run started</string>
+    <string name="exd_workspace">Workspace</string>
+    <string name="exd_workspace_unattributed">Unattributed</string>
+    <!-- Source card. -->
+    <string name="exd_source">Source</string>
+    <string name="exd_workspace_unknown">Unknown</string>
+    <string name="exd_project">Project</string>
+    <string name="exd_project_unattributed">Not attributed to a project</string>
+    <string name="exd_conversation">Conversation</string>
+    <string name="exd_open_source_session">Open the source conversation</string>
+    <string name="exd_no_session">Execution not linked to a conversation</string>
+    <!-- Steps card. -->
+    <string name="exd_steps_section">Actual execution phases</string>
+    <string name="exd_steps_empty">No steps recorded for this execution.</string>
+    <string name="exd_step_label">Step %1$d · %2$s</string>
+    <string name="exd_trace_section">Trace log</string>
+    <!-- Tools card. -->
+    <string name="exd_tools_section">Tools used</string>
+    <string name="exd_tools_empty">No tool calls recorded.</string>
+    <!-- Approvals card. -->
+    <string name="exd_approvals_section">Approvals</string>
+    <string name="exd_approvals_empty">No approval requests on this execution.</string>
+    <string name="exd_approval_pending">⏳ Awaiting approval</string>
+    <string name="exd_approval_meta">%1$s · risk %2$s</string>
+    <!-- Usage & cost card (D-FIW-4: currencies never merge; UNKNOWN stays counted). -->
+    <string name="exd_usage_section">Usage and cost</string>
+    <string name="exd_tokens_consumed">Tokens consumed</string>
+    <string name="exd_tokens_value">%1$s / limit %2$s</string>
+    <string name="exd_duration">Execution duration</string>
+    <string name="exd_duration_unknown">Not recorded</string>
+    <string name="exd_ledger_empty">No usage/cost ledger entries recorded for this execution.</string>
+    <string name="exd_ledger_entries">Ledger entries</string>
+    <string name="exd_cost_actual_currency">Actual cost (%1$s)</string>
+    <string name="exd_cost_estimated_currency">Estimated cost (%1$s)</string>
+    <string name="exd_multi_currency_note">Multiple currencies — each currency shows its own independent total, never merged.</string>
+    <string name="exd_cost_actual">Actual cost</string>
+    <string name="exd_no_actual_cost">No entry with a known actual cost</string>
+    <string name="exd_unknown_cost">Unknown cost</string>
+    <string name="exd_unknown_cost_value">%1$d entries — not summed because they are not actually recorded</string>
+    <string name="exd_ledger_row">%1$s · %2$s · %3$s in / %4$s out · %5$s</string>
+    <string name="exd_provider_unknown">Unknown provider</string>
+    <string name="exd_model_unknown">Unknown model</string>
+    <string name="exd_cost_unknown_status">Unknown cost (%1$s)</string>
+    <!-- Artifacts card. -->
+    <string name="exd_artifacts_section">Generated files and outputs</string>
+    <string name="exd_artifacts_empty">No generated outputs recorded for this execution.</string>
+    <string name="exd_artifact_meta">%1$s · %2$d bytes · version %3$d</string>
+    <string name="exd_mime_unregistered">Unregistered type</string>
+    <string name="exd_preview">Preview</string>
+    <!-- Task lifecycle state labels (protocol codes render via these). -->
+    <string name="exd_state_created">Created</string>
+    <string name="exd_state_ready">Ready</string>
+    <string name="exd_state_planning">Planning</string>
+    <string name="exd_state_running">Running</string>
+    <string name="exd_state_waiting">Waiting for input</string>
+    <string name="exd_state_blocked">Blocked</string>
+    <string name="exd_state_replanning">Replanning</string>
+    <string name="exd_state_completed">Completed</string>
+    <string name="exd_state_degraded">Degraded</string>
+    <string name="exd_state_failed">Failed</string>
+    <string name="exd_state_cancelled">Cancelled</string>
+    <string name="exd_state_timed_out">Timed out</string>
+    <!-- Outcome + approval-resolution labels (protocol codes render via these). -->
+    <string name="exd_outcome_success">Succeeded</string>
+    <string name="exd_outcome_failure">Failed</string>
+    <string name="exd_outcome_degraded">Degraded</string>
+    <string name="exd_resolution_approved">Approved</string>
+    <string name="exd_resolution_denied">Denied</string>
+    <string name="exd_resolution_expired">Expired</string>
+    <string name="exd_resolution_pending">Awaiting decision</string>
 </resources>
