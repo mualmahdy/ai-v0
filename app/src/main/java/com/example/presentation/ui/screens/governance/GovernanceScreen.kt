@@ -48,8 +48,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.budget.CostStatus
 import com.example.domain.core.radar.CapabilityHealth
 import com.example.domain.core.radar.CapabilityTrend
@@ -61,6 +63,9 @@ import com.example.presentation.ui.components.InfoRow
 import com.example.presentation.ui.components.MiniBarChart
 import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.displayMicroCurrency
+import com.example.presentation.ui.format.displayTime
 import com.example.presentation.viewmodel.GovernanceViewModel
 
 /**
@@ -114,7 +119,7 @@ fun GovernanceScreen(
                         )
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "إخفاء",
+                            contentDescription = stringResource(R.string.exd_hide),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -125,8 +130,8 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Radar,
-                title = "مرصد الحوكمة والاستدامة",
-                subtitle = "كل حالة مشتقة من أدلة حقيقية (Room) — لا شيء مُفبرَك",
+                title = stringResource(R.string.gov_title),
+                subtitle = stringResource(R.string.gov_subtitle),
                 trailing = {
                     IconButton(
                         onClick = viewModel::refreshGovernance,
@@ -134,7 +139,7 @@ fun GovernanceScreen(
                     ) {
                         Icon(
                             Icons.Default.Refresh,
-                            contentDescription = "تحديث",
+                            contentDescription = stringResource(R.string.exd_cd_refresh),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -146,7 +151,7 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.AccountBalance,
-                title = "الميزانية الاقتصادية لمساحة العمل"
+                title = stringResource(R.string.gov_budget_title)
             )
         }
 
@@ -165,9 +170,9 @@ fun GovernanceScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DonutChart(
                             fraction = budget?.utilizationRatio,
-                            centerValue = if (budget?.hasNoAllocation == true) "غير محدد"
+                            centerValue = if (budget?.hasNoAllocation == true) stringResource(R.string.gov_center_unallocated)
                             else "${((budget?.utilizationRatio ?: 0f) * 100).toInt()}%",
-                            centerLabel = "نسبة الاستهلاك",
+                            centerLabel = stringResource(R.string.gov_utilization_label),
                             diameter = 112.dp,
                             ringTint = when {
                                 budget == null -> MaterialTheme.colorScheme.outline
@@ -179,37 +184,37 @@ fun GovernanceScreen(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             if (budget == null) {
-                                InfoRow("الحالة", "لا توجد بيانات ميزانية بعد")
+                                InfoRow(stringResource(R.string.gov_status_label), stringResource(R.string.gov_budget_no_data))
                             } else {
                                 InfoRow(
-                                    label = "المخصص",
-                                    value = moneyText(
+                                    label = stringResource(R.string.gov_allocated),
+                                    value = displayMicroCurrency(
                                         budget.allocation?.allocated?.amountMicro,
                                         budget.currency
                                     )
                                 )
                                 InfoRow(
-                                    label = "المستهلك",
-                                    value = moneyText(budget.consumed.amountMicro, budget.currency)
+                                    label = stringResource(R.string.gov_consumed),
+                                    value = displayMicroCurrency(budget.consumed.amountMicro, budget.currency)
                                 )
                                 InfoRow(
-                                    label = "المتبقي",
-                                    value = budget.remaining?.let { moneyText(it.amountMicro, budget.currency) }
-                                        ?: "غير معروف"
+                                    label = stringResource(R.string.gov_remaining),
+                                    value = budget.remaining?.let { displayMicroCurrency(it.amountMicro, budget.currency) }
+                                        ?: stringResource(R.string.value_unknown)
                                 )
                                 InfoRow(
-                                    label = "سياسة الإنفاق",
+                                    label = stringResource(R.string.gov_spending_policy),
                                     value = budget.allocation?.let { policyText(it.policy.primaryAction().name) }
-                                        ?: "لا سياسة (رصد فقط)"
+                                        ?: stringResource(R.string.gov_no_policy)
                                 )
                                 if (budget.hasNoAllocation) {
                                     InfoRow(
-                                        label = "ملاحظة",
-                                        value = "لا يوجد سقف تخصيص — التكاليف تُرصد فقط"
+                                        label = stringResource(R.string.gov_note),
+                                        value = stringResource(R.string.gov_no_ceiling_note)
                                     )
                                 }
                                 InfoRow(
-                                    label = "رموز مساحة العمل",
+                                    label = stringResource(R.string.gov_workspace_tokens),
                                     value = "${state.workspaceTokensConsumed}"
                                 )
                             }
@@ -223,10 +228,11 @@ fun GovernanceScreen(
                         com.example.application.budget.BudgetPolicyManagementService.WorkspaceBudgetAuthority.AuthorityKind.MODERN_ACCOUNTING -> {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "تخضع هذه المساحة لسياسة محاسبية حديثة " +
-                                    "«${state.modernBudgetAuthority?.modernPolicy?.budgetName}» " +
-                                    "(إصدار ${state.modernBudgetAuthority?.modernPolicy?.policyVersion}) — " +
-                                    "تُدار من شاشة الميزانية. الأرقام أعلاه هي إسقاط التخصيص القديم (legacy).",
+                                text = stringResource(
+                                    R.string.gov_modern_authority_note,
+                                    state.modernBudgetAuthority?.modernPolicy?.budgetName ?: "—",
+                                    state.modernBudgetAuthority?.modernPolicy?.policyVersion?.toString() ?: "—"
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.testTag("governance_modern_authority_note")
@@ -235,7 +241,7 @@ fun GovernanceScreen(
                         com.example.application.budget.BudgetPolicyManagementService.WorkspaceBudgetAuthority.AuthorityKind.MODERN_PERIOD_ENDED -> {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "انتهت الفترة المحاسبية للسياسة الحديثة — الإنفاق مرفوض بأمان حتى فتح فترة جديدة من شاشة الميزانية، بلا ارتداد صامت إلى التخصيص القديم.",
+                                text = stringResource(R.string.gov_modern_period_ended),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.testTag("governance_modern_authority_note")
@@ -260,7 +266,7 @@ fun GovernanceScreen(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = "محرّر التخصيص القديم (legacy) — لا ينشئ فترة محاسبية حديثة",
+                        text = stringResource(R.string.gov_legacy_editor_title),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -270,8 +276,8 @@ fun GovernanceScreen(
                         OutlinedTextField(
                             value = budgetInput,
                             onValueChange = { budgetInput = it },
-                            label = { Text("سقف الميزانية (USD)") },
-                            placeholder = { Text("مثال: 5.00") },
+                            label = { Text(stringResource(R.string.gov_budget_ceiling_label)) },
+                            placeholder = { Text(stringResource(R.string.budget_editor_amount_hint)) },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
@@ -307,8 +313,8 @@ fun GovernanceScreen(
             item {
                 SectionHeader(
                     icon = Icons.Default.MonitorHeart,
-                    title = "صحة القياس والتدقيق",
-                    subtitle = "عدادات إخفاقات الكتابة لطبقة القياس نفسها — لا صمت"
+                    title = stringResource(R.string.gov_health_title),
+                    subtitle = stringResource(R.string.gov_health_subtitle)
                 )
             }
             item {
@@ -326,26 +332,26 @@ fun GovernanceScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         if (healthSnapshot.isHealthy) {
                             InfoRow(
-                                label = "حالة الكتابة",
-                                value = "سليمة — لا إخفاقات تسجيل قياس أو تدقيق"
+                                label = stringResource(R.string.gov_write_status),
+                                value = stringResource(R.string.gov_write_status_healthy)
                             )
                         } else {
                             if (healthSnapshot.metricPersistenceFailures > 0) {
                                 InfoRow(
-                                    label = "إخفاقات حفظ المقاييس",
+                                    label = stringResource(R.string.gov_metric_failures),
                                     value = "${healthSnapshot.metricPersistenceFailures}"
                                 )
                                 healthSnapshot.lastMetricPersistenceError?.let {
-                                    InfoRow(label = "آخر خطأ مقاييس", value = it)
+                                    InfoRow(label = stringResource(R.string.gov_last_metric_error), value = it)
                                 }
                             }
                             if (healthSnapshot.auditPersistenceFailures > 0) {
                                 InfoRow(
-                                    label = "إخفاقات حفظ التدقيق",
+                                    label = stringResource(R.string.gov_audit_failures),
                                     value = "${healthSnapshot.auditPersistenceFailures}"
                                 )
                                 healthSnapshot.lastAuditPersistenceError?.let {
-                                    InfoRow(label = "آخر خطأ تدقيق", value = it)
+                                    InfoRow(label = stringResource(R.string.gov_last_audit_error), value = it)
                                 }
                             }
                         }
@@ -365,8 +371,8 @@ fun GovernanceScreen(
             item {
                 SectionHeader(
                     icon = Icons.Default.VerifiedUser,
-                    title = "طلبات الموافقة (${state.pendingApprovals.size})",
-                    subtitle = "أدوات حساسة بانتظار موافقتك الصريحة — الموافقة تُستهلك مرة واحدة"
+                    title = stringResource(R.string.gov_approvals_title, state.pendingApprovals.size),
+                    subtitle = stringResource(R.string.gov_approvals_subtitle)
                 )
             }
             items(state.pendingApprovals, key = { it.approvalId }) { approval ->
@@ -393,7 +399,7 @@ fun GovernanceScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "خطر: ${approval.riskLevel}",
+                                text = stringResource(R.string.gov_risk, approval.riskLevel),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -409,8 +415,7 @@ fun GovernanceScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                         }
                         Text(
-                            text = "تنتهي: " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
-                                .format(java.util.Date(approval.expiresAtEpochMs)),
+                            text = stringResource(R.string.gov_expires_time, displayTime(approval.expiresAtEpochMs)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -422,7 +427,7 @@ fun GovernanceScreen(
                                     .weight(1f)
                                     .testTag("btn_approve_request"),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-                            ) { Text("موافقة (مرة واحدة)", style = MaterialTheme.typography.labelMedium) }
+                            ) { Text(stringResource(R.string.gov_approve_once), style = MaterialTheme.typography.labelMedium) }
                             Spacer(modifier = Modifier.width(6.dp))
                             OutlinedButton(
                                 onClick = { viewModel.grantAlwaysForApproval(approval.approvalId) },
@@ -430,13 +435,13 @@ fun GovernanceScreen(
                                     .weight(1f)
                                     .testTag("btn_grant_always"),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-                            ) { Text("السماح دائماً", style = MaterialTheme.typography.labelMedium) }
+                            ) { Text(stringResource(R.string.gov_grant_always), style = MaterialTheme.typography.labelMedium) }
                             Spacer(modifier = Modifier.width(6.dp))
                             TextButton(
                                 onClick = { viewModel.rejectSensitiveAction(approval.approvalId) },
                                 modifier = Modifier.testTag("btn_reject_request"),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-                            ) { Text("رفض", style = MaterialTheme.typography.labelMedium) }
+                            ) { Text(stringResource(R.string.gov_reject), style = MaterialTheme.typography.labelMedium) }
                         }
                     }
                 }
@@ -450,16 +455,16 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Key,
-                title = "المنح النشطة (${state.activeGrants.size})",
-                subtitle = "الأذونات الدائمة الممنوحة — يمكنك سحب أي منح في أي وقت"
+                title = stringResource(R.string.gov_grants_title, state.activeGrants.size),
+                subtitle = stringResource(R.string.gov_grants_subtitle)
             )
         }
         if (state.activeGrants.isEmpty()) {
             item {
                 EmptyState(
                     icon = Icons.Default.Key,
-                    title = "لا توجد منحات دائمة نشطة",
-                    hint = "كل أداة حساسة ستطلب موافقتك صراحة عند كل تنفيذ — لا ثقة مسبقة."
+                    title = stringResource(R.string.gov_grants_empty_title),
+                    hint = stringResource(R.string.gov_grants_empty_hint)
                 )
             }
         } else {
@@ -494,18 +499,20 @@ fun GovernanceScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "النطاق: " + (grant.workspaceId ?: "عام (كل المساحات)") +
-                                    " • الممنوح لـ: ${grant.principalType}:${grant.principalId}" +
-                                    " • بواسطة: ${grant.grantedBy}",
+                            text = stringResource(
+                                    R.string.gov_grant_scope_line,
+                                    grant.workspaceId ?: stringResource(R.string.gov_grant_scope_global),
+                                    grant.principalType,
+                                    grant.principalId,
+                                    grant.grantedBy
+                                ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2
                         )
                         if (grant.expiresAtEpochMs != null) {
                             Text(
-                                text = "ينتهي: " + java.text.SimpleDateFormat(
-                                    "yyyy/MM/dd HH:mm", java.util.Locale.getDefault()
-                                ).format(java.util.Date(grant.expiresAtEpochMs)),
+                                text = stringResource(R.string.gov_expires_date, displayDateTime(grant.expiresAtEpochMs)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary
                             )
@@ -520,7 +527,8 @@ fun GovernanceScreen(
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
                         ) {
                             Text(
-                                if (state.revokingGrantId == grant.id) "جارٍ السحب…" else "سحب المنح",
+                                if (state.revokingGrantId == grant.id) stringResource(R.string.gov_revoking)
+                                else stringResource(R.string.gov_revoke),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -533,16 +541,16 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.History,
-                title = "سجل قرارات الموافقة (${state.approvalHistory.size})",
-                subtitle = "كل طلب موافقة وقريره — الشفافية الكاملة لبوابة الحوكمة"
+                title = stringResource(R.string.gov_history_title, state.approvalHistory.size),
+                subtitle = stringResource(R.string.gov_history_subtitle)
             )
         }
         if (state.approvalHistory.isEmpty()) {
             item {
                 EmptyState(
                     icon = Icons.Default.History,
-                    title = "لا قرارات موافقة بعد",
-                    hint = "ستظهر هنا كل قرارات الموافقة/الرفض مع هوية التنفيذ المرتبطة."
+                    title = stringResource(R.string.gov_history_empty_title),
+                    hint = stringResource(R.string.gov_history_empty_hint)
                 )
             }
         } else {
@@ -557,10 +565,10 @@ fun GovernanceScreen(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val (tint, label) = when (entry.resolution.name) {
-                                "APPROVED" -> MaterialTheme.colorScheme.primary to "مُوافَق"
-                                "REJECTED" -> MaterialTheme.colorScheme.error to "مرفوض"
-                                "EXPIRED" -> MaterialTheme.colorScheme.onSurfaceVariant to "منتهي"
-                                else -> MaterialTheme.colorScheme.tertiary to "بانتظار"
+                                "APPROVED" -> MaterialTheme.colorScheme.primary to stringResource(R.string.gov_res_approved)
+                                "REJECTED" -> MaterialTheme.colorScheme.error to stringResource(R.string.gov_res_rejected)
+                                "EXPIRED" -> MaterialTheme.colorScheme.onSurfaceVariant to stringResource(R.string.gov_res_expired)
+                                else -> MaterialTheme.colorScheme.tertiary to stringResource(R.string.gov_res_pending)
                             }
                             Icon(
                                 Icons.Default.GppMaybe,
@@ -577,8 +585,8 @@ fun GovernanceScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "التنفيذ: ${entry.executionId}" +
-                                    (entry.resolvedBy?.let { " • بواسطة: $it" } ?: ""),
+                            text = stringResource(R.string.gov_history_execution, entry.executionId) +
+                                    (entry.resolvedBy?.let { stringResource(R.string.gov_resolved_by, it) } ?: ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2
@@ -592,7 +600,7 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Paid,
-                title = "سجل التكاليف (آخر ${state.costLedgerRecent.size} قيداً)"
+                title = stringResource(R.string.gov_cost_ledger_title, state.costLedgerRecent.size)
             )
         }
 
@@ -600,8 +608,8 @@ fun GovernanceScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Paid,
-                    title = "لا قيود تكلفة بعد",
-                    hint = "تُسجَّل قيود التكلفة تلقائياً مع كل استدعاء مدفوع للنماذج مع سلسلة عزو كاملة."
+                    title = stringResource(R.string.gov_cost_empty_title),
+                    hint = stringResource(R.string.gov_cost_empty_hint)
                 )
             }
         } else {
@@ -617,7 +625,7 @@ fun GovernanceScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "إجمالي الرموز لكل قيد (الأحدث أولاً)",
+                            text = stringResource(R.string.gov_cost_chart_label),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -641,16 +649,16 @@ fun GovernanceScreen(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = record.modelId ?: "نموذج غير معروف",
+                                text = record.modelId ?: stringResource(R.string.gov_model_unknown),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
                             StatusBadge(
                                 text = when (record.costStatus) {
-                                    CostStatus.ESTIMATED -> "تكلفة تقديرية"
-                                    CostStatus.ACTUAL -> "تكلفة فعلية"
-                                    CostStatus.UNKNOWN -> "تكلفة غير معروفة"
+                                    CostStatus.ESTIMATED -> stringResource(R.string.gov_cost_estimated)
+                                    CostStatus.ACTUAL -> stringResource(R.string.gov_cost_actual)
+                                    CostStatus.UNKNOWN -> stringResource(R.string.gov_cost_unknown)
                                 },
                                 tint = when (record.costStatus) {
                                     CostStatus.ACTUAL -> MaterialTheme.colorScheme.tertiary
@@ -661,27 +669,27 @@ fun GovernanceScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         InfoRow(
-                            label = "الرموز",
-                            value = "دخول ${record.usage.inputTokens} • خروج ${record.usage.outputTokens}" +
-                                (if (record.usage.cachedTokens > 0) " • مخبّأ ${record.usage.cachedTokens}" else "")
+                            label = stringResource(R.string.gov_tokens_label),
+                            value = stringResource(R.string.gov_tokens_line, record.usage.inputTokens, record.usage.outputTokens) +
+                                (if (record.usage.cachedTokens > 0) stringResource(R.string.gov_tokens_cached_suffix, record.usage.cachedTokens) else "")
                         )
                         InfoRow(
-                            label = "التكلفة",
-                            value = moneyText(record.cost?.amountMicro, record.cost?.currency ?: "USD"),
+                            label = stringResource(R.string.gov_cost_label),
+                            value = displayMicroCurrency(record.cost?.amountMicro, record.cost?.currency ?: "USD"),
                             valueTint = if (record.cost?.amountMicro != null) MaterialTheme.colorScheme.secondary
                             else MaterialTheme.colorScheme.outline
                         )
                         InfoRow(
-                            label = "فئة الفوترة",
+                            label = stringResource(R.string.gov_billing_label),
                             value = billingText(record.billingClass.name),
                             monospace = false
                         )
                         InfoRow(
-                            label = "العزو",
+                            label = stringResource(R.string.gov_attribution_label),
                             value = buildString {
-                                record.agentId?.let { append("وكيل: ${it.take(12)}…") }
-                                record.providerId?.let { if (isNotEmpty()) append(" • "); append("مزود: $it") }
-                                if (isEmpty()) append("غير متوفر")
+                                record.agentId?.let { append(stringResource(R.string.gov_attribution_agent, it.take(12))) }
+                                record.providerId?.let { if (isNotEmpty()) append(" • "); append(stringResource(R.string.gov_attribution_provider, it)) }
+                                if (isEmpty()) append(stringResource(R.string.gov_attribution_unavailable))
                             },
                             monospace = true
                         )
@@ -694,7 +702,7 @@ fun GovernanceScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Radar,
-                title = "رادار القدرات التشغيلي (${state.radarCapabilityStatuses.size})"
+                title = stringResource(R.string.gov_radar_title, state.radarCapabilityStatuses.size)
             )
         }
 
@@ -702,8 +710,8 @@ fun GovernanceScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Radar,
-                    title = "لا حالات قدرات مشتقة بعد",
-                    hint = "اضغط التحديث لاشتقاق لقطة رادار من الأدلة المسجلة في مساحة العمل."
+                    title = stringResource(R.string.gov_radar_empty_title),
+                    hint = stringResource(R.string.gov_radar_empty_hint)
                 )
             }
         } else {
@@ -719,7 +727,7 @@ fun GovernanceScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "عدد الأدلة المدروسة لكل قدرة",
+                            text = stringResource(R.string.gov_evidence_chart_label),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -768,7 +776,7 @@ fun GovernanceScreen(
                                 tint = status.trend.toTint()
                             )
                             StatusBadge(
-                                text = "${status.evidenceCount} دليل",
+                                text = stringResource(R.string.gov_evidence_count, status.evidenceCount),
                                 tint = MaterialTheme.colorScheme.outline
                             )
                         }
@@ -789,7 +797,7 @@ fun GovernanceScreen(
             item {
                 SectionHeader(
                     icon = Icons.Default.TrendingUp,
-                    title = "توصيات قابلة للتنفيذ (${state.radarRecommendations.size})"
+                    title = stringResource(R.string.gov_recommendations_title, state.radarRecommendations.size)
                 )
             }
             items(state.radarRecommendations, key = { it.id }) { reco ->
@@ -810,10 +818,10 @@ fun GovernanceScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             StatusBadge(
                                 text = when (reco.priority) {
-                                    RecommendationPriority.LOW -> "أولوية منخفضة"
-                                    RecommendationPriority.MEDIUM -> "أولوية متوسطة"
-                                    RecommendationPriority.HIGH -> "أولوية عالية"
-                                    RecommendationPriority.CRITICAL -> "حرجة"
+                                    RecommendationPriority.LOW -> stringResource(R.string.gov_priority_low)
+                                    RecommendationPriority.MEDIUM -> stringResource(R.string.gov_priority_medium)
+                                    RecommendationPriority.HIGH -> stringResource(R.string.gov_priority_high)
+                                    RecommendationPriority.CRITICAL -> stringResource(R.string.gov_priority_critical)
                                 },
                                 tint = when (reco.priority) {
                                     RecommendationPriority.CRITICAL -> MaterialTheme.colorScheme.error
@@ -829,7 +837,7 @@ fun GovernanceScreen(
                             reco.actionHint?.let {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = "الإجراء المقترح: $it",
+                                    text = stringResource(R.string.gov_action_hint, it),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -841,7 +849,7 @@ fun GovernanceScreen(
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "تجاهل التوصية",
+                                contentDescription = stringResource(R.string.gov_dismiss_recommendation_cd),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -856,7 +864,7 @@ fun GovernanceScreen(
             item {
                 SectionHeader(
                     icon = Icons.Default.TrendingUp,
-                    title = "سجل تغيّر الحالات (${state.radarChanges.size})"
+                    title = stringResource(R.string.gov_changes_title, state.radarChanges.size)
                 )
             }
             items(state.radarChanges, key = { it.id }) { change ->
@@ -897,42 +905,43 @@ fun GovernanceScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Arabic label maps (honest UNKNOWN rendering preserved)
+// Resource-backed label maps (AR/EN, D-16) — honest UNKNOWN rendering
+// preserved: unrecognized codes pass through raw, never masked.
 // ---------------------------------------------------------------------------
 
-private fun moneyText(amountMicro: Long?, currency: String): String =
-    amountMicro?.let { "%.4f %s".format(it / 1_000_000.0, currency) } ?: "غير معروفة ($currency)"
-
+@Composable
 private fun policyText(action: String): String = when (action) {
     // GAP-05 (ADR-5b): honest text — the strict limit denies LLM generation
     // steps at BOTH the decision gate and the pre-execution gate (executeLlmStep);
     // LOCAL tools (ملفات/تشخيص) carry no cash cost and are not cash-denied.
-    "HARD_LIMIT" -> "حد صارم — يرفض خطوات النموذج عند التجاوز (بوابتا القرار والتنفيذ)؛ الأدوات المحلية بلا تكلفة نقدية"
-    "SOFT_LIMIT" -> "حد مرن (تحذير عند التجاوز)"
-    "AUTO_DOWNGRADE" -> "تخفيض تلقائي لنموذج أرخص"
-    "AUTO_LOCAL_FALLBACK" -> "تحويل تلقائي لمورد محلي"
-    "REQUIRE_APPROVAL" -> "يتطلب موافقة بشرية"
+    "HARD_LIMIT" -> stringResource(R.string.gov_policy_hard)
+    "SOFT_LIMIT" -> stringResource(R.string.gov_policy_soft)
+    "AUTO_DOWNGRADE" -> stringResource(R.string.gov_policy_downgrade)
+    "AUTO_LOCAL_FALLBACK" -> stringResource(R.string.gov_policy_local_fallback)
+    "REQUIRE_APPROVAL" -> stringResource(R.string.gov_policy_approval)
     else -> action
 }
 
+@Composable
 private fun billingText(billing: String): String = when (billing) {
-    "FREE" -> "مجاني (فئة مجانية)"
-    "PAID" -> "مدفوع"
-    "TRIAL" -> "تجريبي"
-    "CREDIT" -> "رصيد مسبق الدفع"
-    else -> "غير محدد"
+    "FREE" -> stringResource(R.string.gov_billing_free)
+    "PAID" -> stringResource(R.string.gov_billing_paid)
+    "TRIAL" -> stringResource(R.string.gov_billing_trial)
+    "CREDIT" -> stringResource(R.string.gov_billing_credit)
+    else -> stringResource(R.string.gov_billing_unset)
 }
 
+@Composable
 private fun stateText(state: String): String = when (state) {
-    "UNKNOWN" -> "غير معروف"
-    "PLANNED" -> "مخطط"
-    "AVAILABLE" -> "متاح"
-    "PARTIAL" -> "جزئي"
-    "DEGRADED" -> "متراجع"
-    "BLOCKED" -> "محجوب"
-    "FAILED" -> "فاشل"
-    "DISABLED" -> "معطّل"
-    "DEPRECATED" -> "مُلغى"
+    "UNKNOWN" -> stringResource(R.string.gov_state_unknown)
+    "PLANNED" -> stringResource(R.string.gov_state_planned)
+    "AVAILABLE" -> stringResource(R.string.gov_state_available)
+    "PARTIAL" -> stringResource(R.string.gov_state_partial)
+    "DEGRADED" -> stringResource(R.string.gov_state_degraded)
+    "BLOCKED" -> stringResource(R.string.gov_state_blocked)
+    "FAILED" -> stringResource(R.string.gov_state_failed)
+    "DISABLED" -> stringResource(R.string.gov_state_disabled)
+    "DEPRECATED" -> stringResource(R.string.gov_state_deprecated)
     else -> state
 }
 
@@ -944,19 +953,21 @@ private fun stateTint(state: OperationalCapabilityState): androidx.compose.ui.gr
     else -> MaterialTheme.colorScheme.outline
 }
 
+@Composable
 private fun healthText(health: String): String = when (health) {
-    "HEALTHY" -> "صحي"
-    "DEGRADED_HEALTH" -> "صحة متراجعة"
-    "FAILING" -> "يفشل"
-    "UNAVAILABLE" -> "غير متاح"
-    else -> "غير معروف"
+    "HEALTHY" -> stringResource(R.string.gov_health_healthy)
+    "DEGRADED_HEALTH" -> stringResource(R.string.gov_health_degraded)
+    "FAILING" -> stringResource(R.string.gov_health_failing)
+    "UNAVAILABLE" -> stringResource(R.string.gov_health_unavailable)
+    else -> stringResource(R.string.gov_health_unknown)
 }
 
+@Composable
 private fun trendText(trend: String): String = when (trend) {
-    "IMPROVING" -> "يتحسّن"
-    "STABLE" -> "مستقر"
-    "DETERIORATING" -> "يتدهور"
-    else -> "غير معروف"
+    "IMPROVING" -> stringResource(R.string.gov_trend_improving)
+    "STABLE" -> stringResource(R.string.gov_trend_stable)
+    "DETERIORATING" -> stringResource(R.string.gov_trend_deteriorating)
+    else -> stringResource(R.string.gov_trend_unknown)
 }
 
 @Composable
