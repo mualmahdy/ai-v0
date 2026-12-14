@@ -294,11 +294,12 @@ class Phase3BilingualStringsTest {
     fun `every WAVE-4 key resolves in both locales and is genuinely translated`() {
         val fieldNames = com.example.R.string::class.java.fields.map { it.name }
         val wave4Keys = fieldNames.filter {
-            it.startsWith("dec_") || it.startsWith("exp_") || it.startsWith("rad_")
+            it.startsWith("dec_") || it.startsWith("exp_") || it.startsWith("rad_") ||
+                it.startsWith("ext_")
         }
         assertTrue(
             "the wave-4 table must be present (found ${wave4Keys.size} dec_/exp_/rad_ keys)",
-            wave4Keys.size >= 100
+            wave4Keys.size >= 150
         )
         wave4Keys.forEach { name ->
             val resId = id(name)
