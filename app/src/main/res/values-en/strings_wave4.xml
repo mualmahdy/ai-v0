@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================================================================
+         PHASE 3 — WAVE 4 (D-16/OD-05): ENGLISH RESOURCES.
+
+         Batch 1: Decision (dec_*), WorkspaceExplorer (exp_*), Radar
+         (rad_*) — real EN translations (D-12: an extracted surface's
+         second-locale resources ship WITH its wave; AR != EN).
+         ================================================================== -->
+
+    <!-- ==== DecisionScreen ==== -->
+    <string name="dec_title">Decision intelligence (CBR-MDP)</string>
+    <string name="dec_subtitle">Similar-case retrieval + learned Q-values — real continuous reinforcement learning</string>
+    <string name="dec_state_title">The decision state vector</string>
+    <string name="dec_complexity">Task complexity: %1$s</string>
+    <string name="dec_uncertainty">Uncertainty level: %1$s</string>
+    <string name="dec_running">Running the engine…</string>
+    <string name="dec_run">Run the engine on the current state</string>
+    <string name="dec_confidence_label">Confidence</string>
+    <string name="dec_chosen_action">Chosen action</string>
+    <string name="dec_matched_cases">Matched historical cases</string>
+    <string name="dec_target">Target</string>
+    <string name="dec_alternatives">Ranked alternative actions (%1$d)</string>
+    <string name="dec_casebase_title">The acquired case base (%1$d)</string>
+    <string name="dec_casebase_empty_title">The case base is empty</string>
+    <string name="dec_casebase_empty_hint">It feeds on real execution outcomes — every completed task adds experience to the engine.</string>
+    <string name="dec_avg_reward">Average reward</string>
+    <string name="dec_positive_rewards">Cases with positive reward</string>
+    <string name="dec_case_id">Case %1$s</string>
+    <string name="dec_reward">Reward %1$s</string>
+    <string name="dec_explainer_title">How is a decision made?</string>
+    <string name="dec_expl_gates_label">1. The gates</string>
+    <string name="dec_expl_gates_value">Security and policies, then capability, then budget — before any choice</string>
+    <string name="dec_expl_cbr_value">Retrieves the nearest similar cases from the acquired experience</string>
+    <string name="dec_expl_mdp_value">Q-values learned from the actual rewards of past executions</string>
+    <string name="dec_expl_learning_label">4. Learning</string>
+    <string name="dec_expl_learning_value">Every recorded observation updates the Q-values — performance improves with use</string>
+    <string name="dec_act_select_model">Choose the best model for the task</string>
+    <string name="dec_act_select_provider">Choose the provider (cloud/local)</string>
+    <string name="dec_act_select_agent">Assign the specialist agent</string>
+    <string name="dec_act_select_tool">Choose the software tool</string>
+    <string name="dec_act_execute_tool">Execute a software tool directly</string>
+    <string name="dec_act_execute_mcp">Execute a tool over the MCP protocol</string>
+    <string name="dec_act_execute_skill">Execute a specialized skill</string>
+    <string name="dec_act_use_integration">Use an external integration service</string>
+    <string name="dec_act_search">A trusted network query</string>
+    <string name="dec_act_retrieve_memory">Retrieve from smart memory</string>
+    <string name="dec_act_retrieve_knowledge">Retrieve knowledge and documents (RAG)</string>
+    <string name="dec_act_create_plan">Create an execution plan (workflow DAG)</string>
+    <string name="dec_act_execute_step">Execute a coding step / smart generation</string>
+    <string name="dec_act_retry">Retry with adjustment</string>
+    <string name="dec_act_replan">Replan and recover from the failure</string>
+    <string name="dec_act_delegate">Delegate the task to another agent</string>
+    <string name="dec_act_ask_user">Ask the user for clarification or approval</string>
+    <string name="dec_act_wait">Wait for a background task to finish</string>
+    <string name="dec_act_stop">End the execution — a safe stop</string>
+    <string name="dec_act_complete">Complete the task and reach the final goal</string>
+
+    <!-- ==== WorkspaceExplorerScreen ==== -->
+    <string name="exp_title">Workspace explorer</string>
+    <string name="exp_subtitle">Every live workspace object in one place — agents, models, resources, tools, knowledge, files, plans and sessions.</string>
+    <string name="exp_section_intelligence">Execution intelligence</string>
+    <string name="exp_agents">Agents</string>
+    <string name="exp_agent_count">agent(s)</string>
+    <string name="exp_agents_subtitle">In the durable registry (active: %1$s)</string>
+    <string name="exp_models">Models (LLM)</string>
+    <string name="exp_model_count">model(s)</string>
+    <string name="exp_models_empty">No enabled models — connect a provider first</string>
+    <string name="exp_section_resources">Resources and tools</string>
+    <string name="exp_runtime">Materialized resources (runtime)</string>
+    <string name="exp_resource_count">resource(s)</string>
+    <string name="exp_runtime_subtitle">Registered — LLM / search / embedding / tools</string>
+    <string name="exp_tools">Tools, MCP and skills</string>
+    <string name="exp_item_count">item(s)</string>
+    <string name="exp_tools_subtitle">%1$d MCP servers • %2$d skills • %3$d plugins</string>
+    <string name="exp_section_knowledge">Knowledge and content</string>
+    <string name="exp_knowledge">Knowledge (RAG)</string>
+    <string name="exp_doc_count">document(s)</string>
+    <string name="exp_knowledge_ready">Local semantic embedding is ready</string>
+    <string name="exp_knowledge_lexical">Lexical embedding (the semantic model is not provisioned)</string>
+    <string name="exp_files">Files</string>
+    <string name="exp_file_count">file(s)</string>
+    <string name="exp_files_subtitle">In the workspace playground</string>
+    <string name="exp_section_plans">Plans and sessions</string>
+    <string name="exp_workflows">Tasks and work plans</string>
+    <string name="exp_plan_count">plan(s)</string>
+    <string name="exp_workflows_subtitle">%1$d resumable execution(s)</string>
+    <string name="exp_sessions">Sessions (durable conversations)</string>
+    <string name="exp_session_count">session(s)</string>
+    <string name="exp_sessions_empty">No sessions yet</string>
+    <string name="exp_sessions_summary">%1$d quick chat(s) • %2$d turns</string>
+
+    <!-- ==== RadarScreen ==== -->
+    <string name="rad_title">The tech-evolution radar</string>
+    <string name="rad_subtitle">Discover → classify → audit → integrate — a governed lifecycle</string>
+    <string name="rad_candidates_title">Evolution candidates (%1$d/%2$d)</string>
+    <string name="rad_empty_no_candidates">No evolution candidates yet</string>
+    <string name="rad_empty_filtered">No candidates at this stage</string>
+    <string name="rad_empty_hint">Press refresh to scan the tech ecosystem (GitHub / RSS) and derive new candidates.</string>
+    <string name="rad_retire_reason">Obsolescence / a better alternative</string>
+    <string name="rad_feed_title">Ecosystem feed (%1$d/%2$d)</string>
+    <string name="rad_feed_subtitle">Releases, repositories, MCP, frameworks, research papers</string>
+    <string name="rad_feed_empty">No items in the feed</string>
+    <string name="rad_feed_empty_hint">Pull the feed from the available radar sources.</string>
+    <string name="rad_source">Source: %1$s</string>
+    <string name="rad_compat">%1$d%% compatible</string>
+    <string name="rad_offline_ok">Works offline</string>
+    <string name="rad_requires_cloud_auth">Requires cloud authentication</string>
+    <string name="rad_candidate_type_conf">Type: %1$s • %2$d%% confidence</string>
+    <string name="rad_audit_passed">Security audit: passed</string>
+    <string name="rad_audit_not_passed">Security audit: not passed yet</string>
+    <string name="rad_governance_granted">Governance: granted</string>
+    <string name="rad_governance_pending">Governance: pending</string>
+    <string name="rad_audit_pass_action">Audit passed</string>
+    <string name="rad_audit_fail_action">Audit failed</string>
+    <string name="rad_governance_approve">Approve governance</string>
+    <string name="rad_measure">Measure the capability baseline</string>
+    <string name="rad_retire">Retire the capability</string>
+    <string name="rad_rejected_note">Rejected — no actions available.</string>
+    <string name="rad_advance">Advance to %1$s</string>
+    <string name="rad_stage_discovered">Discovered</string>
+    <string name="rad_stage_understood">Understood</string>
+    <string name="rad_stage_classified">Classified</string>
+    <string name="rad_stage_evaluated">Security- and technically evaluated</string>
+    <string name="rad_stage_candidate">An integration candidate</string>
+    <string name="rad_stage_approval_pending">Awaiting governance approval</string>
+    <string name="rad_stage_integrated">Integrated into the system</string>
+    <string name="rad_stage_verified">Tested and verified</string>
+    <string name="rad_stage_registered">Registered in the capability matrix</string>
+    <string name="rad_stage_rejected">Rejected or incompatible</string>
+    <string name="rad_cat_model_release">New AI-model releases</string>
+    <string name="rad_cat_open_source">Open-source projects and repositories</string>
+    <string name="rad_cat_mcp">MCP servers and protocols</string>
+    <string name="rad_cat_agent_framework">Autonomous-agent frameworks</string>
+    <string name="rad_cat_tool_library">Software libraries and tools</string>
+    <string name="rad_cat_research">Research papers and advanced techniques</string>
+    <string name="rad_cat_provider_update">Provider and API updates</string>
+</resources>
