@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================================================================
+         PHASE 3 — WAVE 4 (D-16/OD-06): the nine-domain surfaces.
+
+         Batch 1: Decision (dec_*), WorkspaceExplorer (exp_*), Radar
+         (rad_*). The AR values are byte-identical to the literals the
+         screens rendered before extraction (the AR Roborazzi baselines
+         stay valid); protocol codes and technical identifiers stay
+         verbatim by design (D-16 categories 4/5).
+         ================================================================== -->
+
+    <!-- ==== DecisionScreen (ذكاء القرار) ==== -->
+    <string name="dec_title">ذكاء القرار (CBR-MDP)</string>
+    <string name="dec_subtitle">استرجاع الحالات المشابهة + قيم Q المكتسبة — تعلّم معزز حقيقي مستمر</string>
+    <string name="dec_state_title">متجه الحالة (Decision State)</string>
+    <string name="dec_complexity">تعقيد المهمة: %1$s</string>
+    <string name="dec_uncertainty">درجة عدم اليقين: %1$s</string>
+    <string name="dec_running">جاري تشغيل المحرك…</string>
+    <string name="dec_run">تشغيل المحرك على الحالة الحالية</string>
+    <string name="dec_confidence_label">الثقة</string>
+    <string name="dec_chosen_action">الفعل المختار</string>
+    <string name="dec_matched_cases">حالات تاريخية مطابقة</string>
+    <string name="dec_target">الهدف</string>
+    <string name="dec_alternatives">الأفعال المرشحة البديلة (%1$d)</string>
+    <string name="dec_casebase_title">قاعدة الحالات المكتسبة (%1$d)</string>
+    <string name="dec_casebase_empty_title">قاعدة الحالات فارغة</string>
+    <string name="dec_casebase_empty_hint">تتغذى من نتائج التنفيذ الحقيقية — كل مهمة مكتملة تضيف خبرة للمحرك.</string>
+    <string name="dec_avg_reward">متوسط المكافأة</string>
+    <string name="dec_positive_rewards">حالات بمكافأة موجبة</string>
+    <string name="dec_case_id">حالة %1$s</string>
+    <string name="dec_reward">مكافأة %1$s</string>
+    <string name="dec_explainer_title">كيف يُتخذ القرار؟</string>
+    <string name="dec_expl_gates_label">1. البوابات</string>
+    <string name="dec_expl_gates_value">الأمن والسياسات ثم القدرة ثم الميزانية — قبل أي اختيار</string>
+    <string name="dec_expl_cbr_value">استرجاع أقرب الحالات المشابهة من الخبرة المكتسبة</string>
+    <string name="dec_expl_mdp_value">قيم Q مكتسبة من المكافآت الفعلية للتنفيذات السابقة</string>
+    <string name="dec_expl_learning_label">4. التعلّم</string>
+    <string name="dec_expl_learning_value">كل ملاحظة رصدت تُحدّث قيم Q — الأداء يتحسن بالاستخدام</string>
+    <string name="dec_act_select_model">اختيار النموذج الأنسب للمهمة</string>
+    <string name="dec_act_select_provider">اختيار المزود (سحابي/محلي)</string>
+    <string name="dec_act_select_agent">تعيين الوكيل المتخصص</string>
+    <string name="dec_act_select_tool">اختيار الأداة البرمجية</string>
+    <string name="dec_act_execute_tool">تنفيذ أداة برمجية مباشرة</string>
+    <string name="dec_act_execute_mcp">تنفيذ أداة عبر بروتوكول MCP</string>
+    <string name="dec_act_execute_skill">تنفيذ مهارة متخصصة</string>
+    <string name="dec_act_use_integration">استخدام خدمة تكامل خارجية</string>
+    <string name="dec_act_search">استعلام شبكي موثوق</string>
+    <string name="dec_act_retrieve_memory">استرجاع الذاكرة الذكية</string>
+    <string name="dec_act_retrieve_knowledge">استرجاع المعرفة والوثائق (RAG)</string>
+    <string name="dec_act_create_plan">إنشاء خطة تنفيذية (Workflow DAG)</string>
+    <string name="dec_act_execute_step">تنفيذ خطوة برمجية / توليد ذكي</string>
+    <string name="dec_act_retry">إعادة المحاولة مع التعديل</string>
+    <string name="dec_act_replan">إعادة التخطيط واستدراك الفشل</string>
+    <string name="dec_act_delegate">تفويض مهمة لوكيل آخر</string>
+    <string name="dec_act_ask_user">طلب توضيح أو موافقة من المستخدم</string>
+    <string name="dec_act_wait">انتظار اكتمال مهمة خلفية</string>
+    <string name="dec_act_stop">إنهاء التنفيذ بنجاح أو توقف آمن</string>
+    <string name="dec_act_complete">إكمال المهمة وتحقيق الهدف النهائي</string>
+
+    <!-- ==== WorkspaceExplorerScreen (مستكشف مساحة العمل) ==== -->
+    <string name="exp_title">مستكشف مساحة العمل</string>
+    <string name="exp_subtitle">كل كائنات مساحة العمل الحالية في مكان واحد — الوكلاء، النماذج، الموارد، الأدوات، المعرفة، الملفات، خطط العمل والجلسات.</string>
+    <string name="exp_section_intelligence">ذكاء التنفيذ</string>
+    <string name="exp_agents">الوكلاء</string>
+    <string name="exp_agent_count">وكيل</string>
+    <string name="exp_agents_subtitle">في السجل الدائم (نشط: %1$s)</string>
+    <string name="exp_models">النماذج (LLM)</string>
+    <string name="exp_model_count">نموذج</string>
+    <string name="exp_models_empty">لا نماذج مفعّلة — اربط مزوداً أولاً</string>
+    <string name="exp_section_resources">الموارد والأدوات</string>
+    <string name="exp_runtime">الموارد المادية (Runtime)</string>
+    <string name="exp_resource_count">مورد</string>
+    <string name="exp_runtime_subtitle">مسجّل — LLM / بحث / تضمين / أدوات</string>
+    <string name="exp_tools">الأدوات و MCP والمهارات</string>
+    <string name="exp_item_count">عنصر</string>
+    <string name="exp_tools_subtitle">%1$d خادم MCP • %2$d مهارة • %3$d إضافة</string>
+    <string name="exp_section_knowledge">المعرفة والمحتوى</string>
+    <string name="exp_knowledge">المعرفة (RAG)</string>
+    <string name="exp_doc_count">مستند</string>
+    <string name="exp_knowledge_ready">تضمين دلالي محلي جاهز</string>
+    <string name="exp_knowledge_lexical">تضمين معجمي (النموذج الدلالي غير مُجهّز)</string>
+    <string name="exp_files">الملفات</string>
+    <string name="exp_file_count">ملف</string>
+    <string name="exp_files_subtitle">في ملعب مساحة العمل</string>
+    <string name="exp_section_plans">الخطط والجلسات</string>
+    <string name="exp_workflows">المهام وخطط العمل</string>
+    <string name="exp_plan_count">خطة</string>
+    <string name="exp_workflows_subtitle">%1$d تنفيذ قابل للاستئناف</string>
+    <string name="exp_sessions">الجلسات (محادثات دائمة)</string>
+    <string name="exp_session_count">جلسة</string>
+    <string name="exp_sessions_empty">لا جلسات بعد</string>
+    <string name="exp_sessions_summary">%1$d محادثة سريعة • %2$d دورة</string>
+
+    <!-- ==== RadarScreen (رادار التطور التقني) ==== -->
+    <string name="rad_title">رادار التطور التقني</string>
+    <string name="rad_subtitle">خط اكتشاف → تصنيف → تدقيق → دمج — بدورة حياة مُحكمة</string>
+    <string name="rad_candidates_title">مرشحات التطوير (%1$d/%2$d)</string>
+    <string name="rad_empty_no_candidates">لا مرشحات تطوير بعد</string>
+    <string name="rad_empty_filtered">لا مرشحات في هذه المرحلة</string>
+    <string name="rad_empty_hint">اضغط زر التحديث لمسح منظومة التقنيات (GitHub / RSS) واشتقاق مرشحات جديدة.</string>
+    <string name="rad_retire_reason">تقادم/بديل أفضل</string>
+    <string name="rad_feed_title">تغذية المنظومة (%1$d/%2$d)</string>
+    <string name="rad_feed_subtitle">إصدارات، مستودعات، MCP، أطر عمل، أوراق بحثية</string>
+    <string name="rad_feed_empty">لا عناصر في التغذية</string>
+    <string name="rad_feed_empty_hint">اسحب التغذية من مصادر الرادار المتاحة.</string>
+    <string name="rad_source">مصدر: %1$s</string>
+    <string name="rad_compat">توافق %1$d%%</string>
+    <string name="rad_offline_ok">متوافق مع العمل دون اتصال</string>
+    <string name="rad_requires_cloud_auth">يتطلب مصادقة سحابية</string>
+    <string name="rad_candidate_type_conf">النوع: %1$s • ثقة %2$d%%</string>
+    <string name="rad_audit_passed">تدقيق أمني: ناجح</string>
+    <string name="rad_audit_not_passed">تدقيق أمني: لم ينجح بعد</string>
+    <string name="rad_governance_granted">حوكمة: ممنوحة</string>
+    <string name="rad_governance_pending">حوكمة: معلّقة</string>
+    <string name="rad_audit_pass_action">تدقيق ناجح</string>
+    <string name="rad_audit_fail_action">تدقيق فاشل</string>
+    <string name="rad_governance_approve">موافقة الحوكمة</string>
+    <string name="rad_measure">قياس أساس القدرة</string>
+    <string name="rad_retire">تقاعد القدرة</string>
+    <string name="rad_rejected_note">مرفوض — لا أفعال متاحة.</string>
+    <string name="rad_advance">التقدم إلى %1$s</string>
+    <string name="rad_stage_discovered">مكتشف (Discovered)</string>
+    <string name="rad_stage_understood">مفهوم ومعالج دلالياً (Understood)</string>
+    <string name="rad_stage_classified">مصنف (Classified)</string>
+    <string name="rad_stage_evaluated">تم التقييم الأمني والتقني (Evaluated)</string>
+    <string name="rad_stage_candidate">مرشح للإدماج (Candidate)</string>
+    <string name="rad_stage_approval_pending">بانتظار موافقة الحوكمة (Approval Pending)</string>
+    <string name="rad_stage_integrated">مدمج بالنظام (Integrated)</string>
+    <string name="rad_stage_verified">مختبر ومحقق (Verified)</string>
+    <string name="rad_stage_registered">مسجل بمصفوفة القدرات (Registered)</string>
+    <string name="rad_stage_rejected">مرفوض أو غير متوافق (Rejected)</string>
+    <string name="rad_cat_model_release">إصدار نماذج ذكاء اصطناعي جديدة</string>
+    <string name="rad_cat_open_source">مشاريع ومستودعات مفتوحة المصدر</string>
+    <string name="rad_cat_mcp">خوادم وبروتوكولات MCP</string>
+    <string name="rad_cat_agent_framework">أطر عمل الوكلاء الذاتية</string>
+    <string name="rad_cat_tool_library">مكتبات وأدوات برمجية</string>
+    <string name="rad_cat_research">أوراق بحثية وتقنيات متقدمة</string>
+    <string name="rad_cat_provider_update">تحديثات المزودين والواجهات</string>
+</resources>
