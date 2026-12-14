@@ -32,14 +32,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.domain.core.decision.DecisionActionType
 import com.example.presentation.ui.components.DonutChart
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.InfoRow
 import com.example.presentation.ui.components.MetricBar
 import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.displayDecimal
 import com.example.presentation.viewmodel.DecisionViewModel
 
 /**
@@ -68,8 +72,8 @@ fun DecisionScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Psychology,
-                title = "ذكاء القرار (CBR-MDP)",
-                subtitle = "استرجاع الحالات المشابهة + قيم Q المكتسبة — تعلّم معزز حقيقي مستمر"
+                title = stringResource(R.string.dec_title),
+                subtitle = stringResource(R.string.dec_subtitle)
             )
         }
 
@@ -86,13 +90,13 @@ fun DecisionScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "متجه الحالة (Decision State)",
+                        text = stringResource(R.string.dec_state_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "تعقيد المهمة: ${"%.2f".format(state.decisionTaskComplexity)}",
+                        text = stringResource(R.string.dec_complexity, displayDecimal(state.decisionTaskComplexity.toDouble(), 2)),
                         style = MaterialTheme.typography.labelSmall
                     )
                     Slider(
@@ -104,7 +108,7 @@ fun DecisionScreen(
                             .testTag("slider_complexity")
                     )
                     Text(
-                        text = "درجة عدم اليقين: ${"%.2f".format(state.decisionUncertainty)}",
+                        text = stringResource(R.string.dec_uncertainty, displayDecimal(state.decisionUncertainty.toDouble(), 2)),
                         style = MaterialTheme.typography.labelSmall
                     )
                     Slider(
@@ -129,11 +133,11 @@ fun DecisionScreen(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("جاري تشغيل المحرك…")
+                            Text(stringResource(R.string.dec_running))
                         } else {
                             Icon(Icons.Default.Calculate, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("تشغيل المحرك على الحالة الحالية")
+                            Text(stringResource(R.string.dec_run))
                         }
                     }
                 }
@@ -157,18 +161,18 @@ fun DecisionScreen(
                             DonutChart(
                                 fraction = decision.confidence,
                                 centerValue = "${(decision.confidence * 100).toInt()}%",
-                                centerLabel = "الثقة",
+                                centerLabel = stringResource(R.string.dec_confidence_label),
                                 diameter = 84.dp
                             )
                             Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "الفعل المختار",
+                                    text = stringResource(R.string.dec_chosen_action),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = decision.chosenAction.type.displayName,
+                                    text = decisionActionLabel(decision.chosenAction.type),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -181,12 +185,12 @@ fun DecisionScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                         InfoRow(
-                            label = "حالات تاريخية مطابقة",
+                            label = stringResource(R.string.dec_matched_cases),
                             value = "${decision.matchedHistoricalCasesCount}"
                         )
                         decision.chosenAction.targetId?.let {
                             Spacer(modifier = Modifier.height(4.dp))
-                            InfoRow(label = "الهدف", value = it, monospace = true)
+                            InfoRow(label = stringResource(R.string.dec_target), value = it, monospace = true)
                         }
                     }
                 }
@@ -197,7 +201,7 @@ fun DecisionScreen(
                 item {
                     SectionHeader(
                         icon = Icons.Default.AutoAwesome,
-                        title = "الأفعال المرشحة البديلة (${decision.evaluatedAlternatives.size})"
+                        title = stringResource(R.string.dec_alternatives, decision.evaluatedAlternatives.size)
                     )
                 }
                 item {
@@ -211,8 +215,8 @@ fun DecisionScreen(
                             decision.evaluatedAlternatives.take(6).forEach { alt ->
                                 MetricBar(
                                     fraction = alt.finalScore.coerceIn(0f, 1f),
-                                    label = alt.action.type.displayName,
-                                    valueText = "Q=${"%.2f".format(alt.mdpValue)} • CBR=${"%.2f".format(alt.cbrScore)}",
+                                    label = decisionActionLabel(alt.action.type),
+                                    valueText = "Q=${displayDecimal(alt.mdpValue.toDouble(), 2)} • CBR=${displayDecimal(alt.cbrScore.toDouble(), 2)}",
                                     barTint = MaterialTheme.colorScheme.secondary
                                 )
                             }
@@ -226,15 +230,15 @@ fun DecisionScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Refresh,
-                title = "قاعدة الحالات المكتسبة (${state.caseBaseList.size})"
+                title = stringResource(R.string.dec_casebase_title, state.caseBaseList.size)
             )
         }
         if (state.caseBaseList.isEmpty()) {
             item {
                 EmptyState(
                     icon = Icons.Default.Psychology,
-                    title = "قاعدة الحالات فارغة",
-                    hint = "تتغذى من نتائج التنفيذ الحقيقية — كل مهمة مكتملة تضيف خبرة للمحرك."
+                    title = stringResource(R.string.dec_casebase_empty_title),
+                    hint = stringResource(R.string.dec_casebase_empty_hint)
                 )
             }
         } else {
@@ -251,8 +255,8 @@ fun DecisionScreen(
                     Column(modifier = Modifier.padding(12.dp)) {
                         val avgReward = state.caseBaseList.map { it.outcomeReward }.average()
                         val positives = state.caseBaseList.count { it.outcomeReward > 0 }
-                        InfoRow(label = "متوسط المكافأة", value = "%.3f".format(avgReward))
-                        InfoRow(label = "حالات بمكافأة موجبة", value = "$positives / ${state.caseBaseList.size}")
+                        InfoRow(label = stringResource(R.string.dec_avg_reward), value = displayDecimal(avgReward, 3))
+                        InfoRow(label = stringResource(R.string.dec_positive_rewards), value = "$positives / ${state.caseBaseList.size}")
                     }
                 }
             }
@@ -272,18 +276,18 @@ fun DecisionScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "${case.taskType} → ${case.chosenAction.type.displayName}",
+                                text = "${case.taskType} → ${decisionActionLabel(case.chosenAction.type)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "حالة ${case.id.take(8)}",
+                                text = stringResource(R.string.dec_case_id, case.id.take(8)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         StatusBadge(
-                            text = "مكافأة ${"%.2f".format(case.outcomeReward)}",
+                            text = stringResource(R.string.dec_reward, displayDecimal(case.outcomeReward.toDouble(), 2)),
                             tint = if (case.outcomeReward > 0) MaterialTheme.colorScheme.tertiary
                             else MaterialTheme.colorScheme.error
                         )
@@ -302,26 +306,26 @@ fun DecisionScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                        text = "كيف يُتخذ القرار؟",
+                        text = stringResource(R.string.dec_explainer_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     InfoRow(
-                        label = "1. البوابات",
-                        value = "الأمن والسياسات ثم القدرة ثم الميزانية — قبل أي اختيار"
+                        label = stringResource(R.string.dec_expl_gates_label),
+                        value = stringResource(R.string.dec_expl_gates_value)
                     )
                     InfoRow(
                         label = "2. CBR",
-                        value = "استرجاع أقرب الحالات المشابهة من الخبرة المكتسبة"
+                        value = stringResource(R.string.dec_expl_cbr_value)
                     )
                     InfoRow(
                         label = "3. MDP/Q",
-                        value = "قيم Q مكتسبة من المكافآت الفعلية للتنفيذات السابقة"
+                        value = stringResource(R.string.dec_expl_mdp_value)
                     )
                     InfoRow(
-                        label = "4. التعلّم",
-                        value = "كل ملاحظة رصدت تُحدّث قيم Q — الأداء يتحسن بالاستخدام"
+                        label = stringResource(R.string.dec_expl_learning_label),
+                        value = stringResource(R.string.dec_expl_learning_value)
                     )
                 }
             }
@@ -329,4 +333,33 @@ fun DecisionScreen(
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
     }
+}
+
+/**
+ * The decision-action label map — the KNOWN protocol codes resolve through
+ * the wave-4 resources (AR/EN); an UNRECOGNIZED code passes through the
+ * domain displayName honestly (D-16: unknown values are never masked).
+ */
+@Composable
+private fun decisionActionLabel(type: DecisionActionType): String = when (type) {
+    DecisionActionType.SELECT_MODEL -> stringResource(R.string.dec_act_select_model)
+    DecisionActionType.SELECT_PROVIDER -> stringResource(R.string.dec_act_select_provider)
+    DecisionActionType.SELECT_AGENT -> stringResource(R.string.dec_act_select_agent)
+    DecisionActionType.SELECT_TOOL -> stringResource(R.string.dec_act_select_tool)
+    DecisionActionType.EXECUTE_TOOL -> stringResource(R.string.dec_act_execute_tool)
+    DecisionActionType.EXECUTE_MCP -> stringResource(R.string.dec_act_execute_mcp)
+    DecisionActionType.EXECUTE_SKILL -> stringResource(R.string.dec_act_execute_skill)
+    DecisionActionType.USE_INTEGRATION -> stringResource(R.string.dec_act_use_integration)
+    DecisionActionType.SEARCH -> stringResource(R.string.dec_act_search)
+    DecisionActionType.RETRIEVE_MEMORY -> stringResource(R.string.dec_act_retrieve_memory)
+    DecisionActionType.RETRIEVE_KNOWLEDGE -> stringResource(R.string.dec_act_retrieve_knowledge)
+    DecisionActionType.CREATE_PLAN -> stringResource(R.string.dec_act_create_plan)
+    DecisionActionType.EXECUTE_STEP -> stringResource(R.string.dec_act_execute_step)
+    DecisionActionType.RETRY -> stringResource(R.string.dec_act_retry)
+    DecisionActionType.REPLAN -> stringResource(R.string.dec_act_replan)
+    DecisionActionType.DELEGATE -> stringResource(R.string.dec_act_delegate)
+    DecisionActionType.ASK_USER -> stringResource(R.string.dec_act_ask_user)
+    DecisionActionType.WAIT -> stringResource(R.string.dec_act_wait)
+    DecisionActionType.STOP -> stringResource(R.string.dec_act_stop)
+    DecisionActionType.COMPLETE -> stringResource(R.string.dec_act_complete)
 }
