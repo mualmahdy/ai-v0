@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.R
 import com.example.application.budget.BudgetDashboardService
 import com.example.application.budget.BudgetLedgerService
 import com.example.application.budget.CurrencyConversionService
@@ -245,9 +246,15 @@ class BudgetScreenFxManagementTest {
 
         // The registered-evidence vs verified-rate honesty note is part of
         // the management card's wording (WS-D honesty applied to FX).
+        // R-L4: the assertion reads the SAME resource the production UI
+        // renders (budget_fx_hint) — the literal was extracted in wave-3, so
+        // the test follows it into the resource table instead of pinning a
+        // stale copy of the Arabic text.
         scrollToTag("fx_form_honesty_note")
+        val honestyNote = ApplicationProvider.getApplicationContext<Context>()
+            .getString(R.string.budget_fx_hint)
         composeTestRule.onNodeWithTag("fx_form_honesty_note")
-            .assertTextContains("ليس سعر صرف مُتحققاً بشكل مستقل", substring = true)
+            .assertTextContains(honestyNote, substring = true)
         // The fail-closed promise is stated on the empty state too.
         scrollToTag("fx_empty_state")
         composeTestRule.onNodeWithTag("fx_empty_state").assertExists()
