@@ -47,9 +47,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.extension.SkillState
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.SectionHeader
@@ -103,7 +105,7 @@ fun ExtensionsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = viewModel::dismissDiagnosticBanner) {
-                        Text("إخفاء")
+                        Text(stringResource(R.string.exd_hide))
                     }
                 }
             }
@@ -119,8 +121,8 @@ fun ExtensionsScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Public,
-                title = "خوادم MCP (${state.mcpServers.size})",
-                subtitle = "بروتوكول سياق النموذج — اكتشاف أدوات حي عند الفحص",
+                title = stringResource(R.string.ext_mcp_title, state.mcpServers.size),
+                subtitle = stringResource(R.string.ext_mcp_subtitle),
                 trailing = {
                     IconButton(
                         onClick = { addMcpOpen = true },
@@ -128,7 +130,7 @@ fun ExtensionsScreen(
                     ) {
                         Icon(
                             Icons.Default.Add,
-                            contentDescription = "إضافة خادم",
+                            contentDescription = stringResource(R.string.ext_mcp_add_cd),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -140,8 +142,8 @@ fun ExtensionsScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Public,
-                    title = "لا خوادم MCP مسجلة",
-                    hint = "سجّل خادم MCP (SSE) ليكتشف النظام أدواته ويسجلها في مصفوفة القدرات عند نجاح الفحص."
+                    title = stringResource(R.string.ext_mcp_empty_title),
+                    hint = stringResource(R.string.ext_mcp_empty_hint)
                 )
             }
         } else {
@@ -173,10 +175,10 @@ fun ExtensionsScreen(
                             }
                             StatusBadge(
                                 text = when (server.health.name) {
-                                    "HEALTHY" -> "سليم"
-                                    "DEGRADED" -> "متراجع"
-                                    "UNAVAILABLE" -> "غير متاح"
-                                    else -> "غير معروف"
+                                    "HEALTHY" -> stringResource(R.string.ext_health_healthy)
+                                    "DEGRADED" -> stringResource(R.string.ext_health_degraded)
+                                    "UNAVAILABLE" -> stringResource(R.string.ext_health_unavailable)
+                                    else -> stringResource(R.string.ext_health_unknown)
                                 },
                                 tint = when (server.health.name) {
                                     "HEALTHY" -> MaterialTheme.colorScheme.tertiary
@@ -199,7 +201,7 @@ fun ExtensionsScreen(
                             ) {
                                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("فحص واكتشاف الأدوات", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.ext_mcp_ping), style = MaterialTheme.typography.labelSmall)
                             }
                             Switch(
                                 checked = server.isEnabled,
@@ -210,7 +212,7 @@ fun ExtensionsScreen(
                         if (server.exposedTools.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "الأدوات المكتشفة: ${server.exposedTools.joinToString { it.name }}",
+                                text = stringResource(R.string.ext_mcp_tools, server.exposedTools.joinToString { it.name }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 2
@@ -225,8 +227,8 @@ fun ExtensionsScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Psychology,
-                title = "المهارات القابلة للتنفيذ (${state.skills.size})",
-                subtitle = "مهارات مدمجة مُدقّقة — تعمل مباشرة على ملعب مساحة العمل"
+                title = stringResource(R.string.ext_skills_title, state.skills.size),
+                subtitle = stringResource(R.string.ext_skills_subtitle)
             )
         }
 
@@ -234,8 +236,8 @@ fun ExtensionsScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Psychology,
-                    title = "لا مهارات مثبتة",
-                    hint = "تُدرج المهارات المدمجة تلقائياً عند تهيئة النظام."
+                    title = stringResource(R.string.ext_skills_empty_title),
+                    hint = stringResource(R.string.ext_skills_empty_hint)
                 )
             }
         } else {
@@ -254,7 +256,7 @@ fun ExtensionsScreen(
                             if (skill.isVerified) {
                                 Icon(
                                     Icons.Default.Verified,
-                                    contentDescription = "موثّقة",
+                                    contentDescription = stringResource(R.string.ext_skill_verified_cd),
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -296,7 +298,7 @@ fun ExtensionsScreen(
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("تنفيذ المهارة", style = MaterialTheme.typography.labelSmall)
+                            Text(stringResource(R.string.ext_skill_run), style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -308,7 +310,7 @@ fun ExtensionsScreen(
             item {
                 SectionHeader(
                     icon = Icons.Default.Extension,
-                    title = "الإضافات (${state.plugins.size})"
+                    title = stringResource(R.string.ext_plugins_title, state.plugins.size)
                 )
             }
             items(state.plugins, key = { it.id }) { plugin ->
@@ -332,7 +334,7 @@ fun ExtensionsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "الثقة: ${plugin.trustLevel} • أدوات: ${plugin.declaredTools.joinToString().ifBlank { "—" }}",
+                                text = stringResource(R.string.ext_plugin_meta, plugin.trustLevel, plugin.declaredTools.joinToString().ifBlank { "—" }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -352,8 +354,8 @@ fun ExtensionsScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Link,
-                title = "التكاملات الخارجية (${state.integrations.size})",
-                subtitle = "ربط حي مع تحقق من الرمز"
+                title = stringResource(R.string.ext_integrations_title, state.integrations.size),
+                subtitle = stringResource(R.string.ext_integrations_subtitle)
             )
         }
 
@@ -361,8 +363,8 @@ fun ExtensionsScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Link,
-                    title = "لا تكاملات مُعرّفة",
-                    hint = "تكاملات GitHub / Drive / Notion تُفعّل برمز وصول بعد التحقق الحي."
+                    title = stringResource(R.string.ext_integrations_empty_title),
+                    hint = stringResource(R.string.ext_integrations_empty_hint)
                 )
             }
         } else {
@@ -393,7 +395,7 @@ fun ExtensionsScreen(
                                 }
                             }
                             StatusBadge(
-                                text = if (integration.isConnected) "متصل" else "غير متصل",
+                                text = if (integration.isConnected) stringResource(R.string.ext_integration_connected) else stringResource(R.string.ext_integration_disconnected),
                                 tint = if (integration.isConnected) MaterialTheme.colorScheme.tertiary
                                 else MaterialTheme.colorScheme.outline
                             )
@@ -401,7 +403,7 @@ fun ExtensionsScreen(
                         if (integration.supportedOperations.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "العمليات: ${integration.supportedOperations.joinToString()}",
+                                text = stringResource(R.string.ext_integration_ops, integration.supportedOperations.joinToString()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -416,7 +418,7 @@ fun ExtensionsScreen(
                             ) {
                                 Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("ربط برمز وصول", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.ext_integration_connect), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
@@ -483,20 +485,20 @@ private fun AddMcpDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تسجيل خادم MCP", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ext_add_mcp_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم الخادم") },
+                    label = { Text(stringResource(R.string.ext_add_mcp_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_mcp_name")
                 )
                 OutlinedTextField(
                     value = uri,
                     onValueChange = { uri = it },
-                    label = { Text("عنوان URI") },
+                    label = { Text(stringResource(R.string.ext_add_mcp_uri_label)) },
                     placeholder = { Text("https://example.com/mcp/sse") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_mcp_uri")
@@ -508,10 +510,10 @@ private fun AddMcpDialog(
                 onClick = { onConfirm(name.trim(), uri.trim()) },
                 enabled = name.isNotBlank() && uri.isNotBlank()
             ) {
-                Text("تسجيل", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ext_add_mcp_confirm), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 
@@ -534,12 +536,12 @@ private fun RunSkillDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تنفيذ: $skillName", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ext_run_skill_title, skillName), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (parameters.isEmpty()) {
                     Text(
-                        text = "هذه المهارة لا تعلن معاملات — ستُنفَّذ مباشرة.",
+                        text = stringResource(R.string.ext_run_skill_no_params),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -575,10 +577,10 @@ private fun RunSkillDialog(
                 },
                 enabled = parameters.all { p -> !p.isRequired || (values[p.name] ?: "").isNotBlank() }
             ) {
-                Text("تنفيذ", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ext_run_skill_confirm), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 
@@ -592,18 +594,18 @@ private fun ConnectIntegrationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("ربط: $integrationName", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.ext_connect_title, integrationName), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = token,
                     onValueChange = { token = it },
-                    label = { Text("رمز الوصول (Token)") },
+                    label = { Text(stringResource(R.string.ext_connect_token_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_integration_token")
                 )
                 Text(
-                    text = "يجري النظام تحققاً حياً من الرمز قبل تفعيل التكامل — الرفض يُعرض بصدق.",
+                    text = stringResource(R.string.ext_connect_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -614,9 +616,9 @@ private fun ConnectIntegrationDialog(
                 onClick = { onConfirm(token.trim()) },
                 enabled = token.isNotBlank()
             ) {
-                Text("تحقق وربط", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ext_connect_confirm), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
