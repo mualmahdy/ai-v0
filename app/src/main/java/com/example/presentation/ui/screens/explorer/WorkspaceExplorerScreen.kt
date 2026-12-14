@@ -38,11 +38,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.domain.core.resource.ResourceType
 import com.example.domain.core.session.ChatMode
+import com.example.presentation.ui.format.displayInt
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.viewmodel.FilesViewModel
 import com.example.presentation.viewmodel.MainViewModel
@@ -111,13 +114,13 @@ fun WorkspaceExplorerScreen(
             .testTag("screen_workspace_explorer")
     ) {
         Text(
-            text = "مستكشف مساحة العمل",
+            text = stringResource(R.string.exp_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         Text(
-            text = "كل كائنات مساحة العمل الحالية في مكان واحد — الوكلاء، النماذج، الموارد، الأدوات، المعرفة، الملفات، خطط العمل والجلسات.",
+            text = stringResource(R.string.exp_subtitle),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -131,23 +134,23 @@ fun WorkspaceExplorerScreen(
         }
 
         // ===================== Section 1: ذكاء التنفيذ =====================
-        ExplorerSectionLabel("ذكاء التنفيذ")
+        ExplorerSectionLabel(stringResource(R.string.exp_section_intelligence))
         ExplorerRow(
             icon = Icons.Default.Psychology,
-            title = "الوكلاء",
+            title = stringResource(R.string.exp_agents),
             count = agentsState.availableAgents.size,
-            countLabel = "وكيل",
-            subtitle = "في السجل الدائم (نشط: ${agentsState.activeAgent?.identity?.name ?: "—"})",
+            countLabel = stringResource(R.string.exp_agent_count),
+            subtitle = stringResource(R.string.exp_agents_subtitle, agentsState.activeAgent?.identity?.name ?: "—"),
             route = WorkspaceRoutes.STUDIO,
             onNavigate = onNavigate,
             testTag = "explorer_agents"
         )
         ExplorerRow(
             icon = Icons.Default.Dns,
-            title = "النماذج (LLM)",
+            title = stringResource(R.string.exp_models),
             count = llmResources.size,
-            countLabel = "نموذج",
-            subtitle = if (llmResources.isEmpty()) "لا نماذج مفعّلة — اربط مزوداً أولاً"
+            countLabel = stringResource(R.string.exp_model_count),
+            subtitle = if (llmResources.isEmpty()) stringResource(R.string.exp_models_empty)
             else llmResources.joinToString(", ") { it.metadata["displayName"] ?: it.metadata["offeringId"] ?: it.resourceId.value }.take(80),
             route = WorkspaceRoutes.PROVIDERS,
             onNavigate = onNavigate,
@@ -155,73 +158,73 @@ fun WorkspaceExplorerScreen(
         )
 
         // ===================== Section 2: الموارد والأدوات =====================
-        ExplorerSectionLabel("الموارد والأدوات")
+        ExplorerSectionLabel(stringResource(R.string.exp_section_resources))
         ExplorerRow(
             icon = Icons.Default.Storage,
-            title = "الموارد المادية (Runtime)",
+            title = stringResource(R.string.exp_runtime),
             count = providersState.materializedResources.size,
-            countLabel = "مورد",
-            subtitle = "مسجّل — LLM / بحث / تضمين / أدوات",
+            countLabel = stringResource(R.string.exp_resource_count),
+            subtitle = stringResource(R.string.exp_runtime_subtitle),
             route = WorkspaceRoutes.PROVIDERS,
             onNavigate = onNavigate,
             testTag = "explorer_resources"
         )
         ExplorerRow(
             icon = Icons.Default.Extension,
-            title = "الأدوات و MCP والمهارات",
+            title = stringResource(R.string.exp_tools),
             count = extensionsState.mcpServers.size + extensionsState.skills.size + extensionsState.plugins.size,
-            countLabel = "عنصر",
-            subtitle = "${extensionsState.mcpServers.size} خادم MCP • ${extensionsState.skills.size} مهارة • ${extensionsState.plugins.size} إضافة",
+            countLabel = stringResource(R.string.exp_item_count),
+            subtitle = stringResource(R.string.exp_tools_subtitle, extensionsState.mcpServers.size, extensionsState.skills.size, extensionsState.plugins.size),
             route = WorkspaceRoutes.EXTENSIONS,
             onNavigate = onNavigate,
             testTag = "explorer_extensions"
         )
 
         // ===================== Section 3: المعرفة والمحتوى =====================
-        ExplorerSectionLabel("المعرفة والمحتوى")
+        ExplorerSectionLabel(stringResource(R.string.exp_section_knowledge))
         ExplorerRow(
             icon = Icons.Default.MenuBook,
-            title = "المعرفة (RAG)",
+            title = stringResource(R.string.exp_knowledge),
             count = knowledgeState.knowledgeDocuments.size,
-            countLabel = "مستند",
-            subtitle = if (knowledgeState.semanticModelReady) "تضمين دلالي محلي جاهز" else "تضمين معجمي (النموذج الدلالي غير مُجهّز)",
+            countLabel = stringResource(R.string.exp_doc_count),
+            subtitle = if (knowledgeState.semanticModelReady) stringResource(R.string.exp_knowledge_ready) else stringResource(R.string.exp_knowledge_lexical),
             route = WorkspaceRoutes.KNOWLEDGE,
             onNavigate = onNavigate,
             testTag = "explorer_knowledge"
         )
         ExplorerRow(
             icon = Icons.Default.Folder,
-            title = "الملفات",
+            title = stringResource(R.string.exp_files),
             count = filesState.files.size,
-            countLabel = "ملف",
-            subtitle = "في ملعب مساحة العمل",
+            countLabel = stringResource(R.string.exp_file_count),
+            subtitle = stringResource(R.string.exp_files_subtitle),
             route = WorkspaceRoutes.FILES,
             onNavigate = onNavigate,
             testTag = "explorer_files"
         )
 
         // ===================== Section 4: الخطط والجلسات =====================
-        ExplorerSectionLabel("الخطط والجلسات")
+        ExplorerSectionLabel(stringResource(R.string.exp_section_plans))
         ExplorerRow(
             icon = Icons.Default.AccountTree,
-            title = "المهام وخطط العمل",
+            title = stringResource(R.string.exp_workflows),
             count = workflowsState.workflowLibrary.size,
-            countLabel = "خطة",
-            subtitle = "${workflowsState.resumableWorkflows.size} تنفيذ قابل للاستئناف",
+            countLabel = stringResource(R.string.exp_plan_count),
+            subtitle = stringResource(R.string.exp_workflows_subtitle, workflowsState.resumableWorkflows.size),
             route = WorkspaceRoutes.TASKS,
             onNavigate = onNavigate,
             testTag = "explorer_workflows"
         )
         ExplorerRow(
             icon = Icons.Default.Schedule,
-            title = "الجلسات (محادثات دائمة)",
+            title = stringResource(R.string.exp_sessions),
             count = sessionsState.sessions.size,
-            countLabel = "جلسة",
+            countLabel = stringResource(R.string.exp_session_count),
             subtitle = when {
-                sessionsState.sessions.isEmpty() -> "لا جلسات بعد"
+                sessionsState.sessions.isEmpty() -> stringResource(R.string.exp_sessions_empty)
                 else -> {
                     val quick = sessionsState.sessions.count { it.mode == ChatMode.QUICK_CHAT }
-                    "${quick} محادثة سريعة • ${sessionsState.sessions.sumOf { it.turnCount }} دورة"
+                    stringResource(R.string.exp_sessions_summary, quick, sessionsState.sessions.sumOf { it.turnCount })
                 }
             },
             route = WorkspaceRoutes.STUDIO,
@@ -298,7 +301,7 @@ private fun ExplorerRow(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$count",
+                    text = displayInt(count.toLong()),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
