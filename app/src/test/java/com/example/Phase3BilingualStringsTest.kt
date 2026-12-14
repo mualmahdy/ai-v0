@@ -284,6 +284,44 @@ class Phase3BilingualStringsTest {
     //    labels included; none is an intentional endonym pair).
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // 7. WAVE 4 (the nine-domain surfaces, batch 1) — D-12 per-surface
+    //    rule: every dec_/exp_/rad_ key (Decision / WorkspaceExplorer /
+    //    Radar) resolves in BOTH locales and carries a real EN translation.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `every WAVE-4 key resolves in both locales and is genuinely translated`() {
+        val fieldNames = com.example.R.string::class.java.fields.map { it.name }
+        val wave4Keys = fieldNames.filter {
+            it.startsWith("dec_") || it.startsWith("exp_") || it.startsWith("rad_")
+        }
+        assertTrue(
+            "the wave-4 table must be present (found ${wave4Keys.size} dec_/exp_/rad_ keys)",
+            wave4Keys.size >= 100
+        )
+        wave4Keys.forEach { name ->
+            val resId = id(name)
+            assertTrue("'$name' must be a string resource", resId != 0)
+            val arabic = arContext.getString(resId)
+            val english = enContext.getString(resId)
+            assertTrue("'$name' must resolve non-empty in AR", arabic.isNotEmpty())
+            assertTrue("'$name' must resolve non-empty in EN", english.isNotEmpty())
+            assertNotEquals(
+                "'$name' must carry a real EN translation (got the AR fallback: '$english')",
+                arabic,
+                english
+            )
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 6. WAVE 3 (the execution/budget/governance cluster) — D-12
+    //    per-surface rule: every exd_/budget_/gov_ key resolves in BOTH
+    //    locales and carries a real EN translation (protocol-code display
+    //    labels included; none is an intentional endonym pair).
+    // ------------------------------------------------------------------
+
     @Test
     fun `every WAVE-3 key resolves in both locales and is genuinely translated`() {
         val fieldNames = com.example.R.string::class.java.fields.map { it.name }
