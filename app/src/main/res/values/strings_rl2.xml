@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 — R-L2 batch 1: the service-layer message channel.
+  EncryptedSecretStorageAdapter's user-facing diagnostics, keyed for the
+  durable envelope (ServiceMessageCodec) the service now writes into its
+  existing String fields; the display seam (LocalizedText.uiStringDecoded)
+  resolves them against the display locale. AR values are BYTE-IDENTICAL to
+  the literals the service previously hardcoded (the envelope carries the
+  key, never a rewritten text). Legacy rows render verbatim (codec fallback).
+-->
+<resources>
+    <string name="sec_store_keystore_unavailable">فشل الحفظ: مخزن مفاتيح الجهاز (Android Keystore) غير متاح، ولن يتم استخدام مفتاح برمجي غير آمن. لا يمكن تخزين الأسرار في هذه البيئة.</string>
+    <string name="sec_store_encrypt_failed">فشل تشفير وحفظ المفتاح السري بأمان: %1$s</string>
+    <string name="sec_get_keystore_unavailable">فشل الاسترجاع: مخزن مفاتيح الجهاز غير متاح — رُفض استخدام بديل برمجي غير آمن.</string>
+    <string name="sec_get_decrypt_failed">فشل فك تشفير المفتاح السري: %1$s</string>
+    <string name="sec_delete_failed">فشل حذف المفتاح السري: %1$s</string>
+</resources>

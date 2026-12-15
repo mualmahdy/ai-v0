@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 — R-L2 batch 1 (EN face): the same five service-channel keys,
+  genuinely translated. Positional format arguments match the AR face
+  exactly (the parity contract; a mismatched set would crash at runtime).
+-->
+<resources>
+    <string name="sec_store_keystore_unavailable">Could not save: the device key store (Android Keystore) is unavailable, and no insecure software key will be used. Secrets cannot be stored in this environment.</string>
+    <string name="sec_store_encrypt_failed">Failed to encrypt and store the secret securely: %1$s</string>
+    <string name="sec_get_keystore_unavailable">Could not retrieve: the device key store is unavailable — an insecure software fallback was refused.</string>
+    <string name="sec_get_decrypt_failed">Failed to decrypt the secret: %1$s</string>
+    <string name="sec_delete_failed">Failed to delete the secret: %1$s</string>
+</resources>

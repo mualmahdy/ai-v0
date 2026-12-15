@@ -3,6 +3,7 @@ package com.example.presentation.ui.format
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.presentation.state.UiText
 
 /**
@@ -62,4 +63,34 @@ fun uiString(context: Context, text: UiText): String = when (text) {
         else if (text.args.isEmpty()) context.getString(id)
         else context.getString(id, *text.args.toTypedArray())
     }
+}
+
+/**
+ * PHASE 3 (R-L2 — the service-layer channel): resolves a message a SERVICE
+ * produced through the durable envelope (ServiceMessageCodec.encode of a
+ * stable resource key) — the service wrote ONLY the value; this seam is
+ * where it becomes user-facing text.
+ *
+ *  - a plain/legacy value renders verbatim (no marker: untouched text);
+ *  - a PURE envelope resolves against the display locale;
+ *  - a machine prefix + envelope tail ("[CODE] @@uires@@…", the shape the
+ *    transfer/import reports compose) keeps its prefix and resolves the
+ *    localized tail;
+ *  - a marker merely MENTIONED inside honest text (never envelope-shaped)
+ *    renders verbatim — the codec's collision guard decides, not this seam.
+ */
+fun uiStringDecoded(context: Context, text: String): String {
+    val at = text.indexOf(ServiceMessageCodec.ENVELOPE_MARKER)
+    if (at < 0) return text
+    val message = ServiceMessageCodec.decode(text.substring(at)) ?: return text
+    return text.take(at) + uiString(context, UiText.Res(message.key, message.args))
+}
+
+/** Composable variant of [uiStringDecoded] (render sites in composition). */
+@Composable
+fun uiStringDecoded(text: String): String {
+    val at = text.indexOf(ServiceMessageCodec.ENVELOPE_MARKER)
+    if (at < 0) return text
+    val message = ServiceMessageCodec.decode(text.substring(at)) ?: return text
+    return text.take(at) + uiString(UiText.Res(message.key, message.args))
 }

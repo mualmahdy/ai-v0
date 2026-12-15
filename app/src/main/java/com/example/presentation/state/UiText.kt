@@ -1,5 +1,7 @@
 package com.example.presentation.state
 
+import com.example.domain.core.uitext.ServiceMessageCodec
+
 /**
  * ============================================================================
  * UiText — the PHASE-3 bilingual message value for presentation state (D-16,
@@ -66,23 +68,20 @@ sealed interface UiText {
  */
 object UiTextCodec {
 
-    /** Envelope marker — chosen to be impossible in honest user/tool text. */
-    private const val MARKER = "@@uires@@"
-
-    /** Field separator inside the envelope. */
-    private const val SEP = '\u0000'
-
     /**
-     * Encodes [text] for a durable string column: [UiText.Raw] as-is;
-     * [UiText.Res] as the envelope `MARKER key [SEP arg]* SEP` where each arg is
-     * type-tagged (`i:`/`l:`/`d:`/`s:`) so NUMBER args keep their numeric
-     * identity (they re-enter the localized format at display time and
-     * render locale digits, not frozen Latin ones).
+     * PHASE 3 (R-L2): the envelope FORMAT is canonical in the domain
+     * (`domain.core.uitext.ServiceMessageCodec`) — ONE implementation, so the
+     * wave-2 durable columns and the R-L2 service channel are byte-identical
+     * BY CONSTRUCTION. This adapter keeps the UiText-level semantics (the
+     * [UiText.Raw] passthrough, the [UiText.Joined] runtime-only guard) over
+     * that codec; the collision-guard/strict-decode behavior lives there.
      *
-     * The envelope ALWAYS TERMINATES with [SEP] (a NUL that honest user/
-     * tool/provider text never ends with) — the marker-collision guard:
-     * a plain-text value that merely happens to BEGIN with the marker has
-     * no terminator and therefore can never parse as an envelope.
+     * Encodes [text] for a durable string column: [UiText.Raw] as-is;
+     * [UiText.Res] as the envelope `MARKER key [SEP arg]* SEP` where each arg
+     * is type-tagged (`i`/`l`/`d`/`s`) so NUMBER args keep their numeric
+     * identity (they re-enter the localized format at display time and render
+     * locale digits, not frozen Latin ones). The envelope ALWAYS TERMINATES
+     * with the separator — the marker-collision guard.
      */
     fun encode(text: UiText): String = when (text) {
         // A Joined message is RUNTIME-ONLY presentation (the scope-switch
@@ -91,61 +90,19 @@ object UiTextCodec {
         is UiText.Joined ->
             throw IllegalStateException("UiText.Joined is runtime-only and is not durable")
         is UiText.Raw -> text.text
-        is UiText.Res -> buildString {
-            append(MARKER).append(text.key)
-            text.args.forEach { arg ->
-                append(SEP).append(
-                    when (arg) {
-                        is Int -> "i$arg"
-                        is Long -> "l$arg"
-                        is Double -> "d$arg"
-                        else -> "s" + arg.toString().replace(SEP, '·')
-                    }
-                )
-            }
-            append(SEP) // the terminating separator — the collision guard
-        }
+        is UiText.Res -> ServiceMessageCodec.encode(text.key, text.args)
     }
 
     /**
      * Decodes a durable string column: the envelope (only when it parses
-     * FULLY — marker present, terminator present, and every field
-     * well-formed) becomes [UiText.Res]; anything else — including all
-     * legacy rows, any marker-leading plain text WITHOUT the terminator
-     * (the collision guard), and any malformed value — becomes
-     * [UiText.Raw] and renders verbatim.
+     * FULLY) becomes [UiText.Res]; anything else — including all legacy
+     * rows, any marker-leading plain text WITHOUT the terminator (the
+     * collision guard), and any malformed value — becomes [UiText.Raw] and
+     * renders verbatim.
      */
     fun decode(raw: String?): UiText? {
         if (raw == null) return null
-        if (!raw.startsWith(MARKER)) return UiText.Raw(raw)
-        // COLLISION GUARD: a genuine envelope always ends with the NUL
-        // terminator; honest text that merely begins with the marker does
-        // not — it decodes verbatim, marker included.
-        if (!raw.endsWith(SEP)) return UiText.Raw(raw)
-        val fields = raw.substring(MARKER.length, raw.length - 1).split(SEP)
-        val key = fields.firstOrNull().orEmpty()
-        if (key.isEmpty()) return UiText.Raw(raw)
-        val args = mutableListOf<Any>()
-        for (field in fields.drop(1)) {
-            // STRICT: one malformed field ⇒ the whole value is NOT an
-            // envelope we wrote — render the raw text verbatim (never a
-            // partially-decoded message).
-            when {
-                field.startsWith("i") -> {
-                    args += field.substring(1).toIntOrNull() ?: return decodeFallback(raw)
-                }
-                field.startsWith("l") -> {
-                    args += field.substring(1).toLongOrNull() ?: return decodeFallback(raw)
-                }
-                field.startsWith("d") -> {
-                    args += field.substring(1).toDoubleOrNull() ?: return decodeFallback(raw)
-                }
-                field.startsWith("s") -> args += field.substring(1)
-                else -> return decodeFallback(raw)
-            }
-        }
-        return UiText.Res(key, args)
+        val message = ServiceMessageCodec.decode(raw) ?: return UiText.Raw(raw)
+        return UiText.Res(message.key, message.args)
     }
-
-    private fun decodeFallback(raw: String): UiText? = UiText.Raw(raw)
 }
