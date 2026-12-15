@@ -54,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.agent.AgentRole
 import com.example.domain.core.task.TaskId
 import com.example.domain.core.workflow.ExecutionMode
@@ -66,6 +68,8 @@ import com.example.domain.core.workflow.WorkflowPlan
 import com.example.presentation.ui.components.DonutChart
 import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.displayDecimal
+import com.example.presentation.ui.format.displayInt
 
 /**
  * ============================================================================
@@ -160,8 +164,8 @@ fun TasksScreen(
 
             SectionHeader(
                 icon = Icons.Default.AccountTree,
-                title = "منشئ خطط العمل",
-                subtitle = "خطة ديناميكية: خطوات + وكلاء قانونيون + تبعيات DAG — تُنفَّذ بالمحرك الحقيقي"
+                title = stringResource(R.string.tasks_builder_title),
+                subtitle = stringResource(R.string.tasks_builder_subtitle)
             )
 
             // ---- Workflow library (durable, re-editable assets) ----
@@ -195,7 +199,7 @@ fun TasksScreen(
                     OutlinedTextField(
                         value = builder.name,
                         onValueChange = workflowsViewModel::updateWorkflowName,
-                        label = { Text("اسم خطة العمل (للمكتبة)") },
+                        label = { Text(stringResource(R.string.tasks_name_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_workflow_name")
                     )
@@ -203,13 +207,13 @@ fun TasksScreen(
                     OutlinedTextField(
                         value = goal,
                         onValueChange = workflowsViewModel::updateWorkflowGoal,
-                        label = { Text("هدف خطة العمل") },
+                        label = { Text(stringResource(R.string.tasks_goal_label)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("input_workflow_goal")
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "نمط التنفيذ",
+                        text = stringResource(R.string.tasks_mode_label),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -222,9 +226,12 @@ fun TasksScreen(
                                 label = {
                                     Text(
                                         when (mode) {
-                                            ExecutionMode.SEQUENTIAL -> "تسلسلي"
-                                            ExecutionMode.DIRECTED_ACYCLIC_GRAPH -> "رسم DAG"
-                                            ExecutionMode.FAN_OUT_PARALLEL -> "توزيع متوازٍ"
+                                            ExecutionMode.SEQUENTIAL ->
+                                                stringResource(R.string.tasks_mode_sequential)
+                                            ExecutionMode.DIRECTED_ACYCLIC_GRAPH ->
+                                                stringResource(R.string.tasks_mode_dag)
+                                            ExecutionMode.FAN_OUT_PARALLEL ->
+                                                stringResource(R.string.tasks_mode_parallel)
                                         },
                                         style = MaterialTheme.typography.labelSmall
                                     )
@@ -232,41 +239,54 @@ fun TasksScreen(
                             )
                         }
                     }
+                    // (D-16) the two library templates are AUTHORED DEFAULTS
+                    // the user can then edit — their text resolves ONCE here at
+                    // composition time (the onClick lambdas below are not
+                    // composable scopes, so they read these resolved values).
+                    val templateArchName = stringResource(R.string.tasks_template_arch_name)
+                    val templateArchGoal = stringResource(R.string.tasks_template_arch_goal)
+                    val templateArchStep1 = stringResource(R.string.tasks_template_arch_step1)
+                    val templateArchStep2 = stringResource(R.string.tasks_template_arch_step2)
+                    val templateArchStep3 = stringResource(R.string.tasks_template_arch_step3)
+                    val templateResearchName = stringResource(R.string.tasks_template_research_name)
+                    val templateResearchGoal = stringResource(R.string.tasks_template_research_goal)
+                    val templateResearchStep1 = stringResource(R.string.tasks_template_research_step1)
+                    val templateResearchStep2 = stringResource(R.string.tasks_template_research_step2)
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
                                 workflowsViewModel.applyWorkflowTemplate(
                                     com.example.presentation.state.WorkflowBuilderState(
-                                        name = "قالب الهيكلة الكاملة",
-                                        goal = "بناء ونشر وحدة معمارية متكاملة",
+                                        name = templateArchName,
+                                        goal = templateArchGoal,
                                         executionMode = ExecutionMode.DIRECTED_ACYCLIC_GRAPH,
                                         steps = listOf(
-                                            com.example.presentation.state.WorkflowBuilderStep("step_1_plan", "تحليل المتطلبات والتخطيط المعماري", AgentRole.PLANNER, setOf()),
-                                            com.example.presentation.state.WorkflowBuilderStep("step_2_code", "كتابة الشيفرات ونماذج النطاق", AgentRole.CODER, setOf("step_1_plan")),
-                                            com.example.presentation.state.WorkflowBuilderStep("step_3_security", "التدقيق الأمني وفحص السياسات", AgentRole.SECURITY_GUARD, setOf("step_2_code"))
+                                            com.example.presentation.state.WorkflowBuilderStep("step_1_plan", templateArchStep1, AgentRole.PLANNER, setOf()),
+                                            com.example.presentation.state.WorkflowBuilderStep("step_2_code", templateArchStep2, AgentRole.CODER, setOf("step_1_plan")),
+                                            com.example.presentation.state.WorkflowBuilderStep("step_3_security", templateArchStep3, AgentRole.SECURITY_GUARD, setOf("step_2_code"))
                                         )
                                     )
                                 )
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("قالب الهيكلة الكاملة", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(templateArchName, style = MaterialTheme.typography.labelSmall) }
                         Button(
                             onClick = {
                                 workflowsViewModel.applyWorkflowTemplate(
                                     com.example.presentation.state.WorkflowBuilderState(
-                                        name = "قالب بحث + مراجعة",
-                                        goal = "بحث موثوق ومراجعة النتائج",
+                                        name = templateResearchName,
+                                        goal = templateResearchGoal,
                                         executionMode = ExecutionMode.SEQUENTIAL,
                                         steps = listOf(
-                                            com.example.presentation.state.WorkflowBuilderStep("step_1_research", "البحث وجمع المصادر", AgentRole.RESEARCHER, setOf()),
-                                            com.example.presentation.state.WorkflowBuilderStep("step_2_review", "مراجعة النتائج وتقييمها", AgentRole.REVIEWER, setOf("step_1_research"))
+                                            com.example.presentation.state.WorkflowBuilderStep("step_1_research", templateResearchStep1, AgentRole.RESEARCHER, setOf()),
+                                            com.example.presentation.state.WorkflowBuilderStep("step_2_review", templateResearchStep2, AgentRole.REVIEWER, setOf("step_1_research"))
                                         )
                                     )
                                 )
                             },
                             modifier = Modifier.weight(1f)
-                        ) { Text("قالب بحث + مراجعة", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(templateResearchName, style = MaterialTheme.typography.labelSmall) }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     // SAVE AS LIBRARY ASSET (report gap: durable workflow
@@ -282,8 +302,9 @@ fun TasksScreen(
                         Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            if (builder.editingDefinitionId == null) "حفظ الخطة في المكتبة"
-                            else "تحديث التعريف المحفوظ (إصدار جديد)",
+                            if (builder.editingDefinitionId == null) {
+                                stringResource(R.string.tasks_save_plan)
+                            } else stringResource(R.string.tasks_update_definition),
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -336,7 +357,7 @@ fun TasksScreen(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "إضافة خطوة جديدة",
+                        text = stringResource(R.string.tasks_add_step),
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -353,6 +374,11 @@ fun TasksScreen(
         }
 
         // ---- Execute (pinned) ----
+        // (D-16) the blank-step description fallback resolves as a LOCALE
+        // pattern here; the onClick lambda below (not a composable scope)
+        // fills the role name and step id into it verbatim — string args
+        // only, no locale-dependent numeric formatting inside the fill.
+        val stepFallbackPattern = stringResource(R.string.tasks_step_fallback)
         Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
             Button(
                 onClick = {
@@ -367,7 +393,9 @@ fun TasksScreen(
                                 id = s.id,
                                 taskId = TaskId("task_${s.id}"),
                                 agentRole = s.role,
-                                description = s.description.ifBlank { "${s.role.displayName} — خطوة ${s.id}" },
+                                description = s.description.ifBlank {
+                                    stepFallbackPattern.format(s.role.displayName, s.id)
+                                },
                                 dependencies = s.dependencies.toSet(),
                                 assignedAgentId = s.assignedAgentId
                             )
@@ -388,11 +416,11 @@ fun TasksScreen(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("جاري تنفيذ خطة العمل (${steps.size} خطوات)…")
+                    Text(stringResource(R.string.tasks_executing_progress, steps.size))
                 } else {
                     Icon(Icons.Default.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تنفيذ خطة العمل")
+                    Text(stringResource(R.string.tasks_execute))
                 }
             }
         }
@@ -436,7 +464,7 @@ private fun StepEditorCard(
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "خطوة ${index + 1}",
+                        text = stringResource(R.string.tasks_step_index, index + 1),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -447,7 +475,7 @@ private fun StepEditorCard(
                 IconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Default.ArrowUpward,
-                        contentDescription = "أعلى",
+                        contentDescription = stringResource(R.string.tasks_move_up_cd),
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -455,7 +483,7 @@ private fun StepEditorCard(
                 IconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Default.ArrowDownward,
-                        contentDescription = "أسفل",
+                        contentDescription = stringResource(R.string.tasks_move_down_cd),
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -463,7 +491,7 @@ private fun StepEditorCard(
                 IconButton(onClick = onRemove, modifier = Modifier.size(28.dp).testTag("btn_remove_step_${step.id}")) {
                     Icon(
                         Icons.Default.Remove,
-                        contentDescription = "إزالة",
+                        contentDescription = stringResource(R.string.tasks_remove_step_cd),
                         modifier = Modifier.size(15.dp),
                         tint = MaterialTheme.colorScheme.error
                     )
@@ -475,7 +503,7 @@ private fun StepEditorCard(
             OutlinedTextField(
                 value = step.description,
                 onValueChange = onDescriptionChange,
-                label = { Text("وصف الخطوة") },
+                label = { Text(stringResource(R.string.tasks_step_description_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -509,7 +537,7 @@ private fun StepEditorCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "الدور: ${step.role.displayName}",
+                            text = stringResource(R.string.tasks_role_display, step.role.displayName),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -546,8 +574,9 @@ private fun StepEditorCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = assignedAgent?.let { "الوكيل: ${it.identity.name}" }
-                                ?: "الوكيل: حسب الدور (تلقائي)",
+                            text = assignedAgent?.let {
+                                stringResource(R.string.tasks_agent_display, it.identity.name)
+                            } ?: stringResource(R.string.tasks_agent_auto),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.secondary
@@ -555,7 +584,7 @@ private fun StepEditorCard(
                     }
                     DropdownMenu(expanded = agentMenuOpen, onDismissRequest = { agentMenuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("حسب الدور (تلقائي)") },
+                            text = { Text(stringResource(R.string.tasks_agent_auto_option)) },
                             onClick = {
                                 onAssignAgent(null)
                                 agentMenuOpen = false
@@ -581,7 +610,7 @@ private fun StepEditorCard(
             if (candidates.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "يعتمد على:",
+                    text = stringResource(R.string.tasks_depends_on),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -634,7 +663,7 @@ private fun WorkflowReportCard(report: com.example.domain.core.workflow.Workflow
                 DonutChart(
                     fraction = completionFraction,
                     centerValue = "${completed}/${report.stepStatuses.size}",
-                    centerLabel = "خطوات مكتملة",
+                    centerLabel = stringResource(R.string.tasks_completed_steps_label),
                     diameter = 84.dp,
                     ringTint = if (isSuccess) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.error
@@ -643,21 +672,29 @@ private fun WorkflowReportCard(report: com.example.domain.core.workflow.Workflow
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            isSuccess -> "اكتملت الخطة بنجاح كامل"
-                            isDegraded -> "اكتملت مع تدهور تشغيلي"
-                            else -> "فشل تنفيذ المخطط"
+                            isSuccess -> stringResource(R.string.tasks_report_success)
+                            isDegraded -> stringResource(R.string.tasks_report_degraded)
+                            else -> stringResource(R.string.tasks_report_failed)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "الهدف: ${report.goal}",
+                        text = stringResource(R.string.tasks_report_goal, report.goal),
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 2
                     )
                     Text(
-                        text = "المدة: ${report.totalDurationMs / 1000.0}s • الرموز: ${report.totalTokensConsumed}",
+                        // (TL-05) the duration and the token count render
+                        // through the ONE centralized display seam now (locale
+                        // digits per D-16 — display only, the stored values
+                        // never change).
+                        text = stringResource(
+                            R.string.tasks_report_meta,
+                            displayDecimal(report.totalDurationMs / 1000.0, 1),
+                            displayInt(report.totalTokensConsumed.toLong())
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -690,12 +727,12 @@ private fun WorkflowReportCard(report: com.example.domain.core.workflow.Workflow
                     )
                     StatusBadge(
                         text = when (status) {
-                            StepStatus.PENDING -> "معلّق"
-                            StepStatus.RUNNING -> "قيد التنفيذ"
-                            StepStatus.COMPLETED -> "مكتمل"
-                            StepStatus.DEGRADED -> "مكتمل بتدهور"
-                            StepStatus.FAILED -> "فاشل"
-                            StepStatus.SKIPPED -> "متجاوز"
+                            StepStatus.PENDING -> stringResource(R.string.tasks_status_pending)
+                            StepStatus.RUNNING -> stringResource(R.string.tasks_status_running)
+                            StepStatus.COMPLETED -> stringResource(R.string.tasks_status_completed)
+                            StepStatus.DEGRADED -> stringResource(R.string.tasks_status_degraded)
+                            StepStatus.FAILED -> stringResource(R.string.tasks_status_failed)
+                            StepStatus.SKIPPED -> stringResource(R.string.tasks_status_skipped)
                         },
                         tint = tint
                     )
@@ -743,7 +780,7 @@ private fun WorkflowLibraryCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "مكتبة خطط العمل المحفوظة",
+                    text = stringResource(R.string.tasks_library_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -751,7 +788,7 @@ private fun WorkflowLibraryCard(
             Spacer(modifier = Modifier.height(6.dp))
             if (library.isEmpty()) {
                 Text(
-                    text = "لا خطط محفوظة بعد — حرّر الخطة أعلاه ثم اضغط «حفظ الخطة في المكتبة» لتصبح أصلاً دائماً قابلاً للتحرير والنسخ والتشغيل.",
+                    text = stringResource(R.string.tasks_library_empty),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -775,15 +812,17 @@ private fun WorkflowLibraryCard(
                                         maxLines = 1
                                     )
                                     Text(
-                                        text = buildString {
-                                            append(def.stepCount)
-                                            append(" خطوات • إصدار ")
-                                            append(def.version)
-                                            append(" • تشغيلات ")
-                                            append(def.runCount)
-                                            append(" • ")
-                                            append(def.executionMode.name)
-                                        },
+                                        // (TL-05) the counts render locale digits
+                                        // through the positional arguments now;
+                                        // the execution-mode enum name stays a
+                                        // technical identifier (D-16 verbatim).
+                                        text = stringResource(
+                                            R.string.tasks_library_meta,
+                                            def.stepCount,
+                                            def.version,
+                                            def.runCount,
+                                            def.executionMode.name
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -791,7 +830,7 @@ private fun WorkflowLibraryCard(
                                 IconButton(onClick = { onLoad(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
                                     Icon(
                                         Icons.Default.AccountTree,
-                                        contentDescription = "تحرير",
+                                        contentDescription = stringResource(R.string.tasks_lib_edit_cd),
                                         modifier = Modifier.size(16.dp),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
@@ -799,7 +838,7 @@ private fun WorkflowLibraryCard(
                                 IconButton(onClick = { onRun(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
                                     Icon(
                                         Icons.Default.PlayArrow,
-                                        contentDescription = "تشغيل",
+                                        contentDescription = stringResource(R.string.tasks_lib_run_cd),
                                         modifier = Modifier.size(16.dp),
                                         tint = MaterialTheme.colorScheme.tertiary
                                     )
@@ -807,7 +846,7 @@ private fun WorkflowLibraryCard(
                                 IconButton(onClick = { onClone(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
                                     Icon(
                                         Icons.Default.Add,
-                                        contentDescription = "نسخ",
+                                        contentDescription = stringResource(R.string.tasks_lib_clone_cd),
                                         modifier = Modifier.size(16.dp),
                                         tint = MaterialTheme.colorScheme.secondary
                                     )
@@ -815,7 +854,7 @@ private fun WorkflowLibraryCard(
                                 IconButton(onClick = { onDelete(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
                                     Icon(
                                         Icons.Default.Delete,
-                                        contentDescription = "حذف",
+                                        contentDescription = stringResource(R.string.tasks_lib_delete_cd),
                                         modifier = Modifier.size(16.dp),
                                         tint = MaterialTheme.colorScheme.error
                                     )
@@ -859,7 +898,7 @@ private fun ResumableWorkflowsCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "تنفيذات قابلة للاستئناف",
+                    text = stringResource(R.string.tasks_resumable_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -880,7 +919,11 @@ private fun ResumableWorkflowsCard(
                             maxLines = 1
                         )
                         Text(
-                            text = "مكتمل: ${wf.completedStepIds.size}/${wf.plan.steps.size} خطوة — استئناف من نقطة التوقف",
+                            text = stringResource(
+                                R.string.tasks_resumable_progress,
+                                wf.completedStepIds.size,
+                                wf.plan.steps.size
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -891,7 +934,7 @@ private fun ResumableWorkflowsCard(
                     ) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("استئناف", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.tasks_resume), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -933,7 +976,7 @@ private fun TaskBoardCard(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "لوحة المهام",
+                    text = stringResource(R.string.tasks_board_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -955,7 +998,7 @@ private fun TaskBoardCard(
                                 if (onOpenExecutionDetail != null) {
                                     base.then(
                                         Modifier.clickable(
-                                            onClickLabel = "فتح مركز التنفيذ"
+                                            onClickLabel = stringResource(R.string.tasks_open_execution_center)
                                         ) { onOpenExecutionDetail(row.id) }
                                     )
                                 } else base
@@ -981,7 +1024,7 @@ private fun TaskBoardCard(
                         ) {
                             Icon(
                                 Icons.Default.Timeline,
-                                contentDescription = "فتح مركز التنفيذ",
+                                contentDescription = stringResource(R.string.tasks_open_execution_center),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -1000,7 +1043,8 @@ private fun TaskBoardCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                if (resumingTaskId == row.id) "جارٍ…" else "استئناف",
+                                if (resumingTaskId == row.id) stringResource(R.string.tasks_resuming)
+                                else stringResource(R.string.tasks_resume),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
@@ -1011,22 +1055,31 @@ private fun TaskBoardCard(
     }
 }
 
-/** Honest one-line status: state label + degradation + tokens. */
+/** Honest one-line status: state label + degradation + tokens —
+ *  resolves from resources at display time (D-16; the ChatSheets
+ *  mechanical-enabler precedent: the helper became @Composable so its
+ *  labels follow the effective display locale; the raw state code stays
+ *  the honest passthrough for unknown states). */
+@Composable
 private fun taskRowSubline(
     row: com.example.presentation.viewmodel.TasksViewModel.TaskRow
 ): String {
     val stateLabel = when (row.state) {
-        "TIMED_OUT" -> "منتهية المهلة — قابلة للاستئناف من آخر خطوة محفوظة"
-        "WAITING" -> "بانتظار مدخل — قابلة للاستئناف"
-        "RUNNING" -> "قيد التنفيذ"
-        "COMPLETED" -> "مكتملة"
-        "FAILED" -> "فاشلة — قابلة لإعادة المحاولة"
-        "CANCELLED" -> "ملغاة"
-        "BLOCKED" -> "محجوبة — قابلة للاستئناف"
-        "DEGRADED" -> "متدهورة — قابلة للاستئناف"
+        "TIMED_OUT" -> stringResource(R.string.tasks_state_timed_out)
+        "WAITING" -> stringResource(R.string.tasks_state_waiting)
+        "RUNNING" -> stringResource(R.string.tasks_state_running)
+        "COMPLETED" -> stringResource(R.string.tasks_state_completed)
+        "FAILED" -> stringResource(R.string.tasks_state_failed)
+        "CANCELLED" -> stringResource(R.string.tasks_state_cancelled)
+        "BLOCKED" -> stringResource(R.string.tasks_state_blocked)
+        "DEGRADED" -> stringResource(R.string.tasks_state_degraded)
         else -> row.state
     }
-    val tokens = if (row.totalTokensConsumed > 0) " · ${row.totalTokensConsumed} توكن" else ""
-    val degraded = if (row.isDegraded && row.state != "TIMED_OUT") " · متدهورة" else ""
+    val tokens = if (row.totalTokensConsumed > 0) {
+        stringResource(R.string.tasks_row_tokens, row.totalTokensConsumed)
+    } else ""
+    val degraded = if (row.isDegraded && row.state != "TIMED_OUT") {
+        stringResource(R.string.tasks_row_degraded)
+    } else ""
     return stateLabel + tokens + degraded
 }
