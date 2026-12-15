@@ -351,7 +351,7 @@
     <string name="know_confidence">Confidence: %1$d%%</string>
     <string name="know_engine_title">Local semantic embedding engine</string>
     <string name="know_engine_subtitle">ONNX MiniLM-L6 (int8 quantized) — runs entirely on the device</string>
-    <string name="know_engine_status_label">Status:</string>
+    <string name="know_engine_status_label">"Status: "</string>
     <string name="know_engine_ready">Ready — true semantic retrieval</string>
     <string name="know_engine_not_ready">Not provisioned (lexical fallback only)</string>
     <string name="know_engine_explainer">Provisioning the local semantic model (~23MB, one time) upgrades knowledge and memory retrieval to true semantic understanding on the device — without sending any data to the cloud. Documents ingested before provisioning keep their lexical vectors (the compatibility boundary) and rank lexically; re-ingest them to upgrade. Failure (with no connection) is shown honestly and never assumed to have succeeded.</string>
@@ -400,9 +400,9 @@
     <string name="set_workspace_new">New</string>
     <string name="set_workspace_project_id">ID #%1$d</string>
     <string name="set_workspace_no_project">No linked project</string>
-    <string name="set_network_summary">The active workspace's saved egress policy</string>
-    <string name="set_network_policy_title">The active workspace's network policy (always saved)</string>
-    <string name="set_network_policy_hint">Saved in the workspace's own column — governs every egress client</string>
+    <string name="set_network_summary">The active workspace\'s saved egress policy</string>
+    <string name="set_network_policy_title">The active workspace\'s network policy (always saved)</string>
+    <string name="set_network_policy_hint">Saved in the workspace\'s own column — governs every egress client</string>
     <string name="set_budget_summary">The ledger, reservations, and per-provider cost</string>
     <string name="set_providers_summary">Connecting providers and enabled resources</string>
     <string name="set_tools_summary">MCP, skills, and extensions</string>
