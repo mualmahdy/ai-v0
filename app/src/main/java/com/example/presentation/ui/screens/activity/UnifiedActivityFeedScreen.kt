@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.WarningAmber
+import com.example.R
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -98,10 +100,11 @@ fun UnifiedActivityFeedScreen(
             ),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            // (D-16) the filter chips resolve from resources at display.
             val filters = listOf(
-                "الكل (${executionTrace.size + auditEvents.size})",
-                "التنفيذ (${executionTrace.size})",
-                "التدقيق (${auditEvents.size})"
+                stringResource(R.string.act_tab_all, executionTrace.size + auditEvents.size),
+                stringResource(R.string.act_tab_executions, executionTrace.size),
+                stringResource(R.string.act_tab_audit, auditEvents.size)
             )
             items(filters.size) { index ->
                 FilterChip(
@@ -121,8 +124,8 @@ fun UnifiedActivityFeedScreen(
                 item {
                     EmptyState(
                         icon = Icons.Default.NotificationsActive,
-                        title = "لا نشاط في مساحة العمل بعد",
-                        hint = "يظهر هنا: آثار التنفيذ الحي وأحداث التدقيق الأمني.",
+                        title = stringResource(R.string.act_empty_title),
+                        hint = stringResource(R.string.act_empty_hint),
                         modifier = Modifier.padding(top = 24.dp)
                     )
                 }
@@ -134,8 +137,8 @@ fun UnifiedActivityFeedScreen(
                     item {
                         SectionHeader(
                             icon = Icons.Default.Timeline,
-                            title = "آثار التنفيذ (Execution Trace)",
-                            subtitle = "خطوات حقيقية من جدول التتبع الدائم",
+                            title = stringResource(R.string.act_trace_title),
+                            subtitle = stringResource(R.string.act_trace_subtitle),
                             // D-FIW-8: the trace section opens the unified
                             // execution center for the execution it shows —
                             // only when the owning task id is REALLY known.
@@ -156,7 +159,7 @@ fun UnifiedActivityFeedScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         androidx.compose.material3.Text(
-                                            "مركز التنفيذ",
+                                            stringResource(R.string.act_open_execution_center),
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                     }
@@ -205,7 +208,11 @@ fun UnifiedActivityFeedScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = "خطوة ${node.stepIndex + 1}: ${node.actionType}",
+                                            text = stringResource(
+                                                R.string.act_trace_step,
+                                                node.stepIndex + 1,
+                                                node.actionType
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -245,8 +252,8 @@ fun UnifiedActivityFeedScreen(
                     item {
                         SectionHeader(
                             icon = Icons.Default.Gavel,
-                            title = "أحداث التدقيق (آخر ${auditEvents.size})",
-                            subtitle = "قرارات ALLOW / DENY من حراس الأمن والسياسات"
+                            title = stringResource(R.string.act_audit_title, auditEvents.size),
+                            subtitle = stringResource(R.string.act_audit_subtitle)
                         )
                     }
                     items(auditEvents, key = { it.id }) { event ->
