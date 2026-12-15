@@ -23,6 +23,7 @@ import com.example.application.workflow.WorkflowLibraryService
 import com.example.application.workflow.WorkflowPersistenceService
 import com.example.application.workspace.WorkspaceRuntimeService
 import com.example.domain.core.agent.AgentRole
+import com.example.domain.core.decision.CbrMdpEngine
 import com.example.domain.core.task.TaskId
 import com.example.domain.core.workflow.ExecutionMode
 import com.example.domain.core.workflow.StepNode
