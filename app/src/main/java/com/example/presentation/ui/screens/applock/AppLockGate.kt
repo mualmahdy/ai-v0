@@ -23,8 +23,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.security.applock.AppLockState
 import kotlinx.coroutines.flow.StateFlow
 
@@ -95,13 +97,13 @@ fun AppLockGate(
             )
             Spacer(Modifier.height(24.dp))
             Text(
-                text = "التطبيق مقفل",
+                text = stringResource(R.string.applock_gate_title),
                 style = MaterialTheme.typography.headlineMedium,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text = "أكّد هويتك عبر مصادقة النظام (بصمة قوية أو بيانات قفل الجهاز) للمتابعة.",
+                text = stringResource(R.string.applock_gate_body),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)
@@ -125,7 +127,7 @@ fun AppLockGate(
                         onClick = onUnlockRequested,
                         modifier = Modifier.fillMaxWidth(0.7f)
                     ) {
-                        Text("فتح التطبيق")
+                        Text(stringResource(R.string.applock_gate_unlock))
                     }
                 }
             }
