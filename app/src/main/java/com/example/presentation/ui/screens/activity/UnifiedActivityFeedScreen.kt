@@ -94,18 +94,21 @@ fun UnifiedActivityFeedScreen(
 
     Column(modifier = modifier.testTag("screen_unified_activity")) {
         // ---- Filters ----
+        // (D-16) the filter chips resolve ONCE here at composition time —
+        // the LazyRow's content lambda is a LazyListScope (NOT a composable
+        // scope), so the resources resolve in the composable scope above it
+        // and the list below reads the already-resolved values.
+        val filters = listOf(
+            stringResource(R.string.act_tab_all, executionTrace.size + auditEvents.size),
+            stringResource(R.string.act_tab_executions, executionTrace.size),
+            stringResource(R.string.act_tab_audit, auditEvents.size)
+        )
         LazyRow(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = 16.dp, vertical = 6.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // (D-16) the filter chips resolve from resources at display.
-            val filters = listOf(
-                stringResource(R.string.act_tab_all, executionTrace.size + auditEvents.size),
-                stringResource(R.string.act_tab_executions, executionTrace.size),
-                stringResource(R.string.act_tab_audit, auditEvents.size)
-            )
             items(filters.size) { index ->
                 FilterChip(
                     selected = filterIndex == index,
