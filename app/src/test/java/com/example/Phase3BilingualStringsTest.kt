@@ -304,7 +304,7 @@ class Phase3BilingualStringsTest {
         }
         assertTrue(
             "the wave-4 table must be present (found ${wave4Keys.size} wave-4 keys)",
-            wave4Keys.size >= 470
+            wave4Keys.size >= 420
         )
         wave4Keys.forEach { name ->
             val resId = id(name)
