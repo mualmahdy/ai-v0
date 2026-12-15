@@ -285,9 +285,10 @@ class Phase3BilingualStringsTest {
     // ------------------------------------------------------------------
 
     // ------------------------------------------------------------------
-    // 7. WAVE 4 (the nine-domain surfaces, batch 1) — D-12 per-surface
-    //    rule: every dec_/exp_/rad_ key (Decision / WorkspaceExplorer /
-    //    Radar) resolves in BOTH locales and carries a real EN translation.
+    // 7. WAVE 4 (the nine-domain surfaces, batches 1–5) — D-12 per-surface
+    //    rule: every dec_/exp_/rad_/ext_/files_/tasks_/know_ key (Decision /
+    //    WorkspaceExplorer / Radar / Extensions / Files / Tasks / Knowledge)
+    //    resolves in BOTH locales and carries a real EN translation.
     // ------------------------------------------------------------------
 
     @Test
@@ -295,11 +296,12 @@ class Phase3BilingualStringsTest {
         val fieldNames = com.example.R.string::class.java.fields.map { it.name }
         val wave4Keys = fieldNames.filter {
             it.startsWith("dec_") || it.startsWith("exp_") || it.startsWith("rad_") ||
-                it.startsWith("ext_")
+                it.startsWith("ext_") || it.startsWith("files_") || it.startsWith("tasks_") ||
+                it.startsWith("know_")
         }
         assertTrue(
-            "the wave-4 table must be present (found ${wave4Keys.size} dec_/exp_/rad_ keys)",
-            wave4Keys.size >= 150
+            "the wave-4 table must be present (found ${wave4Keys.size} dec_/exp_/rad_/ext_/files_/tasks_/know_ keys)",
+            wave4Keys.size >= 330
         )
         wave4Keys.forEach { name ->
             val resId = id(name)
