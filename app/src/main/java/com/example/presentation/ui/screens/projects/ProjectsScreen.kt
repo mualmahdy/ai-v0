@@ -251,8 +251,11 @@ fun ProjectsScreen(
                 item {
                     SectionHeader(
                         icon = Icons.Default.PhotoCamera,
-                        title = "لقطات المشروع الحالي (${state.projectSnapshots.size})",
-                        subtitle = "استعادة كاملة ومتحقق منها — الفشل لا يمس الحالة الحالية",
+                        title = stringResource(
+                            com.example.R.string.proj_snapshots_title,
+                            state.projectSnapshots.size
+                        ),
+                        subtitle = stringResource(com.example.R.string.proj_snapshots_subtitle),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
@@ -401,13 +404,13 @@ fun ProjectsScreen(
             text = {
                 Column {
                     Text(
-                        "نقل يحافظ على الهوية: الجلسات والملفات والمعرفة والمهام تُربط كلها بالمساحة الهدف داخل معاملة واحدة متحقق منها.",
+                        stringResource(com.example.R.string.proj_move_body),
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (state.availableWorkspaces.isEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            "لا توجد مساحات عمل أخرى — أنشئ مساحة أولاً من مبدّل المساحات.",
+                            stringResource(com.example.R.string.proj_move_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -427,7 +430,9 @@ fun ProjectsScreen(
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { moveTarget = null }) { Text("إلغاء") }
+                TextButton(onClick = { moveTarget = null }) {
+                    Text(stringResource(com.example.R.string.action_cancel))
+                }
             }
         )
     }
@@ -442,7 +447,7 @@ fun ProjectsScreen(
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("تسمية اللقطة") },
+                    label = { Text(stringResource(com.example.R.string.proj_snapshot_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -454,10 +459,12 @@ fun ProjectsScreen(
                         snapshotTarget = null
                     },
                     modifier = Modifier.testTag("btn_confirm_snapshot")
-                ) { Text("إنشاء") }
+                ) { Text(stringResource(com.example.R.string.action_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { snapshotTarget = null }) { Text("إلغاء") }
+                TextButton(onClick = { snapshotTarget = null }) {
+                    Text(stringResource(com.example.R.string.action_cancel))
+                }
             }
         )
     }
