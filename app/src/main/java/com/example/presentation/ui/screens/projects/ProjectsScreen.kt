@@ -62,11 +62,11 @@ import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.InfoRow
 import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.displayDate
+import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.uiStringDecoded
 import com.example.presentation.viewmodel.ProjectsViewModel
 import com.example.ui.theme.LocalExtendedColors
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ============================================================================
@@ -142,15 +142,22 @@ fun ProjectsScreen(
         viewModel.loadSnapshots()
     }
 
+    // PHASE 3 (R-L2 batch 2 — the transfer channel display boundary): the
+    // transfer/import/clone/move/snapshot messages arrive as DURABLE
+    // ENVELOPES (ServiceMessageCodec of stable transfer_* keys, composed
+    // with their machine [CODE] prefixes) through ProjectsViewModel's
+    // pass-through — they resolve HERE, at the snackbar, against the
+    // effective display locale. Plain legacy values render verbatim (the
+    // codec's collision guard decides, never the seam).
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(uiStringDecoded(context, it))
             viewModel.dismissError()
         }
     }
     LaunchedEffect(state.successMessage) {
         state.successMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(uiStringDecoded(context, it))
             viewModel.dismissSuccess()
         }
     }
@@ -279,9 +286,14 @@ fun ProjectsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(snapshot.label, style = MaterialTheme.typography.titleSmall)
                                 Text(
+                                    // TL-05 (Phase 3): the snapshot stamp goes through the ONE
+                                    // central display-formatting layer (displayDateTime —
+                                    // display-locale digits + the device 12/24 convention)
+                                    // instead of a hand-rolled SimpleDateFormat with
+                                    // Locale.getDefault(). Display formatting ONLY: the
+                                    // snapshot row renders from the persisted epoch.
                                     text = snapshot.reason + " • " +
-                                            SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.getDefault())
-                                                .format(Date(snapshot.createdAtEpochMs)),
+                                            displayDateTime(snapshot.createdAtEpochMs),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -554,13 +566,13 @@ private fun CurrentProjectCard(
                 InfoRow(
                     label = stringResource(
                         com.example.R.string.projects_created_at,
-                        formatDate(currentProject.createdAtEpochMs)
+                        displayDate(currentProject.createdAtEpochMs)
                     ),
                     value = sessionCount?.let { count ->
                         stringResource(com.example.R.string.projects_sessions_count, count)
                     } ?: stringResource(
                         com.example.R.string.projects_updated_at,
-                        formatDate(currentProject.updatedAtEpochMs)
+                        displayDate(currentProject.updatedAtEpochMs)
                     )
                 )
             }
@@ -629,7 +641,7 @@ private fun ProjectCard(
                 Text(
                     text = stringResource(
                         com.example.R.string.projects_created_at,
-                        formatDate(project.createdAtEpochMs)
+                        displayDate(project.createdAtEpochMs)
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -815,6 +827,3 @@ private fun RenameProjectDialog(
         }
     )
 }
-
-private fun formatDate(epochMs: Long): String =
-    SimpleDateFormat("d MMM yyyy", Locale("ar")).format(Date(epochMs))
