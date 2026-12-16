@@ -89,4 +89,68 @@ object ServiceMessageCodec {
         }
         return ServiceMessage(key, args)
     }
+
+    /**
+     * A decoded envelope SPAN inside a longer string (PHASE 3, R-L2 batch
+     * 2): the user-facing surfaces COMPOSE envelope-carrying messages —
+     * the import report joins ("[CODE] @@uires@@…"), the verify wrapper
+     * ("… (…@@uires@@…)", …) — so the display seam must resolve every
+     * well-formed envelope EMBEDDED in text, not only a whole-value one.
+     *
+     * The greedy walk: the key runs to the first NUL after the marker;
+     * each following NUL group that starts with a type tag (i/l/d/s) is
+     * consumed as an argument; the FIRST group that does not (or the end
+     * of the NUL chain) marks the previous NUL as the terminator. This is
+     * unambiguous for every real shape, including two envelopes touching
+     * with no separator ("@@uires@@k1\u0000@@uires@@s_key\u0000" — the
+     * second marker's key is not a typed field, so the first envelope
+     * ends at its own terminator).
+     *
+     * A group that STARTS with a type tag but does not parse (e.g. "ix")
+     * invalidates the span at that marker entirely (strictness preserved:
+     * never a partially-decoded message).
+     *
+     * Returns the next well-formed span at/after [from] — the message
+     * with its start/end indexes — or null when none exists (the caller
+     * renders the rest verbatim).
+     */
+    data class DecodedSpan(val message: ServiceMessage, val start: Int, val end: Int)
+
+    fun decodeSpan(text: String, from: Int = 0): DecodedSpan? {
+        var markerAt = text.indexOf(ENVELOPE_MARKER, from)
+        while (markerAt >= 0) {
+            decodeSpanAt(text, markerAt)?.let { return it }
+            markerAt = text.indexOf(ENVELOPE_MARKER, markerAt + 1)
+        }
+        return null
+    }
+
+    private fun decodeSpanAt(text: String, markerAt: Int): DecodedSpan? {
+        val keyStart = markerAt + ENVELOPE_MARKER.length
+        val keyEnd = text.indexOf(SEP, keyStart)
+        if (keyEnd < 0) return null // no NUL chain at all — a bare mention
+        val key = text.substring(keyStart, keyEnd)
+        if (key.isEmpty()) return null
+        val args = mutableListOf<Any>()
+        var terminator = keyEnd
+        var fieldStart = keyEnd + 1
+        while (true) {
+            val next = text.indexOf(SEP, fieldStart)
+            if (next < 0) break // the NUL chain ended — `terminator` is final
+            val field = text.substring(fieldStart, next)
+            when {
+                field.startsWith("i") ->
+                    args += field.substring(1).toIntOrNull() ?: return null
+                field.startsWith("l") ->
+                    args += field.substring(1).toLongOrNull() ?: return null
+                field.startsWith("d") ->
+                    args += field.substring(1).toDoubleOrNull() ?: return null
+                field.startsWith("s") -> args += field.substring(1)
+                else -> return DecodedSpan(ServiceMessage(key, args), markerAt, terminator + 1)
+            }
+            terminator = next
+            fieldStart = next + 1
+        }
+        return DecodedSpan(ServiceMessage(key, args), markerAt, terminator + 1)
+    }
 }
