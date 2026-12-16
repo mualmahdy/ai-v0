@@ -350,4 +350,54 @@ class Phase3BilingualStringsTest {
             )
         }
     }
+
+    // ------------------------------------------------------------------
+    // 9. PHASE 3 CLOSURE — the legacy EN-face completion (the 13-file
+    //    channel audit's systematic finding): the pre-Phase-3 key families
+    //    (home_ / projects_ / health_ / more_ / topbar_ / nav_ / studio_ /
+    //    component_ + the 7 health VM-message keys) were extracted to
+    //    resources BEFORE the app became bilingual, so their EN faces never
+    //    existed — an English display locale silently fell back to the
+    //    Arabic default for those surfaces. The completion wave
+    //    (values-en/strings_phase3_closure.xml) closes the class: every key
+    //    resolves in BOTH locales with a genuine EN translation, and this
+    //    gate pins it so the class can never silently reopen.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `every legacy-completion key resolves in both locales and is genuinely translated`() {
+        val fieldNames = com.example.R.string::class.java.fields.map { it.name }
+        val legacyKeys = fieldNames.filter {
+            it.startsWith("home_") || it.startsWith("projects_") || it.startsWith("health_") ||
+                it.startsWith("more_") || it.startsWith("topbar_") || it.startsWith("nav_") ||
+                it.startsWith("studio_advanced_controls") || it.startsWith("component_")
+        }
+        assertTrue(
+            "the legacy-completion table must be present (found ${legacyKeys.size} keys)",
+            legacyKeys.size >= 100
+        )
+        legacyKeys.forEach { name ->
+            val resId = id(name)
+            assertTrue("'$name' must be a string resource", resId != 0)
+            val arabic = arContext.getString(resId)
+            val english = enContext.getString(resId)
+            assertTrue("'$name' must resolve non-empty in AR", arabic.isNotEmpty())
+            // A PURE format pass-through (e.g. home_current_project_value =
+            // "%1$s" — the value renders verbatim, nothing to translate) is
+            // the honest identity contract: the EN face must carry the SAME
+            // positional format, byte-identical.
+            val arabicBeyondFormat = arabic.replace(Regex("%[0-9]+\\$[sd]"), "").trim()
+            if (arabicBeyondFormat.isEmpty()) {
+                assertEquals(
+                    "'$name' is a pure format pass-through — the EN face must carry the identical positional format",
+                    arabic, english
+                )
+            } else {
+                assertTrue(
+                    "'$name' must resolve a REAL EN face (not the AR fallback) — the legacy-completion wave must stay complete",
+                    english.isNotEmpty() && arabic != english
+                )
+            }
+        }
+    }
 }
