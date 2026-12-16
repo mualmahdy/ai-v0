@@ -837,7 +837,7 @@ private fun WorkspaceNavHost(
     filesViewModel: com.example.presentation.viewmodel.FilesViewModel,
     settingsViewModel: com.example.presentation.viewmodel.SettingsViewModel,
     studioViewModel: com.example.presentation.viewmodel.StudioViewModel,
-    // CHAT CAPABILITIES (Task 2): the capability layer VM.
+    // CHAT CAPABILITIES (Task 2): the chat feature's capability layer VM.
     chatCapabilitiesViewModel: com.example.presentation.viewmodel.ChatCapabilitiesViewModel,
     sessionsViewModel: com.example.presentation.viewmodel.SessionsViewModel,
     radarViewModel: com.example.presentation.viewmodel.RadarViewModel,
