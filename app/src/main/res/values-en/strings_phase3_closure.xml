@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 CLOSURE — the EN-face completion wave (the 13-file channel audit's
+  systematic finding): the pre-Phase-3 key families (home_* / projects_* /
+  health_* / more_* / topbar_* / nav_* / settings_* / studio_* /
+  component_*) were extracted to resources long before Phase 3 made the app
+  bilingual, so their ENGLISH faces never existed — an English display
+  locale fell back to the Arabic default for ~96 user-facing keys. This file
+  completes the EN face: every key resolves a genuine English translation
+  with positional format arguments matching the AR face exactly. The
+  companion parity test (Phase3BilingualStringsTest's legacy-completion
+  gate) pins both-locale resolution so the class can never silently reopen.
+  The 7 health_* VM-message keys are the class-B health-channel fix's EN
+  face (the AR face: values/strings_phase3_closure.xml).
+-->
+<resources>
+    <!-- component_* (the shared diagnostic/token components) -->
+    <string name="component_diagnostic_alert">Notice</string>
+    <string name="component_token_budget">Token budget</string>
+    <string name="component_token_usage">Token usage</string>
+    <string name="component_tokens_unit">%1$d tokens</string>
+
+    <!-- health_* (the system health & repair surface) -->
+    <string name="health_all_good">System is healthy — no inconsistent states</string>
+    <string name="health_all_good_hint">Interrupted executions, workspaces with broken references, and orphaned projects will appear here with a real repair action.</string>
+    <string name="health_conditions_subtitle">Deterministic detection: broken references, orphaned projects, invalid artifacts</string>
+    <string name="health_conditions_title">Inconsistency conditions</string>
+    <string name="health_interrupted_subtitle">Tasks interrupted by process death — resume from the checkpoint or reconcile safely</string>
+    <string name="health_interrupted_title">Interrupted executions (%1$d)</string>
+    <string name="health_issues_found">Conditions needing attention: %1$d</string>
+    <string name="health_reconcile">Reconcile to failed</string>
+    <string name="health_repair">Repair</string>
+    <string name="health_rescan">Rescan</string>
+    <string name="health_resume">Resume</string>
+    <string name="health_scanning">Scanning system health…</string>
+    <string name="health_summary_hint">Every repair is deterministic and auditable, verified by a rescan after execution — no fake success.</string>
+    <string name="health_task_identity">Task: %1$s</string>
+    <string name="health_task_no_prompt">Task without a prompt (resume from the checkpoint)</string>
+    <string name="health_title">System Health</string>
+    <!-- the health VM's user-facing messages (the class-B channel fix) -->
+    <string name="health_scan_failed">Failed to scan system health: %1$s</string>
+    <string name="health_repair_verified">Repair completed and verified: %1$s</string>
+    <string name="health_repair_unverified">Repair executed, but the post-repair verification did not confirm the condition is gone: %1$s</string>
+    <string name="health_repair_failed">Repair failed: %1$s</string>
+    <string name="health_resume_completed">Task %1$s resumed and completed.</string>
+    <string name="health_resume_failed_after_start">Resume failed after starting — the task row exists and the reason is visible in the log.</string>
+    <string name="health_resume_started">Task %1$s resume started — follow its status from the Activity center.</string>
+
+    <!-- home_* (the work center) -->
+    <string name="home_current_project">Current project</string>
+    <string name="home_current_project_sessions">%1$d recorded sessions</string>
+    <string name="home_current_project_value">%1$s</string>
+    <string name="home_explorer_cta">Explorer</string>
+    <string name="home_more_cta">More</string>
+    <string name="home_new_session_cta">Start conversation</string>
+    <string name="home_new_session_hint">Start a new chat session within the current project, with the active model, agent, and context.</string>
+    <string name="home_new_session_title">New conversation</string>
+    <string name="home_no_project">No active project in this workspace — open Projects to create or choose one.</string>
+    <string name="home_open_session">Open session \"%1$s\"</string>
+    <string name="home_projects_cta">Manage projects</string>
+    <string name="home_projects_hint">Create a new project or switch between this workspace\'s projects.</string>
+    <string name="home_projects_section">Projects</string>
+    <string name="home_quick_access">Quick access</string>
+    <string name="home_recent_sessions">Recent sessions</string>
+    <string name="home_recent_sessions_empty">No sessions in this project yet — start the first conversation.</string>
+    <string name="home_resume_last">Resume last session</string>
+    <string name="home_resume_unavailable">No previous sessions to resume</string>
+    <string name="home_title">Work center</string>
+    <string name="home_turns_count">%1$d turns</string>
+    <string name="home_welcome">Working inside %1$s</string>
+
+    <!-- more_* -->
+    <string name="more_title">More</string>
+
+    <!-- nav_* -->
+    <string name="nav_destination_budget">Budget</string>
+    <string name="nav_destination_execution_detail">Execution center</string>
+    <string name="nav_open">Open %1$s</string>
+
+    <!-- projects_* (the projects surface) -->
+    <string name="projects_active_badge">Active</string>
+    <string name="projects_archive">Archive</string>
+    <string name="projects_archive_body">Project \"%1$s\" will be hidden from the selection lists while its data stays intact; it can be restored later. Continue?</string>
+    <string name="projects_archive_confirm">Archive</string>
+    <string name="projects_archive_title">Archive project</string>
+    <string name="projects_cancel">Cancel</string>
+    <string name="projects_clone">Clone project</string>
+    <string name="projects_create">New project</string>
+    <string name="projects_create_body">The project is created in the Active state with its own sandbox folder and becomes the workspace\'s active project immediately.</string>
+    <string name="projects_create_confirm">Create</string>
+    <string name="projects_create_desc_label">Description (optional)</string>
+    <string name="projects_create_name_label">Project name</string>
+    <string name="projects_create_name_support">The name must be unique inside the workspace.</string>
+    <string name="projects_create_title">Create a new project</string>
+    <string name="projects_created_at">Created: %1$s</string>
+    <string name="projects_current_header">Current project</string>
+    <string name="projects_error_name_required">A project name is required.</string>
+    <string name="projects_export">Export project</string>
+    <string name="projects_export_progress">Exporting…</string>
+    <string name="projects_import">Import project</string>
+    <string name="projects_import_progress">Importing…</string>
+    <string name="projects_list_empty_hint">Create this workspace\'s first project to start working inside its isolated scope.</string>
+    <string name="projects_list_empty_title">No active projects</string>
+    <string name="projects_list_header">Workspace projects</string>
+    <string name="projects_move">Move project</string>
+    <string name="projects_none_current">No active project — choose one from the list or create a new one.</string>
+    <string name="projects_open">Open project</string>
+    <string name="projects_opening">Opening project…</string>
+    <string name="projects_rename">Rename</string>
+    <string name="projects_rename_confirm">Save</string>
+    <string name="projects_rename_title">Rename project</string>
+    <string name="projects_restore">Restore snapshot</string>
+    <string name="projects_scoped_note">Each project isolates its sessions, files, and knowledge inside its scope; switching persists your choice in the workspace.</string>
+    <string name="projects_sessions_count">%1$d sessions</string>
+    <string name="projects_snapshot">Snapshot</string>
+    <string name="projects_subtitle">The active workspace\'s projects — create, open, switch, and manage</string>
+    <string name="projects_title">Projects</string>
+    <string name="projects_transfer_progress">Moving project…</string>
+    <string name="projects_trash">Move to trash</string>
+    <string name="projects_trash_body">Project \"%1$s\" will be moved to the trash (reversible deletion). If it is the active project, the association will be cleared. Continue?</string>
+    <string name="projects_trash_confirm">Move to trash</string>
+    <string name="projects_trash_title">Move project to trash</string>
+    <string name="projects_updated_at">Last updated: %1$s</string>
+
+    <!-- settings_* (the pre-phase-3 bodies; the obsolete language-body text
+         below is a faithful translation of a now-UNREFERENCED resource —
+         the audit documents these as dead-resource cleanup candidates) -->
+    <string name="settings_cat_appearance_body">The app follows the system theme (light/dark) automatically with the single \"Spronian Workspace\" palette.</string>
+    <string name="settings_cat_language_body">Arabic is the only UI language and the UI direction is pinned right-to-left. UI elements carry Arabic screen-reader descriptions. (This historical note is no longer referenced by the app — Phase 3 shipped the full bilingual picker.)</string>
+    <string name="settings_cat_navigation_summary">Navigation style and its options — three adopted modes only</string>
+    <string name="settings_title">Settings</string>
+
+    <!-- studio_* -->
+    <string name="studio_advanced_controls">Advanced controls</string>
+    <string name="studio_advanced_controls_hint">The session\'s network policy, autonomy, and token budget</string>
+
+    <!-- topbar_* -->
+    <string name="topbar_settings">Settings</string>
+    <string name="topbar_switch_workspace">Switch workspace</string>
+</resources>
