@@ -531,10 +531,22 @@ class ProvidersViewModelTest {
         // the failure slot and the user saw an EMPTY error). Which catch
         // fires depends on how the keystore absence surfaces (SecurityException
         // or a generic KeyStoreException) — both are the honest refusal.
+        //
+        // PHASE 3 (R-L2 batch 2 — ACTIVATION, R-L4 read update): the vault
+        // diagnostics are now the DURABLE ENVELOPES of the stable sec_*
+        // resource keys — exactly what the snackbar resolves through the
+        // decode seam. The assertion pins the ENVELOPE'S KEY (higher
+        // precision than the old contains("فشل") text probe — it verifies
+        // the exact resource identity the user will see resolved), and the
+        // strict decode proves the envelope is well-formed end to end.
         val vaultError = viewModel.state.value.errorMessage!!
+        val vaultMessage = com.example.domain.core.uitext.ServiceMessageCodec.decode(vaultError)
         assertTrue(
-            "expected the honest vault-failure diagnostic, got: $vaultError",
-            vaultError.contains("فشل")
+            "expected the envelope-shaped vault-failure diagnostic, got: $vaultError",
+            vaultMessage != null && vaultMessage.key in setOf(
+                "sec_store_keystore_unavailable",
+                "sec_store_encrypt_failed"
+            )
         )
         // No insecure software-key fallback: nothing was stored at all.
         assertNull(controlPlane.getSecret("gemini_api_key"))
