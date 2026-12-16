@@ -56,9 +56,6 @@ import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.viewmodel.ActivityViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ============================================================================
@@ -90,7 +87,16 @@ fun UnifiedActivityFeedScreen(
     val activeExecutionTaskId by viewModel.activeExecutionTaskId.collectAsState()
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.ENGLISH) }
+    // TL-05 (Phase 3): the trace-row timestamp goes through the ONE central
+    // display-formatting layer (AppDisplayFormatters.formatTimeWithSeconds —
+    // displayDate/displayDateTime's own core) so it follows the EFFECTIVE
+    // DISPLAY LOCALE (locale digits + the device 12/24 convention) instead
+    // of a hard-coded SimpleDateFormat("HH:mm:ss", Locale.ENGLISH).
+    // Display formatting ONLY: no persistent identifier consumes this text
+    // (the trace rows render from epoch millis — nothing is re-serialized).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val displayLocale = com.example.presentation.ui.format.appDisplayLocale()
+    val use24Hour = android.text.format.DateFormat.is24HourFormat(context)
 
     Column(modifier = modifier.testTag("screen_unified_activity")) {
         // ---- Filters ----
@@ -313,7 +319,10 @@ fun UnifiedActivityFeedScreen(
                                         )
                                     }
                                     Text(
-                                        text = timeFormat.format(Date(event.occurredAtEpochMs)) +
+                                        text = (com.example.presentation.ui.format
+                                            .AppDisplayFormatters.formatTimeWithSeconds(
+                                                event.occurredAtEpochMs, displayLocale, use24Hour
+                                            ) ?: "—") +
                                             " • ${event.actor}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.outline
