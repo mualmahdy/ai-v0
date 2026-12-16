@@ -14,4 +14,73 @@
     <string name="sec_get_keystore_unavailable">فشل الاسترجاع: مخزن مفاتيح الجهاز غير متاح — رُفض استخدام بديل برمجي غير آمن.</string>
     <string name="sec_get_decrypt_failed">فشل فك تشفير المفتاح السري: %1$s</string>
     <string name="sec_delete_failed">فشل حذف المفتاح السري: %1$s</string>
+
+    <!-- ================================================================
+      PHASE 3 — R-L2 batch 2: ProjectPackageService — the transfer
+      channel. The service writes DURABLE ENVELOPES (ServiceMessageCodec
+      of these stable keys) into its existing message fields; the codes
+      (the [CODE] prefixes ImportReport.error composes, the CONFLICT:
+      prefix) are the MACHINE contract the convergence/atomicity tests
+      pin — they are preserved verbatim, and the display seam resolves
+      only the envelope spans. AR values are BYTE-IDENTICAL to the
+      literals the service previously hardcoded. The four default
+      import names (مشروع مستورد / جلسة مستوردة / (نسخة) / مشروع مستعاد)
+      are PERSISTENT created-at-import data per D-16 and stay verbatim
+      in code — resource-backed here would freeze the wrong locale into
+      the database.
+    ================================================================= -->
+    <string name="transfer_project_not_found">المشروع غير موجود في هذه المساحة.</string>
+    <string name="transfer_export_success">تم تصدير المشروع \'%1$s\' (%2$d ملفاً، %3$d دورة، %4$d مخرجاً).</string>
+    <string name="transfer_export_exception">فشل تصدير المشروع: %1$s</string>
+    <string name="transfer_unsafe_entry">مدخل غير آمن في الحزمة: %1$s</string>
+    <string name="transfer_entry_count_exceeded">عدد مدخلات الحزمة يتجاوز الحد.</string>
+    <string name="transfer_entry_too_large">مدخل يتجاوز الحد الأقصى.</string>
+    <string name="transfer_missing_manifest">الحزمة لا تحتوي على manifest.json — ليست حزمة .aiv0project صالحة.</string>
+    <string name="transfer_manifest_too_large">manifest.json يتجاوز الحد.</string>
+    <string name="transfer_invalid_manifest">manifest.json غير صالح.</string>
+    <string name="transfer_unsupported_schema">إصدار مخطط الحزمة (%1$d) غير مدعوم (المدعوم: 1..%2$d).</string>
+    <string name="transfer_incompatible_app">الحزمة من تطبيق مختلف (%1$s) — غير متوافقة.</string>
+    <string name="transfer_manifest_hash_mismatch">بصمة manifest.json لا تطابق — الحزمة عُدّلت أو تالفة.</string>
+    <string name="transfer_missing_manifest_digest">حزمة تصرّح بالإصدار %1$d دون بصمة manifest.sha256 — مرفوضة.</string>
+    <string name="transfer_secrets_not_excluded">الحزمة لا تصرّح باستبعاد الأسرار — رفض الاستيراد بدل المخاطرة.</string>
+    <string name="transfer_missing_project_json">project.json مفقود.</string>
+    <string name="transfer_invalid_project_json">project.json غير صالح.</string>
+    <string name="transfer_files_zip_hash_mismatch">بصمة files.zip لا تطابق — ملفات المشروع تالفة أو معدّلة.</string>
+    <string name="transfer_unsafe_path">مسار غير آمن داخل ملفات الحزمة: %1$s</string>
+    <string name="transfer_files_entry_count_exceeded">عدد الملفات يتجاوز الحد.</string>
+    <string name="transfer_declared_file_missing">ملف مُصرَّح به في الحزمة مفقود: %1$s — الحزمة تالفة.</string>
+    <string name="transfer_content_hash_mismatch">بصمة المحتوى لا تطابق لـ %1$s — الحزمة تالفة.</string>
+    <string name="transfer_count_contract_mismatch">عدد %1$s المُصرّح به (%2$d) لا يطابق المحتوى الفعلي (%3$d) — الحزمة ناقصة.</string>
+    <string name="transfer_file_count_contract_mismatch">عدد الملفات المُصرّح به (%1$d) لا يطابق المحتوى الفعلي (%2$d) — الحزمة ناقصة.</string>
+    <string name="transfer_archive_corrupt">الحزمة تالفة: %1$s</string>
+    <string name="transfer_invalid_package">حزمة غير صالحة.</string>
+    <string name="transfer_import_cancelled">أُلغي الاستيراد بناءً على سياسة التعارض.</string>
+    <string name="transfer_verify_failed">فشل التحقق بعد الاستيراد — أُلغي الاستيراد بالكامل ولم يتبقَّ أي حالة جزئية. (%1$s)</string>
+    <string name="transfer_rag_unavailable">لا يوجد مسار إعادة بناء المعرفة مهيأً — استُوردت %1$d مستنداً بمحتواها الكامل وبدون مقاطع فهرسة (سيُعاد التقسيم عند أول إضافة/تحليل).</string>
+    <string name="transfer_rag_rebuild_failed">تعذر إعادة بناء مقاطع «%1$s»: %2$s</string>
+    <string name="transfer_import_exception">فشل الاستيراد: %1$s</string>
+    <string name="transfer_project_row_missing">صف المشروع غير موجود بعد الاستيراد</string>
+    <string name="transfer_verify_file_count_mismatch">ملفات على القرص=%1$d، المصرّح بها=%2$d</string>
+    <string name="transfer_verify_file_hash_mismatch">بصمة الملف %1$s لا تطابق بعد الهبوط</string>
+    <string name="transfer_count_knowledge">مستندات المعرفة: المصرّح به=%1$d، الفعلي=%2$d</string>
+    <string name="transfer_count_sessions">الجلسات: المصرّح به=%1$d، الفعلي=%2$d</string>
+    <string name="transfer_count_tasks">المهام: المصرّح به=%1$d، الفعلي=%2$d</string>
+    <string name="transfer_count_artifacts">المخرجات: المصرّح به=%1$d، الفعلي=%2$d</string>
+    <string name="transfer_count_turns">دورات المحادثة: المصرّح به=%1$d، الفعلي=%2$d</string>
+    <string name="transfer_source_project_not_found">المشروع المصدر غير موجود.</string>
+    <string name="transfer_clone_failed">فشل الاستنساخ: %1$s</string>
+    <string name="transfer_clone_success">تم استنساخ المشروع إلى \'%1$s\'.</string>
+    <string name="transfer_same_workspace">المشروع موجود بالفعل في المساحة الهدف.</string>
+    <string name="transfer_move_import_failed">فشل نقل الاستيراد: %1$s</string>
+    <string name="transfer_move_verify_failed">تعذر التحقق من النقل — المصدر لم يُمس.</string>
+    <string name="transfer_move_success">تم نقل المشروع والتحقق منه بنجاح (هوية جديدة في المساحة الهدف).</string>
+    <string name="transfer_snapshot_not_found">لا توجد لقطة بهذا المعرف.</string>
+    <string name="transfer_snapshot_payload_missing">حمولة اللقطة غير موجودة على القرص.</string>
+    <string name="transfer_snapshot_hash_mismatch">بصمة اللقطة لا تطابق الحمولة — رفض الاستعادة.</string>
+    <string name="transfer_snapshot_restore_failed">فشل استيراد اللقطة: %1$s</string>
+    <string name="transfer_snapshot_restore_success">تمت استعادة اللقطة «%1$s» كمشروع كامل.</string>
+    <string name="transfer_conflict">يوجد مشروع بهذا الاسم \'%1$s\' — اختر سياسة تعارض (إعادة تسمية/استبدال/دمج/تخطي) أو ألغِ.</string>
+    <string name="transfer_import_success">تم استيراد المشروع \'%1$s\'.</string>
+    <string name="transfer_compat_available">المورد متوفر في هذا الجهاز.</string>
+    <string name="transfer_compat_missing">المورد غير متوفر محلياً — سيعمل المشروع بحالة منقوصة.</string>
 </resources>
