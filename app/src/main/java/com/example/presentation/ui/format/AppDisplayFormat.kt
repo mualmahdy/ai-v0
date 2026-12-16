@@ -150,6 +150,20 @@ object AppDisplayFormatters {
             .format(Date(epochMillis))
     }
 
+    /**
+     * Localized time WITH SECONDS, device 12/24 respected; null → null.
+     * TL-05: the unified activity feed's trace-row timestamp (previously a
+     * hard-coded SimpleDateFormat("HH:mm:ss", Locale.ENGLISH)) — display
+     * formatting ONLY (locale digits + the device clock convention), never
+     * any persistent identifier (those keep their own invariant formats).
+     */
+    fun formatTimeWithSeconds(epochMillis: Long?, locale: Locale, use24Hour: Boolean): String? {
+        if (epochMillis == null) return null
+        val skeleton = if (use24Hour) "Hms" else "hms"
+        return SimpleDateFormat(patternFor(locale, skeleton), locale)
+            .format(Date(epochMillis))
+    }
+
     /** Localized date + time combined, device 12/24 respected; null → null. */
     fun formatDateTime(epochMillis: Long?, locale: Locale, use24Hour: Boolean): String? {
         if (epochMillis == null) return null
@@ -248,6 +262,12 @@ fun displayDate(epochMillis: Long?): String =
 @Composable
 fun displayTime(epochMillis: Long?): String =
     AppDisplayFormatters.formatTime(epochMillis, appDisplayLocale(), rememberIs24Hour())
+        ?: stringResource(R.string.value_unknown)
+
+/** Localized time WITH SECONDS (device 12/24) — the TL-05 trace-row stamp. */
+@Composable
+fun displayTimeWithSeconds(epochMillis: Long?): String =
+    AppDisplayFormatters.formatTimeWithSeconds(epochMillis, appDisplayLocale(), rememberIs24Hour())
         ?: stringResource(R.string.value_unknown)
 
 /** Localized date+time (device 12/24); null → unknown. */
