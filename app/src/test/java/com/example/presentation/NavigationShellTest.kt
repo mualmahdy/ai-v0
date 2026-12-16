@@ -775,8 +775,18 @@ class NavigationShellTest {
             composeRule.onAllNodesWithTag("btn_delete_doc_$docId").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("btn_delete_doc_$docId").performScrollTo().performClick()
+        // R-L4 (Phase 3, wave 4): the delete-document dialog's title moved
+        // from the inline Arabic literal to the know_delete_doc_title
+        // resource — which resolves ENGLISH under this suite's en-US test
+        // locale (values-en), so the test must locate the SAME real node
+        // through the SAME resource the dialog renders (the R-L4 precedent
+        // NAV-08 already applies to action_cancel below). The journey and
+        // assertion strength are unchanged: the node must exist, and after
+        // cancel it must be gone — no timeout-arithmetic or assertion
+        // weakening, only the honest resource-read of the rendered text.
+        val deleteDocTitle = composeRule.activity.getString(R.string.know_delete_doc_title)
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(deleteDocTitle).fetchSemanticsNodes().isNotEmpty()
         }
         // THE CONTRACT (degree 1 of the back ladder): the layer's own
         // dismiss affordance (the localized action_cancel — «إلغاء» /
@@ -791,7 +801,7 @@ class NavigationShellTest {
             composeRule.activity.getString(R.string.action_cancel)
         ).performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithText(deleteDocTitle).fetchSemanticsNodes().isEmpty()
         }
         awaitScreen("screen_knowledge_rag")
         assertScreenAbsent("home_screen")
