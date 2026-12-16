@@ -76,6 +76,7 @@ import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.domain.core.ui.NavigationMode
 import com.example.domain.core.ui.NavigationSettings
 import com.example.presentation.ui.format.uiString
+import com.example.presentation.ui.format.uiStringDecoded
 import com.example.presentation.ui.components.DiagnosticBanner
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -332,9 +333,16 @@ fun MainAppScreen(
 
     // ADR-6 SLICE 5: the providers feature's honest error channel — the
     // same global snackbar surface, its own source of truth.
+    // PHASE 3 (R-L2 batch 2 — ACTIVATION): this channel carries the
+    // SERVICE-LAYER messages (EncryptedSecretStorageAdapter's durable
+    // envelopes via ProvidersViewModel's diagnosticMessage pass-through) —
+    // it resolves through the decode seam here, at the display boundary:
+    // a pure envelope (or a machine-prefixed envelope) resolves against
+    // the effective display locale; a plain legacy value renders
+    // verbatim (the codec's collision guard decides, never the seam).
     LaunchedEffect(providersState.errorMessage) {
         providersState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            snackbarHostState.showSnackbar(uiStringDecoded(appContext, error))
             providersViewModel.clearErrorMessage()
         }
     }
@@ -829,7 +837,7 @@ private fun WorkspaceNavHost(
     filesViewModel: com.example.presentation.viewmodel.FilesViewModel,
     settingsViewModel: com.example.presentation.viewmodel.SettingsViewModel,
     studioViewModel: com.example.presentation.viewmodel.StudioViewModel,
-    // CHAT CAPABILITIES (Task 2): the chat feature's capability layer VM.
+    // CHAT CAPABILITIES (Task 2): the capability layer VM.
     chatCapabilitiesViewModel: com.example.presentation.viewmodel.ChatCapabilitiesViewModel,
     sessionsViewModel: com.example.presentation.viewmodel.SessionsViewModel,
     radarViewModel: com.example.presentation.viewmodel.RadarViewModel,
