@@ -40,6 +40,13 @@ internal fun uiTextResourceId(key: String): Int = keyToId[key] ?: 0
  * follows the effective display locale (including its digit system). A key
  * absent from the table (e.g. a durable row from a future removed resource)
  * degrades honestly to the key text — never a crash, never fabricated blank.
+ *
+ * PHASE 3 (R-L2 batch 2): a STRING argument may carry a nested service
+ * envelope (the composed transfer reports — the verify wrapper passes the
+ * inner failure's envelope as its detail argument); such an argument
+ * resolves through [uiStringDecoded] here, at the display boundary. A
+ * plain string argument passes through untouched (the codec's collision
+ * guard decides what is an envelope — never the format call itself).
  */
 @Composable
 fun uiString(text: UiText): String = when (text) {
@@ -49,9 +56,20 @@ fun uiString(text: UiText): String = when (text) {
         val id = uiTextResourceId(text.key)
         if (id == 0) text.key
         else if (text.args.isEmpty()) stringResource(id)
-        else stringResource(id, *text.args.toTypedArray())
+        else stringResource(id, *text.args.map { resolveArg(it) }.toTypedArray())
     }
 }
+
+@Composable
+private fun resolveArg(arg: Any): Any =
+    if (arg is String && arg.contains(ServiceMessageCodec.ENVELOPE_MARKER)) {
+        uiStringDecoded(arg)
+    } else arg
+
+private fun resolveArg(context: Context, arg: Any): Any =
+    if (arg is String && arg.contains(ServiceMessageCodec.ENVELOPE_MARKER)) {
+        uiStringDecoded(context, arg)
+    } else arg
 
 /** Non-composable resolution (snackbars/effects that hold a [Context]). */
 fun uiString(context: Context, text: UiText): String = when (text) {
@@ -61,7 +79,7 @@ fun uiString(context: Context, text: UiText): String = when (text) {
         val id = uiTextResourceId(text.key)
         if (id == 0) text.key
         else if (text.args.isEmpty()) context.getString(id)
-        else context.getString(id, *text.args.toTypedArray())
+        else context.getString(id, *text.args.map { resolveArg(context, it) }.toTypedArray())
     }
 }
 
@@ -76,21 +94,44 @@ fun uiString(context: Context, text: UiText): String = when (text) {
  *  - a machine prefix + envelope tail ("[CODE] @@uires@@…", the shape the
  *    transfer/import reports compose) keeps its prefix and resolves the
  *    localized tail;
+ *  - an envelope EMBEDDED mid-string (the import report's joined details,
+ *    the verify wrapper "… (…)") resolves in place — every well-formed
+ *    span resolves, the surrounding composed text stays verbatim;
  *  - a marker merely MENTIONED inside honest text (never envelope-shaped)
  *    renders verbatim — the codec's collision guard decides, not this seam.
  */
 fun uiStringDecoded(context: Context, text: String): String {
-    val at = text.indexOf(ServiceMessageCodec.ENVELOPE_MARKER)
-    if (at < 0) return text
-    val message = ServiceMessageCodec.decode(text.substring(at)) ?: return text
-    return text.take(at) + uiString(context, UiText.Res(message.key, message.args))
+    if (!text.contains(ServiceMessageCodec.ENVELOPE_MARKER)) return text
+    val sb = StringBuilder()
+    var from = 0
+    while (from < text.length) {
+        val span = ServiceMessageCodec.decodeSpan(text, from)
+        if (span == null) {
+            sb.append(text, from, text.length)
+            break
+        }
+        sb.append(text, from, span.start)
+        sb.append(uiString(context, UiText.Res(span.message.key, span.message.args)))
+        from = span.end
+    }
+    return sb.toString()
 }
 
 /** Composable variant of [uiStringDecoded] (render sites in composition). */
 @Composable
 fun uiStringDecoded(text: String): String {
-    val at = text.indexOf(ServiceMessageCodec.ENVELOPE_MARKER)
-    if (at < 0) return text
-    val message = ServiceMessageCodec.decode(text.substring(at)) ?: return text
-    return text.take(at) + uiString(UiText.Res(message.key, message.args))
+    if (!text.contains(ServiceMessageCodec.ENVELOPE_MARKER)) return text
+    val sb = StringBuilder()
+    var from = 0
+    while (from < text.length) {
+        val span = ServiceMessageCodec.decodeSpan(text, from)
+        if (span == null) {
+            sb.append(text, from, text.length)
+            break
+        }
+        sb.append(text, from, span.start)
+        sb.append(uiString(UiText.Res(span.message.key, span.message.args)))
+        from = span.end
+    }
+    return sb.toString()
 }
