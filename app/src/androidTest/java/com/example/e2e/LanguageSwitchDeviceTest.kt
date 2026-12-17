@@ -11,9 +11,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.example.AiV0Application
 import com.example.MainActivity
 import com.example.R
+import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,21 +36,15 @@ import org.junit.runner.RunWith
  * (Arabic from values/ · English from values-en). The JVM matrix
  * (LanguageSwitchJourneyTest @ 24–32 compat; LanguageSwitchFrameworkPathTest
  * @ 33+ store/read paths) pins the same contracts at the unit level; THIS
- * suite is the live-framework adjudication of the journey:
+ * suite is the live-framework adjudication of the journey.
  *
- *  1. boot (en-US device + SYSTEM → the English face);
- *  2. a REAL session through the Home CTA + a marker message (a durable
- *     turn whose ASCII content renders verbatim in both locales);
- *  3. Settings from the DEEP screen (the studio TopBar) — the nav path
- *     home → studio → settings;
- *  4. switch to Arabic through the REAL picker — the framework recreates
- *     the activity itself (NO caller-side recreate on 33+);
- *  5. verify: the texts flipped to Arabic; the direction is RTL; the
- *     restored destination is still Settings and back returns to the SAME
- *     studio session; the marker message survived EXACTLY ONCE (no loss,
- *     no duplication); the session registry did NOT grow (no new session);
- *     the active workspace is unchanged;
- *  6. the reverse leg (AR → EN) closes the loop.
+ * ORDER-INDEPENDENCE (the CI adjudication lesson, run 282+): the framework
+ * per-app store is PROCESS-GLOBAL and OUTLIVES every test method and class —
+ * a test that ends in Arabic silently re-bases every later method's
+ * "boots in English" premise (and any later class's). Every method therefore
+ * starts from a SELF-ESTABLISHED baseline (applyPreference(SYSTEM) + a wait
+ * until the CURRENT activity's effective locale is English), and the class
+ * @After resets to SYSTEM so nothing leaks into the suite's later classes.
  *
  * NAMING (the repo's standing correction): JVM-valid identifiers WITHOUT
  * spaces (D8 rejects backtick names at dexBuilderDebugAndroidTest).
@@ -62,6 +59,41 @@ class LanguageSwitchDeviceTest {
     // Helpers
     // ------------------------------------------------------------------
 
+    /** The application through the instrumentation's target context — NEVER
+     *  through composeRule.activity (which is mid-recreation at the switch
+     *  points and DESTROYED by test 3's reopen leg / the @After cleanup). */
+    private fun app(): AiV0Application =
+        InstrumentationRegistry.getInstrumentation().targetContext as AiV0Application
+
+    /** The deterministic per-test baseline: release any override a previous
+     *  method/class may have persisted, then wait for the CURRENT activity
+     *  to actually resolve English (the framework applies the empty per-app
+     *  list and recreates as needed). Idempotent: a no-op when already at
+     *  the system default. */
+    private fun ensureEnglishBaseline() {
+        runBlocking {
+            app().appLanguageController.applyPreference(
+                com.example.domain.core.ui.AppLanguagePreference.SYSTEM
+            )
+        }
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.activity.resources.configuration.locales.get(0)?.language == "en"
+        }
+    }
+
+    /** The class-leak cleanup: the framework per-app store outlives the
+     *  class — reset to SYSTEM so the suite's later classes inherit the
+     *  honest system default. A pure controller write; NO UI interaction
+     *  (the rule's activity may already be destroyed). */
+    @After
+    fun resetToSystemAfterTest() {
+        runBlocking {
+            app().appLanguageController.applyPreference(
+                com.example.domain.core.ui.AppLanguagePreference.SYSTEM
+            )
+        }
+    }
+
     private fun awaitShellBoot() {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag("home_screen").fetchSemanticsNodes().isNotEmpty() ||
@@ -72,8 +104,6 @@ class LanguageSwitchDeviceTest {
             composeRule.onAllNodesWithTag("bootstrap_failure_gate").fetchSemanticsNodes().isEmpty()
         )
     }
-
-    private fun app(): AiV0Application = composeRule.activity.application as AiV0Application
 
     /** The CURRENT activity's own string resolution — follows the live
      *  per-app locale (Arabic after an ar override; English after en). */
@@ -89,7 +119,7 @@ class LanguageSwitchDeviceTest {
 
     /** The durable session count for the ACTIVE workspace (the registry
      *  the studio persists through — a new session would add a row). */
-    private fun durableSessionCount(): Int = kotlinx.coroutines.runBlocking {
+    private fun durableSessionCount(): Int = runBlocking {
         val container = app().appContainer
         val wsId = container.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
             ?: error("workspace runtime never became active")
@@ -156,6 +186,7 @@ class LanguageSwitchDeviceTest {
     @Test
     fun tn13_deepScreenLanguageSwitch_preservesDestinationSessionWorkspaceMessages() {
         awaitShellBoot()
+        ensureEnglishBaseline()
         assertEffectiveLanguage("en")
 
         // ---- The real working context: a session + a durable marker turn.
@@ -233,6 +264,7 @@ class LanguageSwitchDeviceTest {
     @Test
     fun tn13_reverseLeg_arabicToEnglish_restoresEnglishLtrAndState() {
         awaitShellBoot()
+        ensureEnglishBaseline()
         assertEffectiveLanguage("en")
 
         // Establish Arabic first through the REAL picker.
@@ -289,6 +321,7 @@ class LanguageSwitchDeviceTest {
     @Test
     fun tn13_systemDefault_andReopenKeepsPersistedChoice() {
         awaitShellBoot()
+        ensureEnglishBaseline()
         assertEffectiveLanguage("en")
 
         // (a) A manual Arabic override, then SYSTEM — the device locale
@@ -312,19 +345,19 @@ class LanguageSwitchDeviceTest {
 
         // (b) REOPEN AFTER THE SWITCH: switch to Arabic, finish the
         // activity, and relaunch a fresh one — the OS-persisted per-app
-        // locale must drive the fresh launch (Arabic + RTL).
+        // locale must drive the fresh launch (Arabic + RTL). NOTE: after
+        // the finish there is NO composeRule interaction (the rule's
+        // activity is destroyed — its semantics tree is gone); the reopen
+        // is adjudicated purely through the relaunched scenario.
         pickLanguage("radio_language_arabic")
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithText(localeForcedLabel("ar")).fetchSemanticsNodes().isNotEmpty()
         }
         val scenario = composeRule.activityRule.scenario
         scenario.onActivity { it.finish() }
-        composeRule.waitUntil(timeoutMillis = 60_000) {
-            composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isEmpty()
-        }
         // Relaunch the launcher activity (the same task).
         val intent = android.content.Intent(
-            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext,
+            InstrumentationRegistry.getInstrumentation().targetContext,
             MainActivity::class.java
         ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         val relaunched = androidx.test.core.app.ActivityScenario.launch<MainActivity>(intent)
