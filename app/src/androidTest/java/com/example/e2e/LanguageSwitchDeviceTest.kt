@@ -61,9 +61,17 @@ class LanguageSwitchDeviceTest {
 
     /** The application through the instrumentation's target context — NEVER
      *  through composeRule.activity (which is mid-recreation at the switch
-     *  points and DESTROYED by test 3's reopen leg / the @After cleanup). */
+     *  points and DESTROYED by test 3's reopen leg / the @After cleanup).
+     *  The cast target is the target context's APPLICATION — the process's
+     *  single AiV0Application (the manifest's android:name) — NEVER the
+     *  ContextImpl itself: applicationContext is process-scoped and stays
+     *  valid across activity destruction and mid-recreation, which is
+     *  exactly what the @After reset and test 3's post-reopen resolution
+     *  need. (The definitive CI cycle caught the a92b1bd rewrite casting
+     *  the context directly: an unconditional ContextImpl CCE at every
+     *  app() call.) */
     private fun app(): AiV0Application =
-        InstrumentationRegistry.getInstrumentation().targetContext as AiV0Application
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AiV0Application
 
     /** The deterministic per-test baseline: release any override a previous
      *  method/class may have persisted, then wait for the CURRENT activity
