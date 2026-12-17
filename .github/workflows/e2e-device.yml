@@ -92,9 +92,9 @@ jobs:
         continue-on-error: true
         run: |
           python3 - <<'PY'
-          import os
+                    import os
           import re
-         import xml.etree.ElementTree as ET
+          import xml.etree.ElementTree as ET
           from pathlib import Path
 
           report_roots = [
