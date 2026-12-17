@@ -139,14 +139,33 @@ class LanguageSwitchDeviceTest {
     }
 
     private fun pickLanguage(radioTag: String) {
-        composeRule.onNodeWithTag("settings_categories_list")
-            .performScrollToNode(androidx.compose.ui.test.hasTestTag("settings_cat_language"))
-        composeRule.onNodeWithTag("settings_cat_language").performClick()
-        composeRule.waitUntil(timeoutMillis = 60_000) {
-            composeRule.onAllNodesWithTag(radioTag).fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag(radioTag).performScrollTo().performClick()
+    composeRule.onNodeWithTag("settings_categories_list")
+        .performScrollToNode(
+            androidx.compose.ui.test.hasTestTag("settings_cat_language")
+        )
+
+    composeRule.waitUntil(timeoutMillis = 15_000) {
+        composeRule.onAllNodesWithTag("settings_cat_language")
+            .fetchSemanticsNodes()
+            .size == 1
     }
+
+    val languageCategory =
+        composeRule.onNodeWithTag("settings_cat_language")
+
+    languageCategory.performScrollTo()
+    languageCategory.performClick()
+
+    composeRule.waitUntil(timeoutMillis = 15_000) {
+        composeRule.onAllNodesWithTag(radioTag)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+    }
+
+    composeRule.onNodeWithTag(radioTag)
+        .performScrollTo()
+        .performClick()
+}
 
     private fun openSettingsFromCurrentScreen() {
         composeRule.waitUntil(timeoutMillis = 60_000) {
