@@ -503,7 +503,7 @@ fun SettingsScreen(
                                 hint = stringResource(R.string.navigation_lock_taskbar_summary),
                                 checked = navigationSettings.lockTaskbar,
                                 tag = "switch_lock_taskbar",
-                                onCheckedChange = { enabled ->
+                                onCheckedChange: { enabled ->
                                     onNavigationSettingsChange(
                                         navigationSettings.copy(lockTaskbar = enabled)
                                     )
@@ -872,7 +872,7 @@ fun SettingsScreen(
                     expanded = expandedCategory == "data",
                     onToggle = { expandedCategory = if (expandedCategory == "data") null else "data" }
                 ) {
-                    HonestNote(text = stringResource(R.string.settings_cat_data_honest))
+                    HonestNote(text = stringResource(R.string.set_data_honest))
                 }
             }
 
@@ -967,7 +967,8 @@ private fun SettingsCategory(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .testTag(tag),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
