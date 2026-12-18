@@ -6,7 +6,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -163,6 +165,29 @@ class LanguageSwitchDeviceTest {
     }
 
     private fun pickLanguage(radioTag: String) {
+        // ----------------------------------------------------------------
+        // THE MEASURED DEFECTS THIS DRIVE AVOIDS (the CI failures of runs
+        // 301/302/303, reproduced and measured locally on the REAL screen
+        // geometry — see LanguagePickerDriveMechanicsTest for the pins):
+        //
+        //  1. A CENTER click on the EXPANDED category card lands inside
+        //     the picker content — ON A RADIO ROW (measured: the expanded
+        //     card's center hits radio_language_system) — silently
+        //     SELECTING a language instead of toggling the section.
+        //  2. A CENTER click on the COLLAPSED card lands in the shell's
+        //     error-snackbar band when the card sits at the viewport fold
+        //     (measured: the execution-error snackbar occupies
+        //     597-632dp while the card's center sits at 604dp) — the
+        //     overlay consumes the click and the section NEVER opens.
+        //  3. Waiting for a radio WITHOUT scrolling the list can never
+        //     resolve when the radio rows are below the composed fold.
+        //
+        // The drive therefore reads the section state from the LIVE tree
+        // (never assumes it), opens through the HEADER STRIP (the top of
+        // the card — the header row in BOTH states, clear of the bottom
+        // overlay band), and brings the target radio into the composed
+        // region through the LIST's own scroll-to-node.
+        // ----------------------------------------------------------------
         composeRule.onNodeWithTag("settings_categories_list")
             .performScrollToNode(
                 androidx.compose.ui.test.hasTestTag("settings_cat_language")
@@ -177,8 +202,36 @@ class LanguageSwitchDeviceTest {
                 .size == 1
         }
 
-        composeRule.onNodeWithTag("settings_cat_language").performClick()
+        // Read the ACTUAL open/closed state from the live semantics tree
+        // — never assume it: the section survives the framework's
+        // activity recreation EXPANDED (rememberSaveable), and a fresh
+        // settings entry starts COLLAPSED. Clicking the card while it is
+        // already open would toggle it closed (or select a radio — see
+        // defect 1) and hide the very rows this drive must click.
+        val categoryAlreadyOpen = LANGUAGE_RADIO_TAGS.any { tag ->
+            composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+        }
+        if (!categoryAlreadyOpen) {
+            // Open through the HEADER STRIP: the top of the card is the
+            // clickable header row in BOTH states, and a top-strip click
+            // clears the transient bottom overlay band (defect 2).
+            composeRule.onNodeWithTag("settings_cat_language")
+                .performTouchInput { click(percentOffset(0.5f, 0.15f)) }
+        }
 
+        // Bring the TARGET radio into the composed region through the
+        // LIST's scroll-to-node (reaches rows beyond the fold), then
+        // scroll one MORE settings category into view so the radio rows
+        // clear the bottom overlay band as well (the fold-adjacent
+        // strip is exactly where the snackbar sits — defect 3).
+        composeRule.onNodeWithTag("settings_categories_list")
+            .performScrollToNode(
+                androidx.compose.ui.test.hasTestTag(radioTag)
+            )
+        composeRule.onNodeWithTag("settings_categories_list")
+            .performScrollToNode(
+                androidx.compose.ui.test.hasTestTag("settings_cat_chat_ai")
+            )
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(radioTag)
                 .fetchSemanticsNodes()
@@ -188,6 +241,28 @@ class LanguageSwitchDeviceTest {
         composeRule.onNodeWithTag(radioTag)
             .performScrollTo()
             .performClick()
+    }
+
+    /** Waits for the restored Settings screen after a language switch:
+     *  the destination restored (the framework's own recreation) AND the
+     *  language-category title rendering the NEW language. The title
+     *  check runs AFTER scrolling the category back into the composed
+     *  region — the restored list position can sit anywhere in the list,
+     *  and a text check against an arbitrary scroll position is exactly
+     *  the fold-fragility the picker drive's measurement documented. */
+    private fun awaitRestoredSettingsIn(languageTag: String) {
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithTag("screen_settings")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("settings_categories_list")
+            .performScrollToNode(
+                androidx.compose.ui.test.hasTestTag("settings_cat_language")
+            )
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            composeRule.onAllNodesWithText(localeForcedLabel(languageTag))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun openSettingsFromCurrentScreen() {
@@ -269,10 +344,7 @@ class LanguageSwitchDeviceTest {
 
         // The framework recreates the activity and applies the per-app
         // locale: the restored Settings screen renders ARABIC.
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText(localeForcedLabel("ar")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("ar")
         assertEffectiveLanguage("ar")
         // The framework store is the write authority (33+).
         val stored = app().getSystemService(LocaleManager::class.java)?.applicationLocales
@@ -320,10 +392,7 @@ class LanguageSwitchDeviceTest {
         // Establish Arabic first through the REAL picker.
         openSettingsFromCurrentScreen()
         pickLanguage("radio_language_arabic")
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithText(localeForcedLabel("ar")).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("ar")
         assertEffectiveLanguage("ar")
 
         // The reverse leg: back to home, open a session, then switch EN.
@@ -347,10 +416,7 @@ class LanguageSwitchDeviceTest {
 
         openSettingsFromCurrentScreen()
         pickLanguage("radio_language_english")
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithText(localeForcedLabel("en")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("en")
         assertEffectiveLanguage("en")
 
         // The preservation contracts (the same set).
@@ -378,14 +444,9 @@ class LanguageSwitchDeviceTest {
         // (en-US) must win again through the picker's system row.
         openSettingsFromCurrentScreen()
         pickLanguage("radio_language_arabic")
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithText(localeForcedLabel("ar")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("ar")
         pickLanguage("radio_language_system")
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithText(localeForcedLabel("en")).fetchSemanticsNodes().isNotEmpty() &&
-                composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("en")
         assertEffectiveLanguage("en")
         val stored = app().getSystemService(LocaleManager::class.java)?.applicationLocales
         assertTrue(
@@ -400,9 +461,7 @@ class LanguageSwitchDeviceTest {
         // activity is destroyed — its semantics tree is gone); the reopen
         // is adjudicated purely through the relaunched scenario.
         pickLanguage("radio_language_arabic")
-        composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithText(localeForcedLabel("ar")).fetchSemanticsNodes().isNotEmpty()
-        }
+        awaitRestoredSettingsIn("ar")
         val scenario = composeRule.activityRule.scenario
         scenario.onActivity { it.finish() }
         // Relaunch the launcher activity (the same task).
@@ -427,5 +486,17 @@ class LanguageSwitchDeviceTest {
         } finally {
             relaunched.close()
         }
+    }
+
+    private companion object {
+        /** The language picker's three option rows — ANY of them composed
+         *  proves the language section is open (the section's content is
+         *  either fully composed through the AnimatedVisibility or not
+         *  composed at all). */
+        val LANGUAGE_RADIO_TAGS = listOf(
+            "radio_language_system",
+            "radio_language_arabic",
+            "radio_language_english"
+        )
     }
 }
