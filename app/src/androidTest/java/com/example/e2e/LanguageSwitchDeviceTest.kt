@@ -6,9 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -164,6 +162,58 @@ class LanguageSwitchDeviceTest {
             .size
     }
 
+    /**
+     * THE MARKER'S OCCURRENCES INSIDE THE CONVERSATION TIMELINE ONLY — the
+     * message stream is where the no-duplication contract lives.
+     *
+     * A WHOLE-tree text count is NOT that contract: the first-turn titling
+     * policy (ConversationSessionService.titleFromPrompt — "the default
+     * title becomes the prompt") legitimately renders the SAME marker as
+     * the active session's TITLE in the chat header, OUTSIDE the timeline.
+     * That second semantics occurrence is honest production rendering (a
+     * title, not a duplicated message), and it appears asynchronously once
+     * the failed execution persists its turn — the timing that made the
+     * old whole-tree `== 1` assertion flip to 2 mid-journey (run 309's
+     * recorded EN→AR failure). The duplication CONTRACT is measured on
+     * the timeline's own subtree, and the durable truth is asserted
+     * directly from the database (durableTurnMarkerCount below) — STRONGER
+     * than the old whole-tree count, not weaker.
+     */
+    private fun timelineMarkerCount(marker: String): Int =
+        composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().count { node ->
+            generateSequence(node.parent) { it.parent }.any { ancestor ->
+                ancestor.config.contains(
+                    androidx.compose.ui.semantics.SemanticsProperties.TestTag
+                ) && ancestor.config[
+                    androidx.compose.ui.semantics.SemanticsProperties.TestTag
+                ] == "conversation_timeline"
+            }
+        }
+
+    /**
+     * THE DURABLE TRUTH behind the display: the marker's turn rows across
+     * the ACTIVE workspace/project's sessions. Exactly ONE row is the
+     * contract (the switch must not duplicate OR lose the persisted turn);
+     * two rows would be a REAL duplicated turn — the display-scoped count
+     * alone could never prove this.
+     */
+    private fun durableTurnMarkerCount(marker: String): Int = runBlocking {
+        kotlinx.coroutines.withTimeout(30_000) {
+            val container = app().appContainer
+            val wsId = container.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+                ?: error("workspace runtime never became active")
+            val ws = container.workspaceRuntimeService.activeWorkspace.value
+                ?: error("active workspace mirror missing")
+            val sessions = container.database.conversationSessionDao()
+                .forWorkspaceAndProjectOnce(wsId, ws.activeProjectId.takeIf { it > 0L })
+            val turnDao = container.database.conversationTurnDao()
+            sessions.sumOf { session ->
+                turnDao.forSessionOnce(session.sessionId)
+                    .count { it.prompt == marker }
+            }
+        }
+    }
+
     private fun pickLanguage(radioTag: String) {
         // ----------------------------------------------------------------
         // THE MEASURED DEFECTS THIS DRIVE AVOIDS (the CI failures of runs
@@ -183,10 +233,11 @@ class LanguageSwitchDeviceTest {
         //     resolve when the radio rows are below the composed fold.
         //
         // The drive therefore reads the section state from the LIVE tree
-        // (never assumes it), opens through the HEADER STRIP (the top of
-        // the card — the header row in BOTH states, clear of the bottom
-        // overlay band), and brings the target radio into the composed
-        // region through the LIST's own scroll-to-node.
+        // (never assumes it), opens through the CATEGORY TITLE TEXT's own
+        // node (the unmerged text composes inside the clickable header
+        // row in BOTH states — clear of the bottom overlay band), and
+        // brings the target radio into the composed region through the
+        // LIST's own scroll-to-node.
         // ----------------------------------------------------------------
         composeRule.onNodeWithTag("settings_categories_list")
             .performScrollToNode(
@@ -212,11 +263,43 @@ class LanguageSwitchDeviceTest {
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
         if (!categoryAlreadyOpen) {
-            // Open through the HEADER STRIP: the top of the card is the
-            // clickable header row in BOTH states, and a top-strip click
-            // clears the transient bottom overlay band (defect 2).
-            composeRule.onNodeWithTag("settings_cat_language")
-                .performTouchInput { click(percentOffset(0.5f, 0.15f)) }
+            // Open through the CATEGORY TITLE TEXT's own node — the
+            // state-guarded, geometry-independent header click.
+            //
+            // THE MEASURED FACTS THIS MECHANISM IS BUILT ON (this fix's
+            // diagnosis session, JVM-reproduced over the REAL screen
+            // geometry in BOTH locales):
+            //
+            //  1. Compose's performClick is a REAL TOUCH dispatched at the
+            //     TARGET NODE's CENTER — not a semantics action. A performClick
+            //     on the CARD therefore clicks the card's CENTER, which — when
+            //     the card sits at the viewport fold under the shell's
+            //     error-snackbar band — lands INSIDE the band and is CONSUMED
+            //     (measured: the band 597-632dp over the collapsed card
+            //     557-651dp; a card-center click at y=604 did not toggle; the
+            //     same click with the card mid-viewport did). This is the root
+            //     cause of BOTH historical red cycles: the pre-a372d39 drive's
+            //     blind card performClick (runs 301/302/303: ComposeTimeout at
+            //     the radio wait — the section never opened), and — after the
+            //     15%-strip mitigation — the AR→EN leg's strip point under the
+            //     TALLER Arabic error snackbar (run 50293478523: the Arabic
+            //     message's extra lines lift the band over the strip point —
+            //     "radio_language_english" never found for the same reason).
+            //  2. The UNMERGED title text node (the actual "Language &
+            //     accessibility" / "اللغة وإمكانية الوصول" text — NOT the
+            //     merged whole-row node) lives inside the clickable header
+            //     row BY CONSTRUCTION, at the row's TOP text line (measured
+            //     center ≈ the row's top +29.5dp in BOTH locales — 586.5dp
+            //     where the English band starts at 597dp; the click is
+            //     PROVEN to open the section under BOTH the English and the
+            //     Arabic error snackbars). Its center is therefore a header
+            //     click point that no realistic snackbar band (the bottom
+            //     overlay) can consume, in either locale, at any text scale —
+            //     with no hand-computed offsets.
+            composeRule.onAllNodesWithText(
+                currentLanguageCategoryLabel(),
+                useUnmergedTree = true
+            )[0].performClick()
         }
 
         // Bring the TARGET radio into the composed region through the
@@ -364,13 +447,24 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag("agent_studio_screen").fetchSemanticsNodes().isNotEmpty()
         }
-        // The SAME conversation: the marker message EXACTLY ONCE.
+        // The SAME conversation: the marker message EXACTLY ONCE — measured
+        // on the CONVERSATION TIMELINE's own subtree (the header's
+        // first-turn-title echo is a legitimate title, not a duplicated
+        // message — see timelineMarkerCount) AND proven on the durable
+        // log itself (one turn row) — the whole-tree text count this test
+        // previously asserted is not the duplication contract.
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(
-            "the marker message must appear EXACTLY ONCE after the switch (no duplication/loss)",
-            1, composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().size
+            "the marker message must appear EXACTLY ONCE in the conversation timeline " +
+                "after the switch (no duplication/loss in the message stream)",
+            1, timelineMarkerCount(marker)
+        )
+        assertEquals(
+            "the durable conversation log must hold the marker turn EXACTLY ONCE " +
+                "(the switch must neither duplicate nor lose the persisted turn)",
+            1, durableTurnMarkerCount(marker)
         )
         // And still exactly the journey's session set.
         assertEquals(
@@ -419,14 +513,24 @@ class LanguageSwitchDeviceTest {
         awaitRestoredSettingsIn("en")
         assertEffectiveLanguage("en")
 
-        // The preservation contracts (the same set).
+        // The SAME conversation preservation contracts (the reverse leg's
+        // set): the timeline-scoped marker count + the durable turn row —
+        // the same display/durable split as the forward leg.
         assertEquals(sessionCountWithJourney, durableSessionCount())
         androidx.test.espresso.Espresso.pressBack()
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag("agent_studio_screen").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
+        }
         assertEquals(
-            1, composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().size
+            "the reverse leg's marker must appear EXACTLY ONCE in the conversation timeline",
+            1, timelineMarkerCount(marker)
+        )
+        assertEquals(
+            "the reverse leg's durable log must hold the marker turn EXACTLY ONCE",
+            1, durableTurnMarkerCount(marker)
         )
     }
 
