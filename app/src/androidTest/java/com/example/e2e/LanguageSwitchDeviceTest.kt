@@ -77,7 +77,16 @@ class LanguageSwitchDeviceTest {
      *  method/class may have persisted, then wait for the CURRENT activity
      *  to actually resolve English (the framework applies the empty per-app
      *  list and recreates as needed). Idempotent: a no-op when already at
-     *  the system default. */
+     *  the system default.
+     *
+     *  POLL DISCIPLINE (the harness lesson of the two harness-fix rounds):
+     *  the per-app write can trigger a REAL framework recreation, and the
+     *  activity accessor THROWS while that window is open (the old activity
+     *  already destroyed, the new one not yet created). The poll therefore
+     *  (a) first waits for the write to land in the framework store (the
+     *  write authority on 33+) and (b) treats a transiently-invalid
+     *  activity as "not yet at the baseline" instead of letting the
+     *  accessor's exception kill the wait from inside the poll loop. */
     private fun ensureEnglishBaseline() {
         runBlocking {
             app().appLanguageController.applyPreference(
@@ -85,7 +94,17 @@ class LanguageSwitchDeviceTest {
             )
         }
         composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.activity.resources.configuration.locales.get(0)?.language == "en"
+            val stored = app().getSystemService(LocaleManager::class.java)?.applicationLocales
+            stored == null || stored.isEmpty
+        }
+        composeRule.waitUntil(timeoutMillis = 90_000) {
+            try {
+                composeRule.activity.resources.configuration.locales.get(0)?.language == "en"
+            } catch (t: Throwable) {
+                // Mid-recreation: the tracked activity is transiently not in
+                // a queryable state — the baseline has not settled yet.
+                false
+            }
         }
     }
 
@@ -118,11 +137,16 @@ class LanguageSwitchDeviceTest {
     private fun currentLanguageCategoryLabel(): String =
         composeRule.activity.getString(R.string.settings_cat_language)
 
+    /** The label a given locale renders — resolved through a CONFIGURATION-
+     *  PINNED context created from the PROCESS-SCOPED application, NEVER
+     *  from composeRule.activity: these labels are evaluated inside poll
+     *  loops that run straight through the framework's recreation window,
+     *  where the activity accessor would throw (the labelFor precedent on
+     *  the JVM half of the matrix — the same app-context resolution). */
     private fun localeForcedLabel(languageTag: String): String {
         val config = android.content.res.Configuration()
         config.setLocale(java.util.Locale.forLanguageTag(languageTag))
-        val ctx = composeRule.activity.createConfigurationContext(config)
-        return ctx.getString(R.string.settings_cat_language)
+        return app().createConfigurationContext(config).getString(R.string.settings_cat_language)
     }
 
     /** The durable session count for the ACTIVE workspace (the registry
@@ -139,33 +163,32 @@ class LanguageSwitchDeviceTest {
     }
 
     private fun pickLanguage(radioTag: String) {
-    composeRule.onNodeWithTag("settings_categories_list")
-        .performScrollToNode(
-            androidx.compose.ui.test.hasTestTag("settings_cat_language")
-        )
+        composeRule.onNodeWithTag("settings_categories_list")
+            .performScrollToNode(
+                androidx.compose.ui.test.hasTestTag("settings_cat_language")
+            )
 
-    composeRule.waitUntil(timeoutMillis = 15_000) {
-        composeRule.onAllNodesWithTag("settings_cat_language")
-            .fetchSemanticsNodes()
-            .size == 1
+        // The explicit existence wait keeps the click off a node that is
+        // still settling after the scroll (the pickLanguage robustness
+        // lesson from the harness-fix sessions).
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("settings_cat_language")
+                .fetchSemanticsNodes()
+                .size == 1
+        }
+
+        composeRule.onNodeWithTag("settings_cat_language").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag(radioTag)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+
+        composeRule.onNodeWithTag(radioTag)
+            .performScrollTo()
+            .performClick()
     }
-
-    val languageCategory =
-        composeRule.onNodeWithTag("settings_cat_language")
-
-    languageCategory.performScrollTo()
-    languageCategory.performClick()
-
-    composeRule.waitUntil(timeoutMillis = 15_000) {
-        composeRule.onAllNodesWithTag(radioTag)
-            .fetchSemanticsNodes()
-            .isNotEmpty()
-    }
-
-    composeRule.onNodeWithTag(radioTag)
-        .performScrollTo()
-        .performClick()
-}
 
     private fun openSettingsFromCurrentScreen() {
         composeRule.waitUntil(timeoutMillis = 60_000) {
