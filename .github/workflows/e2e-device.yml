@@ -182,11 +182,34 @@ jobs:
                       "class": case.attrib.get("classname", "Unknown class"),
                       "name": case.attrib.get("name", "Unknown test"),
                       "type": local_name(problem.tag),
+                      "detail": problem.text or "",
                       "message": problem.attrib.get(
                           "message",
                           "No short failure message in XML. Check the artifact.",
                       ),
                   })
+
+          # The run page's raw logs and the artifact ZIP need a GitHub
+          # session, but a run's ANNOTATIONS are public: surface each failing
+          # test's own message (the evidence-carrying AssertionError text)
+          # and the head of its stack trace there, sanitized by clean().
+          def annotate(value):
+              return (
+                  value.replace("%", "%25")
+                       .replace("\r", "%0D")
+                       .replace("\n", "%0A")
+              )
+
+          for item in problems[:5]:
+              test_id = clean(f"{item['class']}.{item['name']}", 250)
+              print(
+                  "::error title=E2E failing test::"
+                  + annotate(test_id + " | " + clean(item["message"], 3000))
+              )
+              print(
+                  "::warning title=E2E failure detail::"
+                  + annotate(test_id + " | " + clean(item["detail"], 1500))
+              )
 
           lines = [
               "## E2E instrumentation failure summary",

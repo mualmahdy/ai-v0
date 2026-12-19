@@ -2,13 +2,20 @@ package com.example.e2e
 
 import android.app.LocaleManager
 import android.view.View
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -137,6 +144,88 @@ class LanguageSwitchDeviceTest {
     private fun currentLanguageCategoryLabel(): String =
         composeRule.activity.getString(R.string.settings_cat_language)
 
+    /**
+     * PICKER-DRIVE FAILURE EVIDENCE (the AR→EN "radio_language_english not
+     * found" device failure): a compact, single-line, READ-ONLY snapshot of
+     * the language section as the LIVE UNMERGED semantics tree reports it —
+     * the header chevron's own state description (expanded / collapsed: the
+     * production `expanded` flag as the UI itself exposes it), the card /
+     * title / list geometry in dp, every live-region node (the shell's
+     * snackbar surface) with its bounds, the list's scroll position and the
+     * composed radio-row count. It never acts on the UI; a failure here can
+     * only degrade the evidence, never the journey.
+     */
+    private fun languageSectionSnapshot(phase: String): String = try {
+        val resources = composeRule.activity.resources
+        val density = resources.displayMetrics.density
+        fun dp(px: Float): Int = Math.round(px / density)
+        fun box(node: SemanticsNode): String {
+            val b = node.boundsInRoot
+            return "${dp(b.left)},${dp(b.top)}-${dp(b.right)},${dp(b.bottom)}"
+        }
+        val all = ArrayList<SemanticsNode>()
+        fun walk(node: SemanticsNode) {
+            all.add(node)
+            node.children.forEach { walk(it) }
+        }
+        composeRule.onAllNodes(isRoot(), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .forEach { walk(it) }
+        fun tagOf(node: SemanticsNode): String =
+            node.config.getOrElse(SemanticsProperties.TestTag) { "" }
+        fun firstText(node: SemanticsNode): String {
+            val own = node.config.getOrElse(SemanticsProperties.Text) { emptyList() }
+            if (own.isNotEmpty()) return own[0].text
+            for (child in node.children) {
+                val found = firstText(child)
+                if (found.isNotEmpty()) return found
+            }
+            return ""
+        }
+        val hide = composeRule.activity.getString(R.string.set_section_hide)
+        val show = composeRule.activity.getString(R.string.set_section_show)
+        val card = all.firstOrNull { tagOf(it) == "settings_cat_language" }
+        val cardDescriptions = ArrayList<String>()
+        fun collectDescriptions(node: SemanticsNode) {
+            cardDescriptions.addAll(
+                node.config.getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+            )
+            node.children.forEach { collectDescriptions(it) }
+        }
+        if (card != null) collectDescriptions(card)
+        val chevron = when {
+            cardDescriptions.contains(hide) -> "expanded"
+            cardDescriptions.contains(show) -> "collapsed"
+            else -> "unknown"
+        }
+        val titles = composeRule.onAllNodesWithText(
+            currentLanguageCategoryLabel(),
+            useUnmergedTree = true
+        ).fetchSemanticsNodes()
+        val snacks = all.filter { it.config.contains(SemanticsProperties.LiveRegion) }
+        val snackText = snacks.joinToString(" ; ") { "${box(it)} \"${firstText(it).take(24)}\"" }
+        val list = all.firstOrNull { tagOf(it) == "settings_categories_list" }
+        val range = list?.let { node ->
+            if (node.config.contains(SemanticsProperties.VerticalScrollAxisRange)) {
+                node.config[SemanticsProperties.VerticalScrollAxisRange]
+            } else {
+                null
+            }
+        }
+        val scroll = if (range != null) {
+            "${Math.round(range.value())}/${Math.round(range.maxValue())}"
+        } else {
+            "?"
+        }
+        val radios = all.count { tagOf(it) in LANGUAGE_RADIO_TAGS }
+        "$phase{root=${all.firstOrNull()?.let { box(it) }} fs=${resources.configuration.fontScale} " +
+            "chev=$chevron card=${card?.let { box(it) }} " +
+            "title#${titles.size}=${titles.firstOrNull()?.let { box(it) }} " +
+            "snack#${snacks.size}=[$snackText] list=$scroll radios=$radios}"
+    } catch (t: Throwable) {
+        "$phase{diag-error ${t.javaClass.simpleName}: ${t.message?.take(80)}}"
+    }
+
     /** The label a given locale renders — resolved through a CONFIGURATION-
      *  PINNED context created from the PROCESS-SCOPED application, NEVER
      *  from composeRule.activity: these labels are evaluated inside poll
@@ -233,11 +322,10 @@ class LanguageSwitchDeviceTest {
         //     resolve when the radio rows are below the composed fold.
         //
         // The drive therefore reads the section state from the LIVE tree
-        // (never assumes it), opens through the CATEGORY TITLE TEXT's own
-        // node (the unmerged text composes inside the clickable header
-        // row in BOTH states — clear of the bottom overlay band), and
-        // brings the target radio into the composed region through the
-        // LIST's own scroll-to-node.
+        // (never assumes it), opens through the header's own SEMANTICS
+        // ACTION (no touch point exists to be consumed — see the open
+        // mechanism below), proves the open from the tree, and selects
+        // the target row through ITS semantics action.
         // ----------------------------------------------------------------
         composeRule.onNodeWithTag("settings_categories_list")
             .performScrollToNode(
@@ -262,68 +350,94 @@ class LanguageSwitchDeviceTest {
         val categoryAlreadyOpen = LANGUAGE_RADIO_TAGS.any { tag ->
             composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
         }
+        val preClick = languageSectionSnapshot("pre")
         if (!categoryAlreadyOpen) {
-            // Open through the CATEGORY TITLE TEXT's own node — the
-            // state-guarded, geometry-independent header click.
+            // OPEN THROUGH THE HEADER'S OWN SEMANTICS ACTION — never a touch.
             //
-            // THE MEASURED FACTS THIS MECHANISM IS BUILT ON (this fix's
-            // diagnosis session, JVM-reproduced over the REAL screen
-            // geometry in BOTH locales):
+            // WHY NOT A TOUCH (CI run 50360039057: even the unmerged-title
+            // performClick left radio_language_english absent):
+            // performClick is a REAL TOUCH at the node's center, and the
+            // card's on-screen position is not the driver's to choose —
+            // performScrollToNode brings an ALREADY-COMPOSED node into view
+            // by the SMALLEST scroll (the library's scrollToNode), which
+            // parks the card FLUSH AGAINST THE VIEWPORT'S BOTTOM EDGE: the
+            // exact strip the shell's bottom-anchored error snackbar
+            // overlays. The reverse leg arrives here right after a failed
+            // execution, with the taller Arabic snackbar up. The previous
+            // mitigation only moved the touch point ~10dp (586.5dp vs the
+            // 597dp band top, measured on the JVM twin's 411x731dp
+            // viewport); the e2e workflow pins no AVD profile, so the CI
+            // viewport and the Arabic message's line count are not that
+            // twin's — every touch point is an assumption about geometry
+            // this driver does not control.
             //
-            //  1. Compose's performClick is a REAL TOUCH dispatched at the
-            //     TARGET NODE's CENTER — not a semantics action. A performClick
-            //     on the CARD therefore clicks the card's CENTER, which — when
-            //     the card sits at the viewport fold under the shell's
-            //     error-snackbar band — lands INSIDE the band and is CONSUMED
-            //     (measured: the band 597-632dp over the collapsed card
-            //     557-651dp; a card-center click at y=604 did not toggle; the
-            //     same click with the card mid-viewport did). This is the root
-            //     cause of BOTH historical red cycles: the pre-a372d39 drive's
-            //     blind card performClick (runs 301/302/303: ComposeTimeout at
-            //     the radio wait — the section never opened), and — after the
-            //     15%-strip mitigation — the AR→EN leg's strip point under the
-            //     TALLER Arabic error snackbar (run 50293478523: the Arabic
-            //     message's extra lines lift the band over the strip point —
-            //     "radio_language_english" never found for the same reason).
-            //  2. The UNMERGED title text node (the actual "Language &
-            //     accessibility" / "اللغة وإمكانية الوصول" text — NOT the
-            //     merged whole-row node) lives inside the clickable header
-            //     row BY CONSTRUCTION, at the row's TOP text line (measured
-            //     center ≈ the row's top +29.5dp in BOTH locales — 586.5dp
-            //     where the English band starts at 597dp; the click is
-            //     PROVEN to open the section under BOTH the English and the
-            //     Arabic error snackbars). Its center is therefore a header
-            //     click point that no realistic snackbar band (the bottom
-            //     overlay) can consume, in either locale, at any text scale —
-            //     with no hand-computed offsets.
-            composeRule.onAllNodesWithText(
-                currentLanguageCategoryLabel(),
-                useUnmergedTree = true
-            )[0].performClick()
+            // A semantics OnClick is what accessibility services invoke:
+            // it runs the header's REAL onToggle on the production node
+            // whatever overlays or clips it. The collapsed card carries
+            // exactly ONE clickable (the header) — the structural pin
+            // LanguagePickerDriveMechanicsTest PIN3 holds — so the
+            // selector below is exact (and fails loudly, with the
+            // evidence payload, if that ever stops being true).
+            //
+            // The open is then PROVEN from the live tree (a language radio
+            // row composed) before anything else runs — a click that
+            // returned without throwing is not evidence of anything.
+            try {
+                composeRule.onNode(
+                    hasClickAction() and hasAnyAncestor(hasTestTag("settings_cat_language"))
+                ).performSemanticsAction(SemanticsActions.OnClick)
+                composeRule.waitUntil(timeoutMillis = 30_000) {
+                    LANGUAGE_RADIO_TAGS.any { tag ->
+                        composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+                    }
+                }
+            } catch (t: Throwable) {
+                throw AssertionError(
+                    "PICKER-DIAG open-failed radio=$radioTag $preClick " +
+                        "${languageSectionSnapshot("fail")} cause=${t.javaClass.simpleName}",
+                    t
+                )
+            }
         }
 
         // Bring the TARGET radio into the composed region through the
-        // LIST's scroll-to-node (reaches rows beyond the fold), then
-        // scroll one MORE settings category into view so the radio rows
-        // clear the bottom overlay band as well (the fold-adjacent
-        // strip is exactly where the snackbar sits — defect 3).
-        composeRule.onNodeWithTag("settings_categories_list")
-            .performScrollToNode(
-                androidx.compose.ui.test.hasTestTag(radioTag)
+        // LIST's scroll-to-node (reaches rows beyond the fold; a no-op
+        // scroll when the open above already composed it).
+        val postClick = languageSectionSnapshot("post")
+        try {
+            composeRule.onNodeWithTag("settings_categories_list")
+                .performScrollToNode(
+                    androidx.compose.ui.test.hasTestTag(radioTag)
+                )
+        } catch (e: AssertionError) {
+            // The failure carries its OWN evidence (the D5 precedent): the
+            // section's state as the live tree reported it before the open
+            // click, right after it, and at the failure.
+            throw AssertionError(
+                "PICKER-DIAG radio=$radioTag alreadyOpen=$categoryAlreadyOpen " +
+                    "$preClick $postClick ${languageSectionSnapshot("fail")}",
+                e
             )
-        composeRule.onNodeWithTag("settings_categories_list")
-            .performScrollToNode(
-                androidx.compose.ui.test.hasTestTag("settings_cat_chat_ai")
-            )
+        }
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag(radioTag)
                 .fetchSemanticsNodes()
                 .isNotEmpty()
         }
 
+        // Select through the row's own semantics action (the same reasoning
+        // as the header: the row sits where the library's minimal scroll
+        // leaves it, possibly under the snackbar band, and a touch center
+        // is a geometry assumption — which is also why the old "scroll one
+        // more category to clear the band" mitigation is gone: nothing
+        // here needs the row to be touchable). The row's REAL onClick runs — the
+        // policy write, the framework's per-app locale change and the
+        // activity recreation that follow are exactly the production
+        // path; what the test then adjudicates is that switch itself
+        // (awaitRestoredSettingsIn / assertEffectiveLanguage / the
+        // framework store), not hit-testing.
         composeRule.onNodeWithTag(radioTag)
-            .performScrollTo()
-            .performClick()
+            .performSemanticsAction(SemanticsActions.OnClick)
     }
 
     /** Waits for the restored Settings screen after a language switch:
