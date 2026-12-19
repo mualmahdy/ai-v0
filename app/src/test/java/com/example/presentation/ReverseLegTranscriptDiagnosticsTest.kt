@@ -3,11 +3,13 @@ package com.example.presentation
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.AiV0Application
@@ -28,15 +30,28 @@ import org.robolectric.annotation.Config
  * DEVICE failure TN-13 AR→EN (timelineMarkerCount == 0 after the switch).
  * ============================================================================
  *
- * THE ADJUDICATED ROOT (the run-314 device logcat): the state was NEVER
- * lost — the session row, the turn row, the title, the retained
- * StudioViewModel and the nav back stack all survived the framework's
- * per-app locale relaunch (proven by the forward leg passing on a
- * THIRD-GENERATION activity). What failed was the MEASUREMENT MOMENT: a
- * SECOND activity relaunch lands ~370–490ms behind the back press that
- * re-enters the studio (the only IME-bearing screen of the journey), and
- * the count read the new activity's mid-restore window — header/title
- * composed, the timeline's LazyColumn items not yet — 0 instead of 1.
+ * THE ADJUDICATED ROOT (the a938a7e cycle's settle-gate timeout + its
+ * four-point DIAG evidence): the state was NEVER lost — the session row,
+ * the turn row, the title, the retained StudioViewModel and the nav back
+ * stack all survived the framework's per-app locale relaunch (the
+ * bound-session/bound-turn-row reads held == 1 at points A/B/C, and the
+ * marker text stayed on screen through the header's TITLE echo). What
+ * failed was the MEASUREMENT'S COMPOSED FOLD: the CI environment has no
+ * LLM, so the kernel answers the sent marker with the long Arabic
+ * ASK_USER message; that tall answer entry becomes the timeline's LAST
+ * item, the follow-scroll pins its bottom to the viewport bottom (with
+ * the IME up at the send, the timeline viewport is a fraction of the
+ * 640dp screen), the marker's USER entry is pushed entirely ABOVE the
+ * composed region, and the rememberSaveable-restored list position
+ * preserves that fold on return — DIAG-A-rev: timelineEntryIds ==
+ * asst_…_1 ONLY, positions == [chat_header] only, while the FORWARD leg
+ * (the same journey, the same Arabic answer) composed both entries and
+ * counted 1. The count reads only COMPOSED semantics — the fix is the
+ * fold discipline the repo already applies to the Settings title
+ * (awaitRestoredSettingsIn scrolls the category back into the composed
+ * region first): scroll the conversation_timeline TO THE MARKER, then
+ * count. The twin below runs the SAME gate (scroll-to-marker + three
+ * consecutive holds) as the device suite.
  *
  * PURPOSE (the mandated diagnosis, on the JVM channel whose recreation
  * actually re-resolves the resources — the compat path, controller write +
@@ -54,9 +69,7 @@ import org.robolectric.annotation.Config
  * the timeline-scoped marker count, and the marker's every on-screen
  * position with its ancestor chain of TestTags. It uses the DEVICE
  * suite's own assertions verbatim (timeline-scoped count == 1, durable
- * turn == 1) — never weaker ones — and pins the STATE CONTINUITY half of
- * the contract (the device suite's settle gate — awaitTimelineMarkerOnce —
- * carries the measurement-moment half).
+ * turn == 1) — never weaker ones.
  *
  * The CI emulator's default AVD (no profile pinned in e2e-device.yml) is a
  * compact ~320dp phone; the qualifiers here mirror that compact shape so
@@ -240,6 +253,27 @@ class ReverseLegTranscriptDiagnosticsTest {
         }
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // ---- THE DEVICE GATE (verbatim mechanism): the a938a7e cycle's
+        // settle-gate timeout adjudicated the composed-fold root — the
+        // marker's user entry can sit ABOVE the composed fold after the tall
+        // ASK_USER answer entry (the count reads only composed semantics),
+        // so the gate scrolls the conversation_timeline TO THE MARKER before
+        // requiring the timeline-scoped count to hold == 1 on three
+        // consecutive polls. Fail-closed: a genuinely lost marker keeps the
+        // count at 0 through the re-scrolls and times the gate out.
+        var consecutiveHolds = 0
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            if (timelineMarkerCount(marker) == 0) {
+                runCatching {
+                    composeRule.onNodeWithTag("conversation_timeline")
+                        .performScrollToNode(hasText(marker))
+                }
+            }
+            consecutiveHolds =
+                if (timelineMarkerCount(marker) == 1) consecutiveHolds + 1 else 0
+            consecutiveHolds >= 3
         }
 
         // ---- POINT D: the restored studio — the DEVICE assertions. -------
