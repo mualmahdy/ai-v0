@@ -43,6 +43,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication">
@@ -62,6 +63,28 @@
                  on API 35+ this is already the forced behavior (a no-op
                  declaration), while on API 24–34 it removes the resize
                  contributor on every device. -->
+            <!-- INPUT-HARDWARE CONFIG FAMILY (TN-13 run-314 root, the second
+                 relaunch): the app already owns its whole IME/inset chain
+                 end-to-end (§4A above: adjustNothing + WindowInsets.ime as
+                 the single source + the composer's own imePadding) and ships
+                 ZERO input-hardware-conditional resources — keyboard /
+                 keyboardHidden / navigation changes are handled dynamically
+                 by Compose's LocalConfiguration and
+                 the inset chain, so a whole-activity RELAUNCH for this
+                 family is pure churn. The measured device evidence: on the
+                 API-34 CI emulator, after the per-app locale relaunch, a
+                 SECOND activity relaunch lands ~370–490ms behind the back
+                 press that re-enters the studio (the ONLY IME-bearing
+                 screen of the journey — run-314 logcat: back 04.773 →
+                 relaunch 05.142; the identical forward-leg signature:
+                 back 59.910 → relaunch 00.402), tearing the composition
+                 down mid-journey and re-restoring it. Declaring the family
+                 keeps those relaunches from destroying/rebuilding the whole
+                 activity while the user is mid-conversation. The LOCALE
+                 family stays deliberately UNDECLARED: the per-app language
+                 mechanism (D-16, API 33+) REQUIRES the framework's own
+                 relaunch to apply the new locale — that relaunch is by
+                 design and untouched here. -->
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
