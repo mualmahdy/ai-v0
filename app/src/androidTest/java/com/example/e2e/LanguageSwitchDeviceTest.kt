@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -331,25 +332,54 @@ class LanguageSwitchDeviceTest {
     }
 
     /**
-     * THE SETTLE GATE for the timeline-scoped contract (the run-314 root):
-     * after the back from the restored Settings, the framework can land a
-     * SECOND activity relaunch ~400ms behind the back press (measured on
-     * the API-34 emulator — the run-314 logcat: the back at 04.773, the
-     * relaunch at 05.142, and the count read inside the new activity's
-     * mid-restore window where the header/title is composed but the
-     * timeline's LazyColumn items are not yet — count 0 — while the SAME
-     * journey on the forward leg read just outside that window and
-     * passed). The gate requires the timeline-scoped count to hold on
-     * CONSECUTIVE POLLS so the literal assertion lands on a SETTLED
-     * composition (the repo's await-then-assert determinism family —
-     * awaitPreferenceHolds: the stability gate fails the test if the
-     * state never lands, the literal assertion immediately follows).
-     * NOT a weaker check: the exactly-once contract is asserted verbatim
-     * after the gate, still measured on the timeline's own subtree.
+     * THE SETTLE GATE for the timeline-scoped contract — the ADJUDICATED
+     * root of the a938a7e cycle (the settle-gate timeout): the marker's
+     * user entry EXISTS in the timeline state and in the DB (the
+     * four-point diagnostics prove it — boundSession/boundTurnRows == 1 at
+     * A/B/C, and the marker text IS on screen through the header's TITLE
+     * echo), but the count reads only COMPOSED semantics, and the user
+     * entry sits ABOVE THE COMPOSED FOLD: the CI environment has no LLM,
+     * so the kernel answers with the long Arabic ASK_USER message
+     * ("لا يوجد مورد LLM متاح…"), the tall failed-answer entry becomes
+     * the LAST item, the follow-scroll pins its BOTTOM to the viewport
+     * bottom (HOTFIX R2 tall-item policy — with the IME up at the send,
+     * the timeline viewport is a fraction of the 640dp screen), the user
+     * entry is pushed entirely above the viewport, and the
+     * rememberSaveable-restored list position preserves that fold on
+     * return — DIAG-A-rev: timelineEntryIds == asst_…_1 ONLY, positions ==
+     * [chat_header] only, while the FORWARD leg (same journey, same
+     * Arabic answer, entry composed at sample time) counts 1 — the exact
+     * fold-fragility class the repo has already fixed ONCE for the
+     * Settings title (awaitRestoredSettingsIn scrolls the category back
+     * into the composed region before the title check — the same
+     * discipline, applied here to the timeline).
+     *
+     * THE GATE therefore scrolls the conversation_timeline TO THE MARKER
+     * whenever the count reads 0 (self-healing: a relaunch that restores
+     * an above-the-fold position simply re-scrolls), then requires the
+     * timeline-scoped count to hold == 1 on THREE CONSECUTIVE POLLS
+     * before the literal assertion (the await-then-assert determinism
+     * family). FAIL-CLOSED, not weaker: a genuinely lost marker (not in
+     * the timeline at all) keeps the count at 0 through the re-scrolls
+     * (performScrollToNode finds nothing; the throw is contained) and
+     * times out the gate; the exactly-once contract is still asserted
+     * verbatim on the timeline's own subtree — scrolling the list to the
+     * message is READING the timeline, not bypassing it.
      */
     private fun awaitTimelineMarkerOnce(marker: String) {
         var consecutiveHolds = 0
         composeRule.waitUntil(timeoutMillis = 60_000) {
+            if (timelineMarkerCount(marker) == 0) {
+                // THE FOLD DISCIPLINE: compose the marker's entry before
+                // counting. scrollToNode reaches items beyond the composed
+                // region (that is its purpose); a marker absent from the
+                // timeline entirely (real loss) makes this throw — contained
+                // on purpose: the gate then times out honestly.
+                runCatching {
+                    composeRule.onNodeWithTag("conversation_timeline")
+                        .performScrollToNode(hasText(marker))
+                }
+            }
             consecutiveHolds =
                 if (timelineMarkerCount(marker) == 1) consecutiveHolds + 1 else 0
             consecutiveHolds >= 3
@@ -699,11 +729,14 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
-        // ---- POINT D: the restored studio. The framework can land a SECOND
-        // activity relaunch a few hundred ms behind this back press (the
-        // run-314 logcat) — the settle gate below requires the timeline-
-        // scoped count to hold on CONSECUTIVE POLLS so the literal assertion
-        // reads a SETTLED composition, never a mid-relaunch window.
+        // ---- POINT D: the restored studio. The a938a7e cycle's settle-gate
+        // timeout adjudicated the REAL root: the marker's user entry is in
+        // the timeline state (boundTurnRows == 1 at B/C prove it) but sits
+        // ABOVE THE COMPOSED FOLD after the tall Arabic ASK_USER answer —
+        // the gate below scrolls the timeline TO THE MARKER (the same fold
+        // discipline awaitRestoredSettingsIn applies to the settings title)
+        // before requiring the timeline-scoped count to hold on CONSECUTIVE
+        // POLLS and the literal exactly-once assertion.
         awaitTimelineMarkerOnce(marker)
         assertEquals(
             "the marker message must appear EXACTLY ONCE in the conversation timeline " +
@@ -822,13 +855,15 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
-        // ---- POINT D: the restored studio. The run-314 root: the framework
-        // landed a SECOND activity relaunch ~370ms behind this back press
-        // (the run-314 logcat: back 04.773 → relaunch 05.142) and the count
-        // read the new activity's mid-restore window — header/title composed,
-        // the timeline's LazyColumn items not yet — 0 instead of 1. The settle
-        // gate below requires the timeline-scoped count to hold on CONSECUTIVE
-        // POLLS, so the literal assertion reads a SETTLED composition.
+        // ---- POINT D: the restored studio. The a938a7e cycle's settle-gate
+        // timeout adjudicated the REAL root: the marker's user entry is in
+        // the timeline state (boundTurnRows == 1 at B/C prove it) but sits
+        // ABOVE THE COMPOSED FOLD after the tall Arabic ASK_USER answer —
+        // DIAG-A-rev showed only the assistant entry composed. The gate
+        // below scrolls the timeline TO THE MARKER (the same fold discipline
+        // awaitRestoredSettingsIn applies to the settings title) before
+        // requiring the timeline-scoped count to hold on CONSECUTIVE POLLS
+        // and the literal exactly-once assertion.
         awaitTimelineMarkerOnce(marker)
         assertEquals(
             "the reverse leg's marker must appear EXACTLY ONCE in the conversation timeline",
