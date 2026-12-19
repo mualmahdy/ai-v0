@@ -303,6 +303,118 @@ class LanguageSwitchDeviceTest {
         }
     }
 
+    /**
+     * THE SESSION-BOUND durable read (the mandated diagnosis discipline): the
+     * marker's turn rows are counted against the ACTUAL session that carries
+     * the marker's title — never a whole-DB marker sweep. Resolves that one
+     * session among the ACTIVE workspace/project's sessions and returns its
+     * (sessionId, matching turn rows) so the journey can prove the SAME
+     * session identity held the SAME single turn before and after the switch.
+     */
+    private fun sessionBoundMarkerTurn(marker: String): Pair<String?, Int> = runBlocking {
+        kotlinx.coroutines.withTimeout(30_000) {
+            val container = app().appContainer
+            val wsId = container.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+                ?: error("workspace runtime never became active")
+            val ws = container.workspaceRuntimeService.activeWorkspace.value
+                ?: error("active workspace mirror missing")
+            val sessions = container.database.conversationSessionDao()
+                .forWorkspaceAndProjectOnce(wsId, ws.activeProjectId.takeIf { it > 0L })
+            val titled = sessions.filter { it.title == marker }
+            val sessionId = titled.singleOrNull()?.sessionId
+            val rows = sessionId?.let { id ->
+                container.database.conversationTurnDao().forSessionOnce(id)
+                    .count { it.prompt == marker }
+            } ?: 0
+            sessionId to rows
+        }
+    }
+
+    /**
+     * THE SETTLE GATE for the timeline-scoped contract (the run-314 root):
+     * after the back from the restored Settings, the framework can land a
+     * SECOND activity relaunch ~400ms behind the back press (measured on
+     * the API-34 emulator — the run-314 logcat: the back at 04.773, the
+     * relaunch at 05.142, and the count read inside the new activity's
+     * mid-restore window where the header/title is composed but the
+     * timeline's LazyColumn items are not yet — count 0 — while the SAME
+     * journey on the forward leg read just outside that window and
+     * passed). The gate requires the timeline-scoped count to hold on
+     * CONSECUTIVE POLLS so the literal assertion lands on a SETTLED
+     * composition (the repo's await-then-assert determinism family —
+     * awaitPreferenceHolds: the stability gate fails the test if the
+     * state never lands, the literal assertion immediately follows).
+     * NOT a weaker check: the exactly-once contract is asserted verbatim
+     * after the gate, still measured on the timeline's own subtree.
+     */
+    private fun awaitTimelineMarkerOnce(marker: String) {
+        var consecutiveHolds = 0
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            consecutiveHolds =
+                if (timelineMarkerCount(marker) == 1) consecutiveHolds + 1 else 0
+            consecutiveHolds >= 3
+        }
+    }
+
+    /**
+     * THE MANDATED JOURNEY DIAGNOSTICS — a compact snapshot of the studio
+     * journey's state at one point (A: after the send; B: after the durable
+     * turn; C: after the switch; D: after the back to the studio). Records
+     * the marker's every on-screen position with its TestTag ancestor chain,
+     * the composed timeline entries' stable ids (the in-memory ViewModel's
+     * own entry ids — a durable-reload rebuild would mint `u_<turnId>` ids
+     * instead, so a surviving `user_message_user_<executionId>` id is the
+     * ViewModel-identity evidence), the session-bound durable rows, and the
+     * workspace/project scope. Printed unconditionally so the next device
+     * run's logcat evidence carries the state continuity directly.
+     */
+    private fun journeyDiagnostics(phase: String, marker: String): String {
+        val positions = composeRule.onAllNodesWithText(marker, useUnmergedTree = true)
+            .fetchSemanticsNodes().map { node ->
+                val chain = ArrayList<String>()
+                var ancestor: SemanticsNode? = node.parent
+                while (ancestor != null) {
+                    if (ancestor.config.contains(SemanticsProperties.TestTag)) {
+                        chain.add(ancestor.config[SemanticsProperties.TestTag].toString())
+                    }
+                    ancestor = ancestor.parent
+                }
+                "[${chain.joinToString(">")}]"
+            }
+        val timelineEntries = ArrayList<String>()
+        composeRule.onAllNodesWithTag("conversation_timeline").fetchSemanticsNodes()
+            .forEach { timelineRoot ->
+                fun walk(node: SemanticsNode) {
+                    if (node.config.contains(SemanticsProperties.TestTag)) {
+                        val tag = node.config[SemanticsProperties.TestTag].toString()
+                        if (tag.startsWith("user_message_") ||
+                            tag.startsWith("assistant_message_")
+                        ) {
+                            timelineEntries.add(tag.substringAfter('_').substringAfter('_'))
+                        }
+                    }
+                    node.children.forEach { walk(it) }
+                }
+                walk(timelineRoot)
+            }
+        val (sessionId, boundRows) = sessionBoundMarkerTurn(marker)
+        return runBlocking {
+            val container = app().appContainer
+            val wsId = container.workspaceRuntimeService.awaitActiveWorkspaceId(timeoutMs = 90_000)
+                ?: error("workspace runtime never became active")
+            val ws = container.workspaceRuntimeService.activeWorkspace.value
+                ?: error("active workspace mirror missing")
+            val sessionCount = container.database.conversationSessionDao()
+                .forWorkspaceAndProjectOnce(wsId, ws.activeProjectId.takeIf { it > 0L })
+                .size
+            "DIAG-$phase{ws=${ws.id} project=${ws.activeProjectId} " +
+                "sessions=$sessionCount boundSession=...${sessionId?.takeLast(8)} " +
+                "boundTurnRows=$boundRows timelineCount=${timelineMarkerCount(marker)} " +
+                "positions=${positions.joinToString(" ; ")} " +
+                "timelineEntryIds=${timelineEntries.distinct().joinToString(",")}}"
+        }
+    }
+
     private fun pickLanguage(radioTag: String) {
         // ----------------------------------------------------------------
         // THE MEASURED DEFECTS THIS DRIVE AVOIDS (the CI failures of runs
@@ -526,11 +638,34 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
+        // ---- POINT A: right after the send, before leaving the studio ------
+        // (the optimistic ChatEntry.User is on screen; the durable row may
+        // not exist yet — the marker's Compose presence proves NOTHING about
+        // persistence, which is exactly why point B below waits on the DB).
+        println(journeyDiagnostics("A-fwd", marker))
         val sessionCountWithJourney = durableSessionCount()
         assertEquals(
             "the Home CTA must have created exactly one new session",
             sessionCountBefore + 1, sessionCountWithJourney
         )
+
+        // ---- POINT B: the durable turn, BOUND to the actual session, BEFORE
+        // the switch — a bounded wait on the DATABASE (never a Compose-text
+        // wait): exactly ONE row with prompt == marker in the ACTUAL
+        // session's log. The switch is only allowed to start from a
+        // durably-persisted turn; anything else is a data-loss bug the
+        // journey must fail on, not paper over.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            val (sessionId, rows) = sessionBoundMarkerTurn(marker)
+            sessionId != null && rows == 1
+        }
+        val boundSessionBefore = sessionBoundMarkerTurn(marker)
+        assertEquals(
+            "the marker turn must be persisted EXACTLY ONCE in its own session " +
+                "before the switch (bound session resolved by title)",
+            1, boundSessionBefore.second
+        )
+        println(journeyDiagnostics("B-fwd", marker))
 
         // ---- From the DEEP screen to the language settings.
         openSettingsFromCurrentScreen()
@@ -561,20 +696,31 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 90_000) {
             composeRule.onAllNodesWithTag("agent_studio_screen").fetchSemanticsNodes().isNotEmpty()
         }
-        // The SAME conversation: the marker message EXACTLY ONCE — measured
-        // on the CONVERSATION TIMELINE's own subtree (the header's
-        // first-turn-title echo is a legitimate title, not a duplicated
-        // message — see timelineMarkerCount) AND proven on the durable
-        // log itself (one turn row) — the whole-tree text count this test
-        // previously asserted is not the duplication contract.
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
+        // ---- POINT D: the restored studio. The framework can land a SECOND
+        // activity relaunch a few hundred ms behind this back press (the
+        // run-314 logcat) — the settle gate below requires the timeline-
+        // scoped count to hold on CONSECUTIVE POLLS so the literal assertion
+        // reads a SETTLED composition, never a mid-relaunch window.
+        awaitTimelineMarkerOnce(marker)
         assertEquals(
             "the marker message must appear EXACTLY ONCE in the conversation timeline " +
                 "after the switch (no duplication/loss in the message stream)",
             1, timelineMarkerCount(marker)
         )
+        val boundSessionAfter = sessionBoundMarkerTurn(marker)
+        assertEquals(
+            "the SAME durable session must still hold the marker turn EXACTLY ONCE " +
+                "after the switch (session identity continuity)",
+            boundSessionBefore.first, boundSessionAfter.first
+        )
+        assertEquals(
+            "the marker turn must survive the switch EXACTLY ONCE in the SAME session",
+            1, boundSessionAfter.second
+        )
+        println(journeyDiagnostics("D-fwd", marker))
         assertEquals(
             "the durable conversation log must hold the marker turn EXACTLY ONCE " +
                 "(the switch must neither duplicate nor lose the persisted turn)",
@@ -619,13 +765,51 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
+        // ---- POINT A: right after the send, before leaving the studio ------
+        // (the optimistic ChatEntry.User is on screen; the marker's Compose
+        // presence proves nothing about persistence — point B waits on DB).
+        println(journeyDiagnostics("A-rev", marker))
         val sessionCountWithJourney = durableSessionCount()
         assertEquals(sessionCountBefore + 1, sessionCountWithJourney)
+
+        // ---- POINT B: the durable turn, BOUND to the actual session, BEFORE
+        // the reverse switch — a bounded wait on the DATABASE (never a
+        // Compose-text wait): exactly ONE row with prompt == marker in the
+        // ACTUAL session's log. THIS is the precondition the run-314 failure
+        // left unverified — the reverse leg switched language without ever
+        // proving the turn was durably persisted; the switch is now only
+        // allowed to start from a proven-persisted turn.
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            val (sessionId, rows) = sessionBoundMarkerTurn(marker)
+            sessionId != null && rows == 1
+        }
+        val boundSessionBefore = sessionBoundMarkerTurn(marker)
+        assertEquals(
+            "the reverse leg's marker turn must be persisted EXACTLY ONCE in its " +
+                "own session before the switch (bound session resolved by title)",
+            1, boundSessionBefore.second
+        )
+        println(journeyDiagnostics("B-rev", marker))
 
         openSettingsFromCurrentScreen()
         pickLanguage("radio_language_english")
         awaitRestoredSettingsIn("en")
         assertEffectiveLanguage("en")
+
+        // ---- POINT C: the restored English settings — the durable scope
+        // (workspace/project/session/turn row) measured across the switch.
+        assertEquals(sessionCountWithJourney, durableSessionCount())
+        val boundSessionAcross = sessionBoundMarkerTurn(marker)
+        assertEquals(
+            "the reverse switch must not lose or duplicate the persisted turn " +
+                "(same session identity across the switch)",
+            boundSessionBefore.first, boundSessionAcross.first
+        )
+        assertEquals(
+            "the reverse switch must keep the marker turn EXACTLY ONCE",
+            1, boundSessionAcross.second
+        )
+        println(journeyDiagnostics("C-rev", marker))
 
         // The SAME conversation preservation contracts (the reverse leg's
         // set): the timeline-scoped marker count + the durable turn row —
@@ -638,12 +822,32 @@ class LanguageSwitchDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithText(marker).fetchSemanticsNodes().isNotEmpty()
         }
+        // ---- POINT D: the restored studio. The run-314 root: the framework
+        // landed a SECOND activity relaunch ~370ms behind this back press
+        // (the run-314 logcat: back 04.773 → relaunch 05.142) and the count
+        // read the new activity's mid-restore window — header/title composed,
+        // the timeline's LazyColumn items not yet — 0 instead of 1. The settle
+        // gate below requires the timeline-scoped count to hold on CONSECUTIVE
+        // POLLS, so the literal assertion reads a SETTLED composition.
+        awaitTimelineMarkerOnce(marker)
         assertEquals(
             "the reverse leg's marker must appear EXACTLY ONCE in the conversation timeline",
             1, timelineMarkerCount(marker)
         )
+        val boundSessionAfter = sessionBoundMarkerTurn(marker)
+        assertEquals(
+            "the reverse leg's SAME durable session must still hold the marker turn " +
+                "EXACTLY ONCE after the switch (session identity continuity)",
+            boundSessionBefore.first, boundSessionAfter.first
+        )
         assertEquals(
             "the reverse leg's durable log must hold the marker turn EXACTLY ONCE",
+            1, boundSessionAfter.second
+        )
+        println(journeyDiagnostics("D-rev", marker))
+        assertEquals(
+            "the reverse leg's durable log (whole-workspace sweep) must hold the " +
+                "marker turn EXACTLY ONCE",
             1, durableTurnMarkerCount(marker)
         )
     }
