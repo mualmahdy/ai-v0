@@ -2,11 +2,13 @@ package com.example.presentation
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
@@ -300,6 +302,12 @@ class BudgetScreenGovernanceFlowTest {
         val vm = viewModel()
         setContent(vm)
 
+        // Wave-3 note: the extracted surface renders through resources, so
+        // the LazyColumn's composed window differs from the hardcoded-Arabic
+        // layout — the pricing form can sit below the fold. Scroll the LIST
+        // to the provider field first (lazy composition), then type.
+        composeTestRule.onNodeWithTag("budget_screen")
+            .performScrollToNode(hasTestTag("pricing_form_provider"))
         composeTestRule.onNodeWithTag("pricing_form_provider").performTextInput("prov")
         composeTestRule.onNodeWithTag("pricing_form_input_price").performScrollTo().performTextInput("1.50")
         composeTestRule.onNodeWithTag("pricing_form_output_price").performTextInput("3.00")

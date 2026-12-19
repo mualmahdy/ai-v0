@@ -11,6 +11,7 @@ import com.example.domain.core.project.DependencyRequirement
 import com.example.domain.core.project.DependencyStatus
 import com.example.domain.core.project.ProjectDependencyType
 import com.example.domain.core.rethrowIfCancellation
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.infrastructure.persistence.entities.ArtifactEntity
 import com.example.infrastructure.persistence.entities.ChatTimelineEventEntity
@@ -143,7 +144,7 @@ class ProjectPackageService(
         try {
             val project = projectDao.getProjectByIdForWorkspace(projectId, workspaceId)
                 ?: return@withContext TransferOutcome.Failure(
-                    "PROJECT_NOT_FOUND", "المشروع غير موجود في هذه المساحة.", true
+                    "PROJECT_NOT_FOUND", ServiceMessageCodec.encode("transfer_project_not_found"), true
                 )
             val root = fileStore.projectRoot(projectId)
             // CLOSURE §4.3: FILES ONLY — list() also yields DIRECTORY entries;
@@ -387,12 +388,19 @@ class ProjectPackageService(
             audit(AuditActions.PROJECT_EXPORTED, workspaceId, projectId, AuditResult.SUCCESS,
                 reason = "files=${files.size} turns=${turns.size} tasks=${tasks.size} artifacts=${artifacts.size}")
             TransferOutcome.Success(
-                "تم تصدير المشروع '${project.name}' (${files.size} ملفاً، ${turns.size} دورة، ${artifacts.size} مخرجاً).",
+                ServiceMessageCodec.encode(
+                    "transfer_export_success",
+                    listOf(project.name, files.size, turns.size, artifacts.size)
+                ),
                 importedFileCount = files.size
             )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            TransferOutcome.Failure("EXPORT_EXCEPTION", "فشل تصدير المشروع: ${e.message}", true)
+            TransferOutcome.Failure(
+                "EXPORT_EXCEPTION",
+                ServiceMessageCodec.encode("transfer_export_exception", listOf(e.message ?: "")),
+                true
+            )
         } finally {
             // A3 (CLOSURE FINAL STAGE §5/item 3): the caller-supplied
             // destination (a SAF stream on the UI path, a FileOutputStream
@@ -439,39 +447,58 @@ class ProjectPackageService(
                     val name = entry.name
                     if (!fileStore.validateZipEntryName(name)) {
                         return null to TransferFailureExt(
-                            "PATH_TRAVERSAL_DETECTED", "مدخل غير آمن في الحزمة: $name"
+                            "PATH_TRAVERSAL_DETECTED",
+                            ServiceMessageCodec.encode("transfer_unsafe_entry", listOf(name))
                         )
                     }
                     if (entries.size > limits.maxEntryCount) {
-                        return null to TransferFailureExt("ENTRY_COUNT_EXCEEDED", "عدد مدخلات الحزمة يتجاوز الحد.")
+                        return null to TransferFailureExt(
+                            "ENTRY_COUNT_EXCEEDED",
+                            ServiceMessageCodec.encode("transfer_entry_count_exceeded")
+                        )
                     }
                     val bytes = zis.readBytes()
                     if (bytes.size > limits.maxSingleEntryBytes) {
-                        return null to TransferFailureExt("ARCHIVE_TOO_LARGE", "مدخل يتجاوز الحد الأقصى.")
+                        return null to TransferFailureExt(
+                            "ARCHIVE_TOO_LARGE",
+                            ServiceMessageCodec.encode("transfer_entry_too_large")
+                        )
                     }
                     entries[name] = bytes
                 }
             }
             // --- Validate manifest ---
             val manifestBytes = entries[MANIFEST_ENTRY]
-                ?: return null to TransferFailureExt("MISSING_MANIFEST", "الحزمة لا تحتوي على manifest.json — ليست حزمة .aiv0project صالحة.")
+                ?: return null to TransferFailureExt(
+                    "MISSING_MANIFEST",
+                    ServiceMessageCodec.encode("transfer_missing_manifest")
+                )
             if (manifestBytes.size > limits.maxManifestBytes) {
-                return null to TransferFailureExt("ARCHIVE_TOO_LARGE", "manifest.json يتجاوز الحد.")
+                return null to TransferFailureExt(
+                    "ARCHIVE_TOO_LARGE",
+                    ServiceMessageCodec.encode("transfer_manifest_too_large")
+                )
             }
             val manifest = runCatching { JSONObject(manifestBytes.decodeToString()) }.getOrNull()
-                ?: return null to TransferFailureExt("INVALID_MANIFEST", "manifest.json غير صالح.")
+                ?: return null to TransferFailureExt(
+                    "INVALID_MANIFEST",
+                    ServiceMessageCodec.encode("transfer_invalid_manifest")
+                )
             val schemaVersion = manifest.optInt("packageSchemaVersion", -1)
             if (schemaVersion !in 1..PACKAGE_SCHEMA_VERSION) {
                 return null to TransferFailureExt(
                     "UNSUPPORTED_SCHEMA",
-                    "إصدار مخطط الحزمة ($schemaVersion) غير مدعوم (المدعوم: 1..$PACKAGE_SCHEMA_VERSION)."
+                    ServiceMessageCodec.encode(
+                        "transfer_unsupported_schema",
+                        listOf(schemaVersion, PACKAGE_SCHEMA_VERSION)
+                    )
                 )
             }
             val appId = manifest.optString("appId", "")
             if (appId.isNotBlank() && appId != APP_ID) {
                 return null to TransferFailureExt(
                     "INCOMPATIBLE_APP",
-                    "الحزمة من تطبيق مختلف ($appId) — غير متوافقة."
+                    ServiceMessageCodec.encode("transfer_incompatible_app", listOf(appId))
                 )
             }
             // --- v2+: canonical manifest digest ---
@@ -481,26 +508,32 @@ class ProjectPackageService(
                 if (expectedManifestSha.isBlank() || expectedManifestSha != sha256Of(manifestBytes)) {
                     return null to TransferFailureExt(
                         "MANIFEST_HASH_MISMATCH",
-                        "بصمة manifest.json لا تطابق — الحزمة عُدّلت أو تالفة."
+                        ServiceMessageCodec.encode("transfer_manifest_hash_mismatch")
                     )
                 }
             } else if (schemaVersion >= 2) {
                 return null to TransferFailureExt(
                     "MISSING_MANIFEST_DIGEST",
-                    "حزمة تصرّح بالإصدار $schemaVersion دون بصمة manifest.sha256 — مرفوضة."
+                    ServiceMessageCodec.encode("transfer_missing_manifest_digest", listOf(schemaVersion))
                 )
             }
             // --- Secret inclusion detection (defense in depth) ---
             if (!manifest.optBoolean("secretsExcluded", false)) {
                 return null to TransferFailureExt(
                     "SECRET_INCLUSION_DETECTED",
-                    "الحزمة لا تصرّح باستبعاد الأسرار — رفض الاستيراد بدل المخاطرة."
+                    ServiceMessageCodec.encode("transfer_secrets_not_excluded")
                 )
             }
             val projectBytes = entries[PROJECT_ENTRY]
-                ?: return null to TransferFailureExt("MISSING_PROJECT_JSON", "project.json مفقود.")
+                ?: return null to TransferFailureExt(
+                    "MISSING_PROJECT_JSON",
+                    ServiceMessageCodec.encode("transfer_missing_project_json")
+                )
             val project = runCatching { JSONObject(projectBytes.decodeToString()) }.getOrNull()
-                ?: return null to TransferFailureExt("INVALID_MANIFEST", "project.json غير صالح.")
+                ?: return null to TransferFailureExt(
+                    "INVALID_MANIFEST",
+                    ServiceMessageCodec.encode("transfer_invalid_project_json")
+                )
 
             // --- Files: unzip the nested zip + validate every entry name ---
             val filesZipBytes = entries[FILES_ENTRY] ?: ByteArray(0)
@@ -510,7 +543,7 @@ class ProjectPackageService(
                 if (expectedZipSha.isBlank() || sha256Of(filesZipBytes) != expectedZipSha.lowercase()) {
                     return null to TransferFailureExt(
                         "FILES_ZIP_HASH_MISMATCH",
-                        "بصمة files.zip لا تطابق — ملفات المشروع تالفة أو معدّلة."
+                        ServiceMessageCodec.encode("transfer_files_zip_hash_mismatch")
                     )
                 }
             }
@@ -522,14 +555,18 @@ class ProjectPackageService(
                         if (e.isDirectory) continue
                         if (!fileStore.validateZipEntryName(e.name)) {
                             return null to TransferFailureExt(
-                                "PATH_TRAVERSAL_DETECTED", "مسار غير آمن داخل ملفات الحزمة: ${e.name}"
+                                "PATH_TRAVERSAL_DETECTED",
+                                ServiceMessageCodec.encode("transfer_unsafe_path", listOf(e.name))
                             )
                         }
                         fileEntries[e.name] = inner.readBytes()
                     }
                 }
                 if (fileEntries.size > limits.maxEntryCount) {
-                    return null to TransferFailureExt("ENTRY_COUNT_EXCEEDED", "عدد الملفات يتجاوز الحد.")
+                    return null to TransferFailureExt(
+                        "ENTRY_COUNT_EXCEEDED",
+                        ServiceMessageCodec.encode("transfer_files_entry_count_exceeded")
+                    )
                 }
             }
             // --- Validate content hashes (every declared file must be present + match) ---
@@ -540,12 +577,16 @@ class ProjectPackageService(
                     val actualBytes = fileEntries[key]
                         ?: return null to TransferFailureExt(
                             "HASH_MISMATCH",
-                            "ملف مُصرّح به في الحزمة مفقود: $key — الحزمة تالفة."
+                            ServiceMessageCodec.encode(
+                                "transfer_declared_file_missing",
+                                listOf(key)
+                            )
                         )
                     val actual = sha256Of(actualBytes)
                     if (expected.isNotBlank() && !actual.equals(expected, ignoreCase = true)) {
                         return null to TransferFailureExt(
-                            "HASH_MISMATCH", "بصمة المحتوى لا تطابق لـ $key — الحزمة تالفة."
+                            "HASH_MISMATCH",
+                            ServiceMessageCodec.encode("transfer_content_hash_mismatch", listOf(key))
                         )
                     }
                 }
@@ -560,7 +601,10 @@ class ProjectPackageService(
                     } ?: -1
                     return if (declared != actual) TransferFailureExt(
                         "COUNT_CONTRACT_MISMATCH",
-                        "عدد $key المُصرّح به ($declared) لا يطابق المحتوى الفعلي ($actual) — الحزمة ناقصة."
+                        ServiceMessageCodec.encode(
+                            "transfer_count_contract_mismatch",
+                            listOf(key, declared, actual)
+                        )
                     ) else null
                 }
                 countEntry(KNOWLEDGE_ENTRY, "knowledgeCount")?.let { return null to it }
@@ -573,7 +617,10 @@ class ProjectPackageService(
                 if (declaredFiles >= 0 && declaredFiles != fileEntries.size) {
                     return null to TransferFailureExt(
                         "COUNT_CONTRACT_MISMATCH",
-                        "عدد الملفات المُصرّح به ($declaredFiles) لا يطابق المحتوى الفعلي (${fileEntries.size}) — الحزمة ناقصة."
+                        ServiceMessageCodec.encode(
+                            "transfer_file_count_contract_mismatch",
+                            listOf(declaredFiles, fileEntries.size)
+                        )
                     )
                 }
             }
@@ -590,7 +637,10 @@ class ProjectPackageService(
                 timeline, tasks, artifacts, dependencies
             ) to null
         } catch (e: Exception) {
-            return null to TransferFailureExt("ARCHIVE_CORRUPT", "الحزمة تالفة: ${e.message}")
+                return null to TransferFailureExt(
+                    "ARCHIVE_CORRUPT",
+                    ServiceMessageCodec.encode("transfer_archive_corrupt", listOf(e.message ?: ""))
+                )
         }
     }
 
@@ -624,7 +674,10 @@ class ProjectPackageService(
         // ---- READ + VALIDATE (destination untouched) ----
         val (parsed, failure) = readAndValidatePackage(packageStream)
         if (parsed == null || failure != null) {
-            return@withContext null to ImportReport.error(failure?.code ?: "ARCHIVE_CORRUPT", failure?.message ?: "حزمة غير صالحة.")
+            return@withContext null to ImportReport.error(
+                failure?.code ?: "ARCHIVE_CORRUPT",
+                failure?.message ?: ServiceMessageCodec.encode("transfer_invalid_package")
+            )
         }
 
         // ---- Name conflict resolution (before ANY write) ----
@@ -632,7 +685,10 @@ class ProjectPackageService(
         var finalName = baseName
         var replacedProjectId: Long? = null
         when (conflictPolicy) {
-            ImportConflictPolicy.CANCEL -> return@withContext null to ImportReport.error("CANCELLED", "أُلغي الاستيراد بناءً على سياسة التعارض.")
+            ImportConflictPolicy.CANCEL -> return@withContext null to ImportReport.error(
+                "CANCELLED",
+                ServiceMessageCodec.encode("transfer_import_cancelled")
+            )
             ImportConflictPolicy.ASK -> {
                 if (projectDao.countByNameForWorkspace(targetWorkspaceId, baseName) > 0) {
                     return@withContext null to ImportReport.conflict(baseName)
@@ -1100,7 +1156,10 @@ class ProjectPackageService(
                 finalRoot.deleteRecursively()
                 return@withContext null to ImportReport.error(
                     verifyFailure.code,
-                    "فشل التحقق بعد الاستيراد — أُلغي الاستيراد بالكامل ولم يتبقَّ أي حالة جزئية. (${verifyFailure.message})"
+                    ServiceMessageCodec.encode(
+                        "transfer_verify_failed",
+                        listOf(verifyFailure.message)
+                    )
                 )
             }
 
@@ -1111,7 +1170,10 @@ class ProjectPackageService(
             if (parsed.knowledge.length() > 0) {
                 if (ragPipeline == null) {
                     ragNotes.add(
-                        "لا يوجد مسار إعادة بناء المعرفة مهيأً — استُوردت ${parsed.knowledge.length()} مستنداً بمحتواها الكامل وبدون مقاطع فهرسة (سيُعاد التقسيم عند أول إضافة/تحليل)."
+                        ServiceMessageCodec.encode(
+                            "transfer_rag_unavailable",
+                            listOf(parsed.knowledge.length())
+                        )
                     )
                 } else {
                     val importedDocs = knowledgeDao.getProjectPrivateDocuments(newProjectId)
@@ -1135,7 +1197,12 @@ class ProjectPackageService(
                             reingestedDocuments++
                             reingestedChunks += chunkCount
                         } else {
-                            ragNotes.add("تعذر إعادة بناء مقاطع «${doc.title}»: $error")
+                            ragNotes.add(
+                                ServiceMessageCodec.encode(
+                                    "transfer_rag_rebuild_failed",
+                                    listOf(doc.title, error ?: "")
+                                )
+                            )
                         }
                     }
                 }
@@ -1170,7 +1237,10 @@ class ProjectPackageService(
             // partial destination state (staging is cleaned; the DB
             // transaction rolled back by Room on throw).
             stagingDir.deleteRecursively()
-            null to ImportReport.error("IMPORT_EXCEPTION", "فشل الاستيراد: ${e.message}")
+                null to ImportReport.error(
+                    "IMPORT_EXCEPTION",
+                    ServiceMessageCodec.encode("transfer_import_exception", listOf(e.message ?: ""))
+                )
         }
     }
 
@@ -1181,7 +1251,10 @@ class ProjectPackageService(
         parsed: ParsedPackage
     ): TransferFailureExt? {
         if (projectDao.getProjectByIdForWorkspace(projectId, targetWorkspaceId) == null) {
-            return TransferFailureExt("PROJECT_ROW_MISSING", "صف المشروع غير موجود بعد الاستيراد")
+        return TransferFailureExt(
+            "PROJECT_ROW_MISSING",
+            ServiceMessageCodec.encode("transfer_project_row_missing")
+        )
         }
         val expectedFiles = parsed.manifest.optInt("fileCount", -1)
         if (expectedFiles >= 0) {
@@ -1192,7 +1265,13 @@ class ProjectPackageService(
                 .filter { rel -> fileStore.stat(root, rel).let { it.exists && !it.isDirectory } }
                 .size
             if (actualFiles != expectedFiles) {
-                return TransferFailureExt("FILE_COUNT_MISMATCH", "ملفات على القرص=$actualFiles، المصرّح بها=$expectedFiles")
+        return TransferFailureExt(
+            "FILE_COUNT_MISMATCH",
+            ServiceMessageCodec.encode(
+                "transfer_verify_file_count_mismatch",
+                listOf(actualFiles, expectedFiles)
+            )
+        )
             }
             val hashes = parsed.manifest.optJSONObject("contentHashes")
             if (hashes != null) {
@@ -1201,25 +1280,31 @@ class ProjectPackageService(
                     if (expected.isNotBlank()) {
                         val actual = fileStore.hash(root, key)
                         if (actual == null || !actual.equals(expected, ignoreCase = true)) {
-                            return TransferFailureExt("FILE_HASH_MISMATCH", "بصمة الملف $key لا تطابق بعد الهبوط")
+        return TransferFailureExt(
+            "FILE_HASH_MISMATCH",
+            ServiceMessageCodec.encode("transfer_verify_file_hash_mismatch", listOf(key))
+        )
                         }
                     }
                 }
             }
         }
-        fun checkCount(expected: Int, actual: Int, label: String): TransferFailureExt? =
+        fun checkCount(expected: Int, actual: Int, key: String): TransferFailureExt? =
             if (expected >= 0 && expected != actual) {
-                TransferFailureExt("COUNT_MISMATCH", "$label: المصرّح به=$expected، الفعلي=$actual")
+                TransferFailureExt(
+                    "COUNT_MISMATCH",
+                    ServiceMessageCodec.encode(key, listOf(expected, actual))
+                )
             } else null
 
-        checkCount(parsed.manifest.optInt("knowledgeCount", -1), knowledgeDao.getProjectPrivateDocuments(projectId).size, "مستندات المعرفة")?.let { return it }
-        checkCount(parsed.manifest.optInt("sessionCount", -1), sessionDao.forProject(projectId).size, "الجلسات")?.let { return it }
-        checkCount(parsed.manifest.optInt("taskCount", -1), taskDao.getTasksForProject(projectId).size, "المهام")?.let { return it }
-        checkCount(parsed.manifest.optInt("artifactCount", -1), artifactDao.forProject(projectId, limit = 10_000).size, "المخرجات")?.let { return it }
+        checkCount(parsed.manifest.optInt("knowledgeCount", -1), knowledgeDao.getProjectPrivateDocuments(projectId).size, "transfer_count_knowledge")?.let { return it }
+        checkCount(parsed.manifest.optInt("sessionCount", -1), sessionDao.forProject(projectId).size, "transfer_count_sessions")?.let { return it }
+        checkCount(parsed.manifest.optInt("taskCount", -1), taskDao.getTasksForProject(projectId).size, "transfer_count_tasks")?.let { return it }
+        checkCount(parsed.manifest.optInt("artifactCount", -1), artifactDao.forProject(projectId, limit = 10_000).size, "transfer_count_artifacts")?.let { return it }
         val turns = parsed.manifest.optInt("turnCount", -1)
         if (turns >= 0) {
             val actualTurns = sessionDao.forProject(projectId).sumOf { turnDao.forSessionOnce(it.sessionId).size }
-            checkCount(turns, actualTurns, "دورات المحادثة")?.let { return it }
+            checkCount(turns, actualTurns, "transfer_count_turns")?.let { return it }
         }
         return null
     }
@@ -1254,7 +1339,11 @@ class ProjectPackageService(
         cloneName: String? = null
     ): Pair<Long?, TransferOutcome> = withContext(Dispatchers.IO) {
         val source = projectDao.getProjectByIdForWorkspace(sourceProjectId, sourceWorkspaceId)
-            ?: return@withContext null to TransferOutcome.Failure("PROJECT_NOT_FOUND", "المشروع المصدر غير موجود.", true)
+            ?: return@withContext null to TransferOutcome.Failure(
+                "PROJECT_NOT_FOUND",
+                ServiceMessageCodec.encode("transfer_source_project_not_found"),
+                true
+            )
         val name = cloneName ?: "${source.name} (نسخة)"
         var finalName = name
         var suffix = 1
@@ -1274,12 +1363,16 @@ class ProjectPackageService(
             desiredName = finalName
         )
         if (newId == null) {
-            return@withContext null to TransferOutcome.Failure("CLONE_FAILED", "فشل الاستنساخ: ${report.message}", true)
+            return@withContext null to TransferOutcome.Failure(
+                "CLONE_FAILED",
+                ServiceMessageCodec.encode("transfer_clone_failed", listOf(report.message)),
+                true
+            )
         }
         audit(AuditActions.PROJECT_CLONED, targetWorkspaceId, newId, AuditResult.SUCCESS,
             reason = "from=$sourceProjectId")
         newId to TransferOutcome.Success(
-            "تم استنساخ المشروع إلى '$finalName'.",
+            ServiceMessageCodec.encode("transfer_clone_success", listOf(finalName)),
             importedFileCount = (exportResult as TransferOutcome.Success).importedFileCount
         )
     }
@@ -1297,7 +1390,11 @@ class ProjectPackageService(
         targetWorkspaceId: String
     ): Pair<Long?, TransferOutcome> = withContext(Dispatchers.IO) {
         if (sourceWorkspaceId == targetWorkspaceId) {
-            return@withContext null to TransferOutcome.Failure("SAME_WORKSPACE", "المشروع موجود بالفعل في المساحة الهدف.", true)
+            return@withContext null to TransferOutcome.Failure(
+                "SAME_WORKSPACE",
+                ServiceMessageCodec.encode("transfer_same_workspace"),
+                true
+            )
         }
         // STAGE + TRANSFER + COMMIT + VERIFY (the import pipeline).
         val buffer = java.io.ByteArrayOutputStream()
@@ -1309,13 +1406,21 @@ class ProjectPackageService(
             conflictPolicy = ImportConflictPolicy.RENAME
         )
         if (newId == null) {
-            return@withContext null to TransferOutcome.Failure("MOVE_IMPORT_FAILED", "فشل نقل الاستيراد: ${report.message}", true)
+            return@withContext null to TransferOutcome.Failure(
+                "MOVE_IMPORT_FAILED",
+                ServiceMessageCodec.encode("transfer_move_import_failed", listOf(report.message)),
+                true
+            )
         }
         // DEEP VERIFY (§4.3): the full post-state was already verified inside
         // importProject (counts + hashes vs manifest, rollback on mismatch);
         // re-assert the project row landed in the target workspace.
         if (projectDao.getProjectByIdForWorkspace(newId, targetWorkspaceId) == null) {
-            return@withContext null to TransferOutcome.Failure("MOVE_VERIFY_FAILED", "تعذر التحقق من النقل — المصدر لم يُمس.", true)
+            return@withContext null to TransferOutcome.Failure(
+                "MOVE_VERIFY_FAILED",
+                ServiceMessageCodec.encode("transfer_move_verify_failed"),
+                true
+            )
         }
         // CLEANUP: full source cascade (DB first, then the sandbox root — a
         // row pointing at a deleted dir is worse than an orphan dir).
@@ -1323,7 +1428,9 @@ class ProjectPackageService(
         fileStore.projectRoot(sourceProjectId).deleteRecursively()
         audit(AuditActions.PROJECT_MOVED, targetWorkspaceId, newId, AuditResult.SUCCESS,
             reason = "verified move from=$sourceWorkspaceId/$sourceProjectId")
-        newId to TransferOutcome.Success("تم نقل المشروع والتحقق منه بنجاح (هوية جديدة في المساحة الهدف).")
+        newId to TransferOutcome.Success(
+            ServiceMessageCodec.encode("transfer_move_success")
+        )
     }
 
     // ==================================================================
@@ -1400,15 +1507,27 @@ class ProjectPackageService(
     ): Pair<Long?, TransferOutcome> = withContext(Dispatchers.IO) {
         val snapshot = runCatching { snapshotDao.byId(snapshotId) }.getOrNull()
         if (snapshot == null) {
-            return@withContext null to TransferOutcome.Failure("SNAPSHOT_NOT_FOUND", "لا توجد لقطة بهذا المعرف.", true)
+            return@withContext null to TransferOutcome.Failure(
+                "SNAPSHOT_NOT_FOUND",
+                ServiceMessageCodec.encode("transfer_snapshot_not_found"),
+                true
+            )
         }
         val payloadFile = File(File(fileStore.projectRoot(0).parentFile, SNAPSHOT_DIR), "$snapshotId.aiv0project")
         if (!payloadFile.exists()) {
-            return@withContext null to TransferOutcome.Failure("SNAPSHOT_PAYLOAD_MISSING", "حمولة اللقطة غير موجودة على القرص.", true)
+            return@withContext null to TransferOutcome.Failure(
+                "SNAPSHOT_PAYLOAD_MISSING",
+                ServiceMessageCodec.encode("transfer_snapshot_payload_missing"),
+                true
+            )
         }
         val bytes = payloadFile.readBytes()
         if (sha256Of(bytes) != snapshot.contentHash) {
-            return@withContext null to TransferOutcome.Failure("SNAPSHOT_HASH_MISMATCH", "بصمة اللقطة لا تطابق الحمولة — رفض الاستعادة.", true)
+            return@withContext null to TransferOutcome.Failure(
+                "SNAPSHOT_HASH_MISMATCH",
+                ServiceMessageCodec.encode("transfer_snapshot_hash_mismatch"),
+                true
+            )
         }
         val currentProject = projectDao.getProjectByIdForWorkspace(snapshot.projectId, snapshot.workspaceId)
         val (newId, report) = importProject(
@@ -1418,7 +1537,11 @@ class ProjectPackageService(
             desiredName = currentProject?.name ?: "مشروع مستعاد"
         )
         if (newId == null) {
-            return@withContext null to TransferOutcome.Failure("SNAPSHOT_RESTORE_IMPORT_FAILED", "فشل استيراد اللقطة: ${report.message}", true)
+            return@withContext null to TransferOutcome.Failure(
+                "SNAPSHOT_RESTORE_IMPORT_FAILED",
+                ServiceMessageCodec.encode("transfer_snapshot_restore_failed", listOf(report.message)),
+                true
+            )
         }
         // Only now remove the CURRENT (pre-restore) project — full cascade.
         if (currentProject != null && currentProject.id != newId) {
@@ -1427,7 +1550,9 @@ class ProjectPackageService(
         }
         audit(AuditActions.SNAPSHOT_CREATED, snapshot.workspaceId, newId, AuditResult.SUCCESS,
             reason = "restored from=$snapshotId replacing=${currentProject?.id}")
-        newId to TransferOutcome.Success("تمت استعادة اللقطة «${snapshot.label}» كمشروع كامل.")
+        newId to TransferOutcome.Success(
+            ServiceMessageCodec.encode("transfer_snapshot_restore_success", listOf(snapshot.label))
+        )
     }
 
     // ------------------------------------------------------------------
@@ -1464,7 +1589,8 @@ class ProjectPackageService(
                     dependencyType = type,
                     key = key,
                     detail = if (severity == ImportCompatibilityReport.Severity.COMPATIBLE)
-                        "المورد متوفر في هذا الجهاز." else "المورد غير متوفر محلياً — سيعمل المشروع بحالة منقوصة.",
+                        ServiceMessageCodec.encode("transfer_compat_available")
+                    else ServiceMessageCodec.encode("transfer_compat_missing"),
                     status = if (severity == ImportCompatibilityReport.Severity.COMPATIBLE)
                         DependencyStatus.RESOLVED else DependencyStatus.MISSING
                 )
@@ -1518,7 +1644,7 @@ class ProjectPackageService(
             fun error(code: String, message: String) = ImportReport(false, "[$code] $message")
             fun conflict(name: String) = ImportReport(
                 false,
-                "CONFLICT: يوجد مشروع بهذا الاسم '$name' — اختر سياسة تعارض (إعادة تسمية/استبدال/دمج/تخطي) أو ألغِ.",
+                "CONFLICT: " + ServiceMessageCodec.encode("transfer_conflict", listOf(name)),
                 conflictName = name
             )
             fun success(
@@ -1529,7 +1655,7 @@ class ProjectPackageService(
                 degradedNotes: List<String> = emptyList(),
                 remappedIds: Int = 0, reboundReferences: Int = 0, droppedReferences: Int = 0
             ) = ImportReport(
-                true, "تم استيراد المشروع '$name'.", importedFiles = files, compatibility = compat,
+                true, ServiceMessageCodec.encode("transfer_import_success", listOf(name)),
                 importedSessions = importedSessions, importedTurns = importedTurns,
                 importedKnowledge = importedKnowledge, importedTasks = importedTasks,
                 importedArtifacts = importedArtifacts, reingestedDocuments = reingestedDocuments,

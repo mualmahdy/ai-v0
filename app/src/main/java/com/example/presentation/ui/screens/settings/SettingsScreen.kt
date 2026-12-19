@@ -71,6 +71,7 @@ import com.example.domain.core.network.NetworkPolicy
 import com.example.domain.core.security.applock.AppLockMode
 import com.example.domain.core.security.applock.AppLockTimeout
 import com.example.domain.core.task.AutonomyPolicy
+import com.example.domain.core.ui.AppLanguagePreference
 import com.example.domain.core.ui.ThemeMode
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.presentation.ui.components.InfoRow
@@ -101,7 +102,10 @@ import com.example.presentation.viewmodel.SettingsViewModel
  *    Stage-7 BudgetScreen) and the governance observatory.
  *
  * The honesty rule is unchanged: categories with NO real capability (account,
- * language, data) still render honest notes — never fabricated toggles.
+ * data) still render honest notes — never fabricated toggles. PHASE 3
+ * (D-16/OD-05) converted the LANGUAGE category from its superseded honest
+ * note («العربية فقط») to the REAL three-option picker (system default /
+ * العربية / English) over the per-API language mechanism.
  * All category testTags are pinned (SettingsCategoriesTest).
  */
 @Composable
@@ -144,6 +148,14 @@ fun SettingsScreen(
      */
     navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
     onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
+    /**
+     * PHASE 3 (D-16 / OD-05): the app language POLICY (value + lambda —
+     * the theme/navigation pattern; the Activity owns the process-owned
+     * store AND the per-API application controller, this surface reads
+     * and writes the policy only).
+     */
+    appLanguagePreference: AppLanguagePreference = AppLanguagePreference.SYSTEM,
+    onAppLanguagePreference: (AppLanguagePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -185,7 +197,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.AccountCircle,
                     title = stringResource(R.string.settings_cat_account),
-                    summary = "تطبيق محلي بلا حسابات",
+                    summary = stringResource(R.string.set_account_summary),
                     tag = "settings_cat_account",
                     expanded = expandedCategory == "account",
                     onToggle = { expandedCategory = if (expandedCategory == "account") null else "account" }
@@ -201,8 +213,12 @@ fun SettingsScreen(
                     icon = Icons.Default.Security,
                     title = stringResource(R.string.settings_cat_privacy),
                     summary = if (lockPolicy?.enabled == true) {
-                        "قفل التطبيق مفعّل (${if (lockPolicy.mode == AppLockMode.IMMEDIATE) "فوري" else "بعد مهلة"}) • " +
-                            stringResource(R.string.settings_cat_privacy_lock_summary)
+                        stringResource(
+                            R.string.set_lock_enabled_prefix,
+                            if (lockPolicy.mode == AppLockMode.IMMEDIATE) {
+                                stringResource(R.string.set_lock_mode_immediate_short)
+                            } else stringResource(R.string.set_lock_mode_timeout_short)
+                        ) + stringResource(R.string.settings_cat_privacy_lock_summary)
                     } else {
                         stringResource(R.string.settings_cat_privacy_lock_summary)
                     },
@@ -226,7 +242,7 @@ fun SettingsScreen(
                         // The device's honest authentication capability.
                         when {
                             !appLockState.initialized -> Text(
-                                "جارٍ تحميل سياسة القفل…",
+                                stringResource(R.string.set_lock_loading),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -260,11 +276,11 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "تفعيل قفل التطبيق",
+                                    text = stringResource(R.string.set_lock_enable_title),
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    text = "يطلب المصادقة عند العودة إلى التطبيق وفق النمط المختار أدناه",
+                                    text = stringResource(R.string.set_lock_enable_hint),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -280,14 +296,14 @@ fun SettingsScreen(
                         // Mode selection (only meaningful while enabled).
                         SettingsRadioRow(
                             label = stringResource(R.string.settings_cat_privacy_lock_mode_immediate),
-                            hint = "سلوك التطبيقات المصرفية — أي خروج من التطبيق ثم العودة يطلب المصادقة",
+                            hint = stringResource(R.string.set_lock_immediate_hint),
                             selected = lockPolicy?.mode == AppLockMode.IMMEDIATE,
                             enabled = lockPolicy?.enabled == true,
                             tag = "radio_lock_immediate"
                         ) { appLockViewModel.setMode(AppLockMode.IMMEDIATE) }
                         SettingsRadioRow(
                             label = stringResource(R.string.settings_cat_privacy_lock_mode_timeout),
-                            hint = "يبقى مفتوحاً إذا عدت قبل انقضاء المهلة",
+                            hint = stringResource(R.string.set_lock_timeout_hint),
                             selected = lockPolicy?.mode == AppLockMode.AFTER_TIMEOUT,
                             enabled = lockPolicy?.enabled == true,
                             tag = "radio_lock_timeout"
@@ -378,7 +394,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Palette,
                     title = stringResource(R.string.settings_cat_appearance),
-                    summary = "وضع العرض: $themeSummary",
+                    summary = stringResource(R.string.set_theme_mode_summary, themeSummary),
                     tag = "settings_cat_appearance",
                     expanded = expandedCategory == "appearance",
                     onToggle = { expandedCategory = if (expandedCategory == "appearance") null else "appearance" }
@@ -391,21 +407,21 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                     SettingsRadioRow(
                         label = stringResource(R.string.settings_cat_appearance_theme_system),
-                        hint = "يتبع إعداد النظام تلقائياً ويتغير فور تغيّره",
+                        hint = stringResource(R.string.set_theme_system_hint),
                         selected = themeMode == ThemeMode.SYSTEM,
                         tag = "radio_theme_system",
                         onClick = { onThemeMode(ThemeMode.SYSTEM) }
                     )
                     SettingsRadioRow(
                         label = stringResource(R.string.settings_cat_appearance_theme_light),
-                        hint = "لوحة فاتحة ثابتة مهما كان إعداد النظام",
+                        hint = stringResource(R.string.set_theme_light_hint),
                         selected = themeMode == ThemeMode.LIGHT,
                         tag = "radio_theme_light",
                         onClick = { onThemeMode(ThemeMode.LIGHT) }
                     )
                     SettingsRadioRow(
                         label = stringResource(R.string.settings_cat_appearance_theme_dark),
-                        hint = "لوحة داكنة ثابتة — ألطف للعين في الإضاءة المنخفضة",
+                        hint = stringResource(R.string.set_theme_dark_hint),
                         selected = themeMode == ThemeMode.DARK,
                         tag = "radio_theme_dark",
                         onClick = { onThemeMode(ThemeMode.DARK) }
@@ -426,7 +442,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Navigation,
                     title = stringResource(R.string.settings_cat_navigation),
-                    summary = "نمط التنقل: $modeSummary",
+                    summary = stringResource(R.string.set_nav_mode_summary, modeSummary),
                     tag = "settings_cat_navigation",
                     expanded = expandedCategory == "navigation",
                     onToggle = { expandedCategory = if (expandedCategory == "navigation") null else "navigation" }
@@ -565,17 +581,67 @@ fun SettingsScreen(
                 }
             }
 
-            // ===================== 4. Language & accessibility =====================
+            // ===================== 4. Language (REAL: the Phase-3 picker, D-16/OD-05) =====================
             item {
+                // The current selection's own label (العربية / English
+                // render as their own names in BOTH locales — the endonym
+                // rule; System renders its own localized label).
+                val currentLanguageLabel = when (appLanguagePreference) {
+                    AppLanguagePreference.SYSTEM -> stringResource(R.string.settings_language_system)
+                    AppLanguagePreference.ARABIC -> stringResource(R.string.settings_language_arabic)
+                    AppLanguagePreference.ENGLISH -> stringResource(R.string.settings_language_english)
+                }
                 SettingsCategory(
                     icon = Icons.Default.Language,
                     title = stringResource(R.string.settings_cat_language),
-                    summary = "العربية فقط • RTL مثبّت",
+                    summary = stringResource(R.string.settings_language_current, currentLanguageLabel),
                     tag = "settings_cat_language",
                     expanded = expandedCategory == "language",
                     onToggle = { expandedCategory = if (expandedCategory == "language") null else "language" }
                 ) {
-                    HonestNote(text = stringResource(R.string.settings_cat_language_body))
+                    // PHASE 3 (D-16 / OD-05): the REAL three-option picker
+                    // over the per-API language mechanism. This category's
+                    // former honest note («العربية فقط • RTL مثبّت») was
+                    // superseded by the shipped bilingual capability — the
+                    // strings live in strings_phase3 in BOTH locales with
+                    // full parity; the write flows through the value+lambda
+                    // policy seam (the Activity applies it through the
+                    // controller: framework per-app locales on 33+, the
+                    // documented compat path on 24–32 — both preserve the
+                    // choice and keep the session/project/workspace/path).
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_system),
+                        hint = stringResource(R.string.settings_language_system_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.SYSTEM,
+                        tag = "radio_language_system",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.SYSTEM) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_arabic),
+                        hint = stringResource(R.string.settings_language_arabic_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.ARABIC,
+                        tag = "radio_language_arabic",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.ARABIC) }
+                    )
+                    SettingsRadioRow(
+                        label = stringResource(R.string.settings_language_english),
+                        hint = stringResource(R.string.settings_language_english_desc),
+                        selected = appLanguagePreference == AppLanguagePreference.ENGLISH,
+                        tag = "radio_language_english",
+                        onClick = { onAppLanguagePreference(AppLanguagePreference.ENGLISH) }
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language_switch_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 
@@ -584,23 +650,24 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Psychology,
                     title = stringResource(R.string.settings_cat_chat_ai),
-                    summary = "سياسات الشبكة والاستقلالية والنموذج الدلالي",
+                    summary = stringResource(R.string.set_chat_ai_summary),
                     tag = "settings_cat_chat_ai",
                     expanded = expandedCategory == "chat_ai",
                     onToggle = { expandedCategory = if (expandedCategory == "chat_ai") null else "chat_ai" }
                 ) {
                     PolicyGroupHeader(
                         icon = Icons.Default.Language,
-                        title = "سياسة الشبكة للجلسة"
+                        title = stringResource(R.string.set_policy_network_title)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     NetworkPolicy.entries.forEach { policy ->
                         PolicyOptionRow(
                             label = policy.displayName,
                             hint = when {
-                                !policy.allowsCloud -> "لا اتصال بأي مزود سحابي — محلي فقط"
-                                policy == NetworkPolicy.CLOUD_FIRST -> "يُفضَّل السحابي عند توفره"
-                                else -> "محلي أولاً ثم السحابي عند الحاجة"
+                                !policy.allowsCloud -> stringResource(R.string.set_policy_offline_hint)
+                                policy == NetworkPolicy.CLOUD_FIRST ->
+                                    stringResource(R.string.set_policy_cloud_hint)
+                                else -> stringResource(R.string.set_policy_local_hint)
                             },
                             selected = sessionNetworkPolicy == policy,
                             onClick = { onSessionNetworkPolicy(policy) }
@@ -609,7 +676,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     PolicyGroupHeader(
                         icon = Icons.Default.Security,
-                        title = "سياسة الاستقلالية (المساحة)"
+                        title = stringResource(R.string.set_policy_autonomy_title)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     AutonomyPolicy.entries.forEach { policy ->
@@ -623,15 +690,24 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     PolicyGroupHeader(
                         icon = Icons.Default.Psychology,
-                        title = "النموذج الدلالي المحلي"
+                        title = stringResource(R.string.set_policy_semantic_title)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("الحالة: ", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            stringResource(R.string.set_semantic_status_label),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
                         if (semanticModelReady) {
-                            StatusBadge("جاهز", MaterialTheme.colorScheme.tertiary)
+                            StatusBadge(
+                                stringResource(R.string.set_semantic_ready),
+                                MaterialTheme.colorScheme.tertiary
+                            )
                         } else {
-                            StatusBadge("غير مُجهّز", MaterialTheme.colorScheme.secondary)
+                            StatusBadge(
+                                stringResource(R.string.set_semantic_not_ready),
+                                MaterialTheme.colorScheme.secondary
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -647,9 +723,12 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("جاري التجهيز…")
+                            Text(stringResource(R.string.set_semantic_provisioning))
                         } else {
-                            Text(if (semanticModelReady) "النموذج جاهز" else "تجهيز النموذج (~23MB)")
+                            Text(
+                                if (semanticModelReady) stringResource(R.string.set_semantic_ready_action)
+                                else stringResource(R.string.set_semantic_provision_action)
+                            )
                         }
                     }
                 }
@@ -660,7 +739,11 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Workspaces,
                     title = stringResource(R.string.settings_cat_workspace),
-                    summary = "${allWorkspaces.size} مساحة • النشطة: ${activeWorkspace?.name ?: "—"}",
+                    summary = stringResource(
+                        R.string.set_workspace_summary,
+                        allWorkspaces.size,
+                        activeWorkspace?.name ?: "—"
+                    ),
                     tag = "settings_cat_workspace",
                     expanded = expandedCategory == "workspace",
                     onToggle = { expandedCategory = if (expandedCategory == "workspace") null else "workspace" },
@@ -668,7 +751,7 @@ fun SettingsScreen(
                         TextButton(onClick = { createWorkspaceOpen = true }) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("جديدة")
+                            Text(stringResource(R.string.set_workspace_new))
                         }
                     }
                 ) {
@@ -679,7 +762,12 @@ fun SettingsScreen(
                                 workspaceName = workspace.name,
                                 workspaceDescription = workspace.description,
                                 networkPolicyLabel = workspace.networkPolicy.displayName.substringBefore(" ("),
-                                projectLabel = if (workspace.activeProjectId > 0) "معرّف #${workspace.activeProjectId}" else "لا مشروع مرتبط",
+                                projectLabel = if (workspace.activeProjectId > 0) {
+                                    stringResource(
+                                        R.string.set_workspace_project_id,
+                                        workspace.activeProjectId
+                                    )
+                                } else stringResource(R.string.set_workspace_no_project),
                                 isActive = isActive,
                                 isSwitching = isActive.not() && settingsState.isSwitchingWorkspace,
                                 onClick = { settingsViewModel.switchWorkspace(workspace.id) }
@@ -694,13 +782,13 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Language,
                     title = stringResource(R.string.settings_cat_network),
-                    summary = "سياسة الخروج المحفوظة لمساحة العمل النشطة",
+                    summary = stringResource(R.string.set_network_summary),
                     tag = "settings_cat_network",
                     expanded = expandedCategory == "network",
                     onToggle = { expandedCategory = if (expandedCategory == "network") null else "network" }
                 ) {
                     Text(
-                        text = "سياسة شبكة مساحة العمل النشطة (تُحفَظ دائماً)",
+                        text = stringResource(R.string.set_network_policy_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -708,7 +796,7 @@ fun SettingsScreen(
                     NetworkPolicy.entries.forEach { policy ->
                         PolicyOptionRow(
                             label = policy.displayName,
-                            hint = "محفوظة في عمود مساحة العمل — تحكم كل عملاء الخروج",
+                            hint = stringResource(R.string.set_network_policy_hint),
                             selected = activeWorkspace?.networkPolicy == policy,
                             onClick = { settingsViewModel.updateWorkspaceNetworkPolicy(policy) }
                         )
@@ -721,7 +809,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.AttachMoney,
                     title = stringResource(R.string.settings_cat_budget),
-                    summary = "الدفتر والحجوزات والتكلفة لكل مزوّد",
+                    summary = stringResource(R.string.set_budget_summary),
                     tag = "settings_cat_budget",
                     expanded = expandedCategory == "budget",
                     onToggle = { expandedCategory = if (expandedCategory == "budget") null else "budget" }
@@ -743,7 +831,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Dns,
                     title = stringResource(R.string.settings_cat_providers),
-                    summary = "ربط المزوّدين والموارد المفعّلة",
+                    summary = stringResource(R.string.set_providers_summary),
                     tag = "settings_cat_providers",
                     expanded = expandedCategory == "providers",
                     onToggle = { expandedCategory = if (expandedCategory == "providers") null else "providers" }
@@ -761,7 +849,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Construction,
                     title = stringResource(R.string.settings_cat_tools),
-                    summary = "MCP والمهارات والإضافات",
+                    summary = stringResource(R.string.set_tools_summary),
                     tag = "settings_cat_tools",
                     expanded = expandedCategory == "tools",
                     onToggle = { expandedCategory = if (expandedCategory == "tools") null else "tools" }
@@ -779,7 +867,7 @@ fun SettingsScreen(
                 SettingsCategory(
                     icon = Icons.Default.Download,
                     title = stringResource(R.string.settings_cat_data),
-                    summary = "محلي بالكامل — لا سحاب",
+                    summary = stringResource(R.string.set_data_summary),
                     tag = "settings_cat_data",
                     expanded = expandedCategory == "data",
                     onToggle = { expandedCategory = if (expandedCategory == "data") null else "data" }
@@ -798,22 +886,41 @@ fun SettingsScreen(
                     expanded = expandedCategory == "about",
                     onToggle = { expandedCategory = if (expandedCategory == "about") null else "about" }
                 ) {
-                    InfoRow(label = "التطبيق", value = "AI-V0 Ultimate")
-                    InfoRow(label = "الهوية", value = "مساحة عمل ذكية ذاتية متعددة الوكلاء")
-                    InfoRow(label = "المعمارية", value = "Clean Architecture (Domain / Application / Ports / Infrastructure)")
+                    InfoRow(
+                        label = stringResource(R.string.set_about_app_label),
+                        value = "AI-V0 Ultimate"
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.set_about_identity_label),
+                        value = stringResource(R.string.set_about_identity_value)
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.set_about_architecture_label),
+                        value = "Clean Architecture (Domain / Application / Ports / Infrastructure)"
+                    )
                     // TRUTH FIX (ADR-6 slice 1): reads the single source of
                     // truth — the card previously hardcoded "Room v12" while
                     // the database had already reached v17.
-                    InfoRow(label = "قاعدة البيانات", value = "Room v${AppDatabase.SCHEMA_VERSION} — كل حالة حقيقية قابلة للتحقق")
-                    InfoRow(label = "الخصوصية", value = if (screenshotProtection) "حماية لقطات الشاشة مفعّلة (قابلة للتعطيل من الخصوصية)" else "حماية لقطات الشاشة معطّلة (من الخصوصية)")
                     InfoRow(
-                        label = "المحرك",
-                        value = "حلقة قرار CBR-MDP + بوابات أمن وقدرة وميزانية قبل كل فعل"
+                        label = stringResource(R.string.set_about_database_label),
+                        value = stringResource(
+                            R.string.set_about_database_value,
+                            AppDatabase.SCHEMA_VERSION
+                        )
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.set_about_privacy_label),
+                        value = if (screenshotProtection) {
+                            stringResource(R.string.set_about_privacy_on)
+                        } else stringResource(R.string.set_about_privacy_off)
+                    )
+                    InfoRow(
+                        label = stringResource(R.string.set_about_engine_label),
+                        value = stringResource(R.string.set_about_engine_value)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "مبدأ الصدق: كل حالة غير معروفة تُعرض كـ «غير معروف» ولا تُفبرك أبداً؛ " +
-                            "التعذّر يُعرض بسببه الحقيقي.",
+                        text = stringResource(R.string.set_about_honesty_principle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -912,7 +1019,9 @@ private fun SettingsCategory(
             }
             Icon(
                 imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (expanded) "إخفاء القسم" else "إظهار القسم",
+                contentDescription = if (expanded) {
+                    stringResource(R.string.set_section_hide)
+                } else stringResource(R.string.set_section_show),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -1097,7 +1206,11 @@ private fun WorkspaceCard(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     if (isActive) {
-                        StatusBadge("النشطة", MaterialTheme.colorScheme.primary, filled = false)
+                        StatusBadge(
+                            stringResource(R.string.set_workspace_active_badge),
+                            MaterialTheme.colorScheme.primary,
+                            filled = false
+                        )
                     } else if (isSwitching) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(14.dp),
@@ -1176,20 +1289,20 @@ private fun CreateWorkspaceSettingsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("مساحة عمل جديدة", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.set_workspace_dialog_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("الاسم") },
+                    label = { Text(stringResource(R.string.set_workspace_dialog_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("الوصف (اختياري)") },
+                    label = { Text(stringResource(R.string.shell_dialog_workspace_desc_label)) },
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1198,8 +1311,10 @@ private fun CreateWorkspaceSettingsDialog(
             TextButton(
                 onClick = { onConfirm(name.trim(), description.trim()) },
                 enabled = name.isNotBlank()
-            ) { Text("إنشاء", fontWeight = FontWeight.Bold) }
+            ) { Text(stringResource(R.string.action_create), fontWeight = FontWeight.Bold) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
     )
 }

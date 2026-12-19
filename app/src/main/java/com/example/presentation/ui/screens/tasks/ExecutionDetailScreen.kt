@@ -40,14 +40,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.application.execution.ExecutionInspectionService
+import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.displayMicroCurrency
 import com.example.presentation.viewmodel.ExecutionDetailViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ============================================================================
@@ -89,16 +90,16 @@ fun ExecutionDetailScreen(
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("btn_execution_detail_back")) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "رجوع")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.exd_cd_back))
             }
             Text(
-                text = "مركز التنفيذ",
+                text = stringResource(R.string.exd_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
             IconButton(onClick = viewModel::refresh, modifier = Modifier.testTag("btn_execution_detail_refresh")) {
-                Icon(Icons.Default.Refresh, contentDescription = "تحديث")
+                Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.exd_cd_refresh))
             }
         }
 
@@ -111,13 +112,13 @@ fun ExecutionDetailScreen(
             ) {
                 CircularProgressIndicator()
                 Spacer(modifier = Modifier.height(12.dp))
-                Text("جارٍ تحميل سجل التنفيذ…", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.exd_loading), style = MaterialTheme.typography.bodyMedium)
             }
 
             state.notFound -> HonestMessageCard(
                 icon = { Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                title = "لم يُعثر على المهمة",
-                body = "لا يوجد سجل مهمة بهذا المعرّف — ربما حُذفت أو لم تُنشأ قط."
+                title = stringResource(R.string.exd_not_found_title),
+                body = stringResource(R.string.exd_not_found_body)
             )
 
             else -> state.snapshot?.let { snap ->
@@ -161,7 +162,8 @@ fun ExecutionDetailScreen(
                         )
                     } else {
                         Text(
-                            text = preview.unavailableReason ?: "غير متاح.",
+                            text = preview.unavailableReason
+                                ?: stringResource(R.string.exd_preview_unavailable),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -169,7 +171,7 @@ fun ExecutionDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = viewModel::dismissPreview) { Text("إغلاق") }
+                TextButton(onClick = viewModel::dismissPreview) { Text(stringResource(R.string.exd_close)) }
             }
         )
     }
@@ -183,8 +185,8 @@ fun ExecutionDetailScreen(
 fun ExecutionDetailNotFound(modifier: Modifier = Modifier) {
     HonestMessageCard(
         icon = { Icon(Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-        title = "معرّف تنفيذ غير صالح",
-        body = "وصلت إلى مركز التنفيذ بلا معرّف مهمة صالح — ارجع واختر مهمة من لوحة المهام."
+        title = stringResource(R.string.exd_invalid_id_title),
+        body = stringResource(R.string.exd_invalid_id_body)
     )
 }
 
@@ -215,26 +217,26 @@ private fun IdentityCard(
             )
         }
         Spacer(modifier = Modifier.height(6.dp))
-        KeyValueRow("معرّف التنفيذ", snap.executionId ?: "غير معروف (سياق قديم)")
-        KeyValueRow("معرّف المهمة", snap.task.id)
-        KeyValueRow("الحالة", taskStateLabel(snap.task.lifecycleState))
+        KeyValueRow(stringResource(R.string.exd_id_execution), snap.executionId ?: stringResource(R.string.exd_id_unknown_legacy))
+        KeyValueRow(stringResource(R.string.exd_id_task), snap.task.id)
+        KeyValueRow(stringResource(R.string.exd_state), taskStateLabel(snap.task.lifecycleState))
         KeyValueRow(
-            "محاولة",
-            snap.context?.attempt?.toString() ?: "غير معروفة"
+            stringResource(R.string.exd_attempt),
+            snap.context?.attempt?.toString() ?: stringResource(R.string.exd_attempt_unknown)
         )
-        KeyValueRow("بدأ", formatTime(snap.context?.startedAtEpochMs ?: snap.task.createdAtEpochMs))
+        KeyValueRow(stringResource(R.string.exd_started), formatTime(snap.context?.startedAtEpochMs ?: snap.task.createdAtEpochMs))
         if (snap.task.isDegraded) {
-            KeyValueRow("متدهورة", snap.task.degradedReason ?: "سبب غير مسجل")
+            KeyValueRow(stringResource(R.string.exd_degraded), snap.task.degradedReason ?: stringResource(R.string.exd_degraded_reason_missing))
         }
-        snap.task.errorMessage?.let { KeyValueRow("خطأ", it) }
+        snap.task.errorMessage?.let { KeyValueRow(stringResource(R.string.exd_error), it) }
         KeyValueRow(
-            "الوكيل",
+            stringResource(R.string.exd_agent),
             listOfNotNull(snap.agentName, snap.agentRole).joinToString(" · ")
-                .ifBlank { "غير معروف" }
+                .ifBlank { stringResource(R.string.value_unknown) }
         )
         KeyValueRow(
-            "النموذج",
-            snap.context?.modelId ?: snap.task.assignedModelId ?: "غير مسجل"
+            stringResource(R.string.exd_model),
+            snap.context?.modelId ?: snap.task.assignedModelId ?: stringResource(R.string.exd_not_registered)
         )
         state.message?.let { message ->
             Spacer(modifier = Modifier.height(6.dp))
@@ -254,7 +256,7 @@ private fun IdentityCard(
                             .weight(1f)
                             .testTag("execution_detail_message")
                     )
-                    TextButton(onClick = viewModel::dismissMessage) { Text("إخفاء") }
+                    TextButton(onClick = viewModel::dismissMessage) { Text(stringResource(R.string.exd_hide)) }
                 }
             }
         }
@@ -285,7 +287,7 @@ private fun ControlCard(
                         color = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
-                    Text("استئناف")
+                    Text(stringResource(R.string.exd_resume))
                 }
             }
             OutlinedButton(
@@ -297,15 +299,15 @@ private fun ControlCard(
             ) {
                 Icon(Icons.Default.Stop, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("إلغاء")
+                Text(stringResource(R.string.action_cancel))
             }
         }
         Spacer(modifier = Modifier.height(4.dp))
         val hint = when {
-            state.isLive -> "التنفيذ حي الآن — الإلغاء متاح والاستئناف معطّل حتى توقفه."
-            state.canResume -> "الاستئناف يعيد التشغيل من آخر نقطة تحقق محفوظة (محاولة جديدة، بدون إعادة تنفيذ الخطوات المكتملة)."
+            state.isLive -> stringResource(R.string.exd_hint_live)
+            state.canResume -> stringResource(R.string.exd_hint_resume)
             state.snapshot != null && !state.canResume ->
-                "لا يوجد استئناف لهذه الحالة (${taskStateLabel(state.snapshot.task.lifecycleState)}) — لا إجراء بلا عملية خلفية حقيقية."
+                stringResource(R.string.exd_hint_no_resume, taskStateLabel(state.snapshot.task.lifecycleState))
             else -> ""
         }
         if (hint.isNotBlank()) {
@@ -329,14 +331,14 @@ private fun LiveCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "التنفيذ حي الآن",
+                text = stringResource(R.string.exd_live_now),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
             )
         }
-        KeyValueRow("بدأ التشغيل الحي", formatTime(snap.liveHandle?.startedAtEpochMs))
-        KeyValueRow("مساحة العمل", snap.liveHandle?.workspaceId ?: snap.task.workspaceId ?: "غير منسوبة")
+        KeyValueRow(stringResource(R.string.exd_live_started), formatTime(snap.liveHandle?.startedAtEpochMs))
+        KeyValueRow(stringResource(R.string.exd_workspace), snap.liveHandle?.workspaceId ?: snap.task.workspaceId ?: stringResource(R.string.exd_workspace_unattributed))
     }
 }
 
@@ -346,11 +348,11 @@ private fun SourceCard(
     onOpenSession: (String) -> Unit
 ) {
     SectionCard(testTag = "execution_source_card") {
-        SectionLabel("المصدر")
-        KeyValueRow("مساحة العمل", snap.context?.workspaceId ?: snap.task.workspaceId ?: "غير معروفة")
-        KeyValueRow("المشروع", snap.projectName ?: "غير منسوب لمشروع")
+        SectionLabel(stringResource(R.string.exd_source))
+        KeyValueRow(stringResource(R.string.exd_workspace), snap.context?.workspaceId ?: snap.task.workspaceId ?: stringResource(R.string.exd_workspace_unknown))
+        KeyValueRow(stringResource(R.string.exd_project), snap.projectName ?: stringResource(R.string.exd_project_unattributed))
         snap.sessionTitle?.let { title ->
-            KeyValueRow("المحادثة", title)
+            KeyValueRow(stringResource(R.string.exd_conversation), title)
             OutlinedButton(
                 onClick = { snap.context?.sessionId?.let(onOpenSession) },
                 enabled = snap.context?.sessionId != null,
@@ -359,18 +361,18 @@ private fun SourceCard(
                     .padding(top = 6.dp)
                     .testTag("btn_open_source_session")
             ) {
-                Text("فتح المحادثة المصدر")
+                Text(stringResource(R.string.exd_open_source_session))
             }
-        } ?: KeyValueRow("المحادثة", "تنفيذ غير مرتبط بمحادثة")
+        } ?: KeyValueRow(stringResource(R.string.exd_conversation), stringResource(R.string.exd_no_session))
     }
 }
 
 @Composable
 private fun StepsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) {
     SectionCard(testTag = "execution_steps_card") {
-        SectionLabel("مراحل التنفيذ الفعلية")
+        SectionLabel(stringResource(R.string.exd_steps_section))
         if (snap.steps.isEmpty() && snap.trace.isEmpty()) {
-            HonestEmpty("لا خطوات مُسجَّلة لهذا التنفيذ.")
+            HonestEmpty(stringResource(R.string.exd_steps_empty))
         } else {
             snap.steps.forEach { step ->
                 Row(
@@ -396,7 +398,7 @@ private fun StepsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) 
                     Spacer(modifier = Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "خطوة ${step.stepIndex + 1} · ${step.actionType}",
+                            text = stringResource(R.string.exd_step_label, step.stepIndex + 1, step.actionType),
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -413,7 +415,7 @@ private fun StepsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) 
             }
             if (snap.trace.isNotEmpty()) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                SectionLabel("سجل التتبّع")
+                SectionLabel(stringResource(R.string.exd_trace_section))
                 snap.trace.forEach { node ->
                     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                         Text(
@@ -433,9 +435,9 @@ private fun StepsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) 
 @Composable
 private fun ToolsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) {
     SectionCard(testTag = "execution_tools_card") {
-        SectionLabel("الأدوات المستخدمة")
+        SectionLabel(stringResource(R.string.exd_tools_section))
         if (snap.toolAudits.isEmpty()) {
-            HonestEmpty("لا استدعاءات أدوات مُسجَّلة.")
+            HonestEmpty(stringResource(R.string.exd_tools_empty))
         } else {
             snap.toolAudits.forEach { audit ->
                 Row(
@@ -467,9 +469,9 @@ private fun ToolsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) 
 @Composable
 private fun ApprovalsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) {
     SectionCard(testTag = "execution_approvals_card") {
-        SectionLabel("الموافقات")
+        SectionLabel(stringResource(R.string.exd_approvals_section))
         if (snap.approvals.isEmpty()) {
-            HonestEmpty("لا طلبات موافقة على هذا التنفيذ.")
+            HonestEmpty(stringResource(R.string.exd_approvals_empty))
         } else {
             snap.approvals.forEach { approval ->
                 Column(
@@ -479,8 +481,15 @@ private fun ApprovalsCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
                         .testTag("execution_approval_${approval.approvalId}")
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // The status GLYPH stays in code (a symbol is not
+                        // translatable text); only the label resolves through
+                        // resources — the parity contract stays honest.
                         Text(
-                            text = if (approval.resolution == "PENDING") "⏳ بانتظار موافقة" else "✔ ${resolutionLabel(approval.resolution)}",
+                            text = if (approval.resolution == "PENDING") {
+                                stringResource(R.string.exd_approval_pending)
+                            } else {
+                                "✔ " + resolutionLabel(approval.resolution)
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = if (approval.resolution == "PENDING") MaterialTheme.colorScheme.tertiary
@@ -488,7 +497,7 @@ private fun ApprovalsCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
                         )
                     }
                     Text(
-                        text = "${approval.toolName} · خطورة ${approval.riskLevel}",
+                        text = stringResource(R.string.exd_approval_meta, approval.toolName, approval.riskLevel),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -506,13 +515,19 @@ private fun ApprovalsCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
 @Composable
 private fun UsageCostCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) {
     SectionCard(testTag = "execution_usage_cost_card") {
-        SectionLabel("الاستخدام والتكلفة")
-        KeyValueRow("الرموز المستهلكة", "${snap.task.totalTokensConsumed} / حد ${snap.task.tokenLimit}")
-        KeyValueRow("مدة التنفيذ", if (snap.task.durationMs > 0) "${snap.task.durationMs / 1000.0}s" else "غير مسجلة")
+        SectionLabel(stringResource(R.string.exd_usage_section))
+        KeyValueRow(
+            stringResource(R.string.exd_tokens_consumed),
+            stringResource(R.string.exd_tokens_value, "${snap.task.totalTokensConsumed}", "${snap.task.tokenLimit}")
+        )
+        KeyValueRow(
+            stringResource(R.string.exd_duration),
+            if (snap.task.durationMs > 0) "${snap.task.durationMs / 1000.0}s" else stringResource(R.string.exd_duration_unknown)
+        )
         if (snap.ledger.isEmpty()) {
-            HonestEmpty("لا قيود استخدام/تكلفة مُسجَّلة لهذا التنفيذ.")
+            HonestEmpty(stringResource(R.string.exd_ledger_empty))
         } else {
-            KeyValueRow("قيود الدفتر", "${snap.ledger.size}")
+            KeyValueRow(stringResource(R.string.exd_ledger_entries), "${snap.ledger.size}")
 
             // D-FIW-4/10 continuation: the per-currency ACTUAL/ESTIMATED
             // split — currencies NEVER merge into one number, an estimate
@@ -521,43 +536,48 @@ private fun UsageCostCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
                 snap.costTotals.forEach { totals ->
                     if (totals.actualMicro > 0) {
                         KeyValueRow(
-                            "التكلفة الفعلية (${totals.currency})",
+                            stringResource(R.string.exd_cost_actual_currency, totals.currency),
                             formatMicro(totals.actualMicro, totals.currency)
                         )
                     }
                     if (totals.estimatedMicro > 0) {
                         KeyValueRow(
-                            "التكلفة التقديرية (${totals.currency})",
+                            stringResource(R.string.exd_cost_estimated_currency, totals.currency),
                             formatMicro(totals.estimatedMicro, totals.currency)
                         )
                     }
                 }
                 if (snap.costTotals.size > 1) {
                     Text(
-                        text = "عملات متعددة — كل عملة معروضة بمجموعها المستقل، دون دمج.",
+                        text = stringResource(R.string.exd_multi_currency_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.padding(vertical = 2.dp)
                     )
                 }
             } else {
-                KeyValueRow("التكلفة الفعلية", "لا قيد بتكلفة فعلية معروفة")
+                KeyValueRow(stringResource(R.string.exd_cost_actual), stringResource(R.string.exd_no_actual_cost))
             }
             if (snap.unknownCostEntries > 0) {
                 KeyValueRow(
-                    "تكلفة غير معروفة",
-                    "${snap.unknownCostEntries} قيداً — غير محسوبة لأنها غير مسجلة فعلياً"
+                    stringResource(R.string.exd_unknown_cost),
+                    stringResource(R.string.exd_unknown_cost_value, snap.unknownCostEntries)
                 )
             }
             snap.ledger.take(5).forEach { entry ->
                 Text(
-                    text = "${entry.providerId ?: "مزوّد غير معروف"} · ${entry.modelId ?: "نموذج غير معروف"} · " +
-                        "${entry.inputTokens + entry.cachedTokens} في / ${entry.outputTokens} خارج · " +
+                    text = stringResource(
+                        R.string.exd_ledger_row,
+                        entry.providerId ?: stringResource(R.string.exd_provider_unknown),
+                        entry.modelId ?: stringResource(R.string.exd_model_unknown),
+                        "${entry.inputTokens + entry.cachedTokens}",
+                        "${entry.outputTokens}",
                         when {
                             entry.costAmountMicro != null && entry.costStatus != "UNKNOWN" ->
                                 "${formatMicro(entry.costAmountMicro, entry.currency)} (${entry.costStatus})"
-                            else -> "تكلفة غير معروفة (${entry.costStatus})"
-                        },
+                            else -> stringResource(R.string.exd_cost_unknown_status, entry.costStatus)
+                        }
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 1.dp)
@@ -573,9 +593,9 @@ private fun ArtifactsCard(
     viewModel: ExecutionDetailViewModel
 ) {
     SectionCard(testTag = "execution_artifacts_card") {
-        SectionLabel("الملفات والمخرجات الناتجة")
+        SectionLabel(stringResource(R.string.exd_artifacts_section))
         if (snap.artifacts.isEmpty()) {
-            HonestEmpty("لا مخرجات ناتجة مسجلة لهذا التنفيذ.")
+            HonestEmpty(stringResource(R.string.exd_artifacts_empty))
         } else {
             snap.artifacts.forEach { artifact ->
                 Card(
@@ -606,7 +626,12 @@ private fun ArtifactsCard(
                                 maxLines = 1
                             )
                             Text(
-                                text = "${artifact.mimeType ?: "نوع غير مسجل"} · ${artifact.sizeBytes} بايت · إصدار ${artifact.currentVersion}",
+                                text = stringResource(
+                                    R.string.exd_artifact_meta,
+                                    artifact.mimeType ?: stringResource(R.string.exd_mime_unregistered),
+                                    artifact.sizeBytes,
+                                    artifact.currentVersion
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -614,7 +639,7 @@ private fun ArtifactsCard(
                         TextButton(
                             onClick = { viewModel.previewArtifact(artifact.id) },
                             modifier = Modifier.testTag("btn_preview_artifact_${artifact.id}")
-                        ) { Text("معاينة") }
+                        ) { Text(stringResource(R.string.exd_preview)) }
                     }
                 }
             }
@@ -714,49 +739,61 @@ private fun HonestMessageCard(
 }
 
 // ---------------------------------------------------------------------------
-// Label helpers (Arabic, honest per state)
+// Label helpers (localized display of the PROTOCOL state codes — the codes
+// themselves never change, only their rendered labels follow the effective
+// locale; unknown codes render verbatim, the honest passthrough)
 // ---------------------------------------------------------------------------
 
+@Composable
 private fun taskStateLabel(state: String): String = when (state) {
-    "CREATED" -> "أُنشئت"
-    "READY" -> "جاهزة"
-    "PLANNING" -> "تخطيط"
-    "RUNNING" -> "قيد التنفيذ"
-    "WAITING" -> "بانتظار مدخل"
-    "BLOCKED" -> "محجوبة"
-    "REPLANNING" -> "إعادة تخطيط"
-    "COMPLETED" -> "مكتملة"
-    "DEGRADED" -> "متدهورة"
-    "FAILED" -> "فاشلة"
-    "CANCELLED" -> "ملغاة"
-    "TIMED_OUT" -> "منتهية المهلة"
+    "CREATED" -> stringResource(R.string.exd_state_created)
+    "READY" -> stringResource(R.string.exd_state_ready)
+    "PLANNING" -> stringResource(R.string.exd_state_planning)
+    "RUNNING" -> stringResource(R.string.exd_state_running)
+    "WAITING" -> stringResource(R.string.exd_state_waiting)
+    "BLOCKED" -> stringResource(R.string.exd_state_blocked)
+    "REPLANNING" -> stringResource(R.string.exd_state_replanning)
+    "COMPLETED" -> stringResource(R.string.exd_state_completed)
+    "DEGRADED" -> stringResource(R.string.exd_state_degraded)
+    "FAILED" -> stringResource(R.string.exd_state_failed)
+    "CANCELLED" -> stringResource(R.string.exd_state_cancelled)
+    "TIMED_OUT" -> stringResource(R.string.exd_state_timed_out)
     else -> state
 }
 
+@Composable
 private fun outcomeLabel(outcome: String): String = when (outcome) {
-    "SUCCESS" -> "نجحت"
-    "FAILURE", "FAILED" -> "فشلت"
-    "DEGRADED" -> "متدهورة"
+    "SUCCESS" -> stringResource(R.string.exd_outcome_success)
+    "FAILURE", "FAILED" -> stringResource(R.string.exd_outcome_failure)
+    "DEGRADED" -> stringResource(R.string.exd_outcome_degraded)
     else -> outcome
 }
 
+@Composable
 private fun resolutionLabel(resolution: String): String = when (resolution) {
-    "APPROVED" -> "مُوافق عليها"
-    "DENIED" -> "مرفوضة"
-    "EXPIRED" -> "منتهية الصلاحية"
-    "PENDING" -> "بانتظار قرار"
+    "APPROVED" -> stringResource(R.string.exd_resolution_approved)
+    "DENIED" -> stringResource(R.string.exd_resolution_denied)
+    "EXPIRED" -> stringResource(R.string.exd_resolution_expired)
+    "PENDING" -> stringResource(R.string.exd_resolution_pending)
     else -> resolution
 }
 
-private fun formatMicro(micro: Long, currency: String): String {
-    val whole = micro / 1_000_000
-    val frac = (micro % 1_000_000) / 10_000
-    return "$whole.${frac.toString().padStart(2, '0')} $currency"
-}
+/**
+ * TL-05 (Phase 3 §3.5): the display currency seam — the CENTRAL
+ * display-locale formatter with the EXPLICIT ISO code (D-FIW-4: no
+ * conversion, no mixing), never a local format. Null/unknown never
+ * fabricates a zero (the central layer's own contract).
+ */
+@Composable
+private fun formatMicro(micro: Long, currency: String): String =
+    displayMicroCurrency(micro, currency)
 
-private fun formatTime(epochMs: Long?): String {
-    if (epochMs == null || epochMs <= 0L) return "غير معروف"
-    return runCatching {
-        SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(epochMs))
-    }.getOrDefault("غير معروف")
-}
+/**
+ * TL-05 (Phase 3 §3.5): the display date-time seam — the CENTRAL
+ * display-locale formatter (per-locale date + device 12/24 time). A
+ * non-positive epoch reads as UNKNOWN through the central layer's honest
+ * placeholder, exactly like the previous local fallback did.
+ */
+@Composable
+private fun formatTime(epochMs: Long?): String =
+    displayDateTime(epochMs?.takeIf { it > 0L })

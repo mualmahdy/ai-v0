@@ -52,7 +52,13 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+@Config(qualifiers = "ar-" + RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+// PHASE 3 (wave 2 / R-L5): the composer + renderer literals moved to
+// resources (chat_composer_*/chat_tech_*/chat_rich_*) — under the default
+// en-US test locale they would render ENGLISH and invalidate every
+// existing baseline. The locale is PINNED to Arabic so the baselines stay
+// byte-identical (no baseline update without a documented reason; the
+// bilingual snapshot matrix TL-09 stays at its scheduled path).
 class ClosureTechnicalRenderersRoborazziTest {
 
     @get:Rule
@@ -177,7 +183,7 @@ class ClosureTechnicalRenderersRoborazziTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Config(qualifiers = "w360dp-h800dp-360dpi")
+    @Config(qualifiers = "ar-w360dp-h800dp-360dpi")
     fun `consolidated composer at 360dp - input and primary actions only`() {
         capture {
             ChatComposer(
@@ -192,7 +198,7 @@ class ClosureTechnicalRenderersRoborazziTest {
     }
 
     @Test
-    @Config(qualifiers = RobolectricDeviceQualifiers.Pixel8)
+    @Config(qualifiers = "ar-" + RobolectricDeviceQualifiers.Pixel8)
     fun `consolidated composer at 411dp - executing state`() {
         capture {
             ChatComposer(
@@ -207,7 +213,7 @@ class ClosureTechnicalRenderersRoborazziTest {
     }
 
     @Test
-    @Config(qualifiers = "w840dp-h600dp-480dpi")
+    @Config(qualifiers = "ar-w840dp-h600dp-480dpi")
     fun `consolidated composer at 840dp - attachment chips state`() {
         capture {
             ChatComposer(

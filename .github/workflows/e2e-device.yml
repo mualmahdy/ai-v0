@@ -87,7 +87,198 @@ jobs:
           script: |
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
+      - name: Publish E2E failure summary
+        if: failure()
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report_roots = [
+              Path("app/build/outputs/androidTest-results"),
+              Path("app/build/reports/androidTests"),
+          ]
+
+          xml_files = sorted({
+              path
+              for root in report_roots
+              if root.exists()
+              for path in root.rglob("*.xml")
+          })
+
+          def local_name(tag):
+              return tag.rsplit("}", 1)[-1]
+
+          def clean(value, limit=500):
+              value = re.sub(r"\s+", " ", str(value or "")).strip()
+
+              redactions = [
+                  (
+                      r"(?i)\b(authorization\s*[:=]\s*(?:bearer\s+)?)[^\s,;]+",
+                      r"\1[REDACTED]",
+                  ),
+                  (
+                      r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+",
+                      "Bearer [REDACTED]",
+                  ),
+                  (
+                      r"""(?i)\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\b(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;]+)""",
+                      r"\1\2[REDACTED]",
+                  ),
+                  (
+                      r"\bgh[pousr]_[A-Za-z0-9]{20,}\b",
+                      "[REDACTED_GITHUB_TOKEN]",
+                  ),
+                  (
+                      r"\bAIza[0-9A-Za-z_-]{20,}\b",
+                      "[REDACTED_API_KEY]",
+                  ),
+              ]
+
+              for pattern, replacement in redactions:
+                  value = re.sub(pattern, replacement, value)
+
+              value = (
+                  value.replace("|", "\\|")
+                       .replace("`", "'")
+                       .replace("<", "&lt;")
+                       .replace(">", "&gt;")
+              )
+
+              return value[:limit]
+
+          problems = []
+          parse_errors = []
+          parsed_files = 0
+
+          for xml_file in xml_files:
+              try:
+                  root = ET.parse(xml_file).getroot()
+                  parsed_files += 1
+              except (ET.ParseError, OSError):
+                  parse_errors.append(xml_file.name)
+                  continue
+
+              for case in root.iter():
+                  if local_name(case.tag) != "testcase":
+                      continue
+
+                  problem = next(
+                      (
+                          child
+                          for child in list(case)
+                          if local_name(child.tag) in ("failure", "error")
+                      ),
+                      None,
+                  )
+
+                  if problem is None:
+                      continue
+
+                  problems.append({
+                      "class": case.attrib.get("classname", "Unknown class"),
+                      "name": case.attrib.get("name", "Unknown test"),
+                      "type": local_name(problem.tag),
+                      "detail": problem.text or "",
+                      "message": problem.attrib.get(
+                          "message",
+                          "No short failure message in XML. Check the artifact.",
+                      ),
+                  })
+
+          # The run page's raw logs and the artifact ZIP need a GitHub
+          # session, but a run's ANNOTATIONS are public: surface each failing
+          # test's own message (the evidence-carrying AssertionError text)
+          # and the head of its stack trace there, sanitized by clean().
+          def annotate(value):
+              return (
+                  value.replace("%", "%25")
+                       .replace("\r", "%0D")
+                       .replace("\n", "%0A")
+              )
+
+          for item in problems[:5]:
+              test_id = clean(f"{item['class']}.{item['name']}", 250)
+              print(
+                  "::error title=E2E failing test::"
+                  + annotate(test_id + " | " + clean(item["message"], 3000))
+              )
+              print(
+                  "::warning title=E2E failure detail::"
+                  + annotate(test_id + " | " + clean(item["detail"], 1500))
+              )
+
+          lines = [
+              "## E2E instrumentation failure summary",
+              "",
+              "This report contains a sanitized test summary, not raw logs or stack traces.",
+              "",
+          ]
+
+          if not xml_files:
+              lines.extend([
+                  "No instrumentation XML report was found.",
+                  "The failure may have happened during emulator setup, runtime startup, "
+                  "or before Gradle produced test results.",
+              ])
+          elif parsed_files == 0:
+              lines.extend([
+                  "XML files were found, but none could be parsed.",
+                  "The uploaded instrumentation artifact may contain additional details.",
+              ])
+          else:
+              lines.append(
+                  f"Parsed XML reports: {parsed_files}/{len(xml_files)}"
+              )
+              lines.append(
+                  f"Failed/error test cases: {len(problems)}"
+              )
+
+              if problems:
+                  lines.append("")
+                  for item in problems[:25]:
+                      test_name = clean(
+                          f"{item['class']}.{item['name']}", 250
+                      )
+                      failure_type = clean(item["type"], 40)
+                      message = clean(item["message"], 500)
+
+                      lines.append(
+                          f"- **{test_name}** — `{failure_type}` — {message}"
+                      )
+
+                  if len(problems) > 25:
+                      lines.append(
+                          f"- ... {len(problems) - 25} additional failures omitted."
+                      )
+              else:
+                  lines.extend([
+                      "",
+                      "No failed testcase was identified in the parsed XML files.",
+                      "The workflow may have failed outside the test assertions.",
+                  ])
+
+          if parse_errors:
+              lines.extend([
+                  "",
+                  f"XML files that could not be parsed: {len(parse_errors)}",
+              ])
+              for filename in parse_errors[:10]:
+                  lines.append(f"- `{clean(filename, 150)}`")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as summary:
+                  summary.write("\n".join(lines) + "\n")
+          else:
+              print("GITHUB_STEP_SUMMARY is not available.")
+          PY
+
       - name: Upload instrumentation results
+        id: upload-e2e-results
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -95,3 +286,37 @@ jobs:
           path: |
             app/build/reports/androidTests/**
             app/build/outputs/androidTest-results/**
+
+      # ANONYMOUS DOWNLOAD for the E2E failure reports (no GitHub sign-in):
+      # same pattern as android.yml — the action's "artifact-url" output is a
+      # GitHub web URL that requires an authenticated session, so the Summary
+      # links the public REST endpoint of this public repository instead:
+      #   https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/<id>/zip
+      # Purely cosmetic: continue-on-error so it never alters the job
+      # outcome, the instrumentation gate, or the upload behavior.
+      - name: Publish anonymous download link for E2E results
+        if: always()
+        continue-on-error: true
+        env:
+          ARTIFACT_ID: ${{ steps.upload-e2e-results.outputs.artifact-id }}
+        run: |
+          SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          ARTIFACT_NAME="e2e-instrumentation-results"
+          DOWNLOAD_URL="https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/${ARTIFACT_ID}/zip"
+          {
+            echo ""
+            echo "### E2E instrumentation results — anonymous download (no GitHub sign-in required)"
+            echo ""
+            echo "- Workflow: ${GITHUB_WORKFLOW}"
+            if [ -n "${ARTIFACT_ID}" ]; then
+              echo "- Artifact name: ${ARTIFACT_NAME}"
+              echo "- Artifact ID: ${ARTIFACT_ID}"
+              echo "- Direct download (anonymous): ${DOWNLOAD_URL}"
+              echo ""
+              echo "The link is the GitHub REST API endpoint of this public repository: it serves the same artifact ZIP to unauthenticated callers (it redirects to a short-lived download URL). Unauthenticated API requests are rate-limited by GitHub."
+            else
+              echo "- Artifact name: ${ARTIFACT_NAME}"
+              echo "- Artifact ID: (none)"
+              echo "- No E2E results artifact was produced for this run — nothing to download. The job most likely failed before the instrumentation suite produced results (emulator setup or startup) or no files matched the report paths."
+            fi
+          } >> "${SUMMARY_FILE}"

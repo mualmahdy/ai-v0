@@ -309,11 +309,36 @@ class NavigationModesDeviceTest {
         // through the store's OWN Flow, bounded — the same
         // observation-harness class as NAV-11's fb73be1 fix: observe the
         // asynchronous truth instead of racing it. If the radio-driven
-        // write never lands, the bounded wait FAILS the test.
-        runBlocking {
-            withTimeout(60_000) {
-                storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
+        // write never lands, the bounded wait FAILS the test — with the
+        // store's ACTUAL value and the shell's live radio state attached
+        // to the failure (the run-309 timeout carried no such evidence;
+        // the next red cycle must explain itself).
+        try {
+            runBlocking {
+                withTimeout(60_000) {
+                    storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
+                }
             }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            val storedNow = runBlocking {
+                kotlinx.coroutines.withTimeout(10_000) { storeInstanceBefore.loadSettings() }
+            }
+            val adaptiveRadioComposed = composeRule.onAllNodesWithTag("radio_nav_mode_adaptive")
+                .fetchSemanticsNodes().isNotEmpty()
+            val adaptiveRadioSelected = adaptiveRadioComposed && runCatching {
+                val cfg = composeRule.onNodeWithTag("radio_nav_mode_adaptive")
+                    .fetchSemanticsNode().config
+                val selectedKey = androidx.compose.ui.semantics.SemanticsProperties.Selected
+                cfg.contains(selectedKey) && cfg[selectedKey]
+            }.getOrDefault(false)
+            throw AssertionError(
+                "the ADAPTIVE write never reached the DataStore within 60s — store held " +
+                    "mode=${storedNow.mode} lockTaskbar=${storedNow.lockTaskbar}; the radio row " +
+                    "was composed=$adaptiveRadioComposed selected=$adaptiveRadioSelected " +
+                    "(selected=true + stale mode proves the radio's onClick ran but its write " +
+                    "never landed — capture this message with the run's artifacts)",
+                e
+            )
         }
         runBlocking {
             assertEquals(NavigationMode.ADAPTIVE, storeInstanceBefore.loadSettings().mode)

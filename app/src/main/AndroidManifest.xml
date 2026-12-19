@@ -30,6 +30,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:networkSecurityConfig="@xml/network_security_config"
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -42,6 +43,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication">
@@ -52,15 +54,37 @@
                  double-booker on the reported ROM: the window panned
                  (resized) for the keyboard while imePadding() ALSO padded
                  by the reported ime inset — the composer rode a full
-                 keyboard-height of blank above the keyboard, exactly the
-                 user's report (the round-3 Scaffold pin killed the injected
-                 systemBars.bottom but not the window resize itself).
+                 keyboard-height of blank above the keyboard, exactly
+                 the user's report (the round-3 Scaffold pin killed the
+                 injected systemBars.bottom but not the window resize itself).
                  adjustNothing keeps the window laid out full-screen at all
                  times (edge-to-edge stays honest), the IME insets are
                  dispatched as before, and nothing else in the chain moves:
                  on API 35+ this is already the forced behavior (a no-op
                  declaration), while on API 24–34 it removes the resize
                  contributor on every device. -->
+            <!-- INPUT-HARDWARE CONFIG FAMILY (TN-13 run-314 root, the second
+                 relaunch): the app already owns its whole IME/inset chain
+                 end-to-end (§4A above: adjustNothing + WindowInsets.ime as
+                 the single source + the composer's own imePadding) and ships
+                 ZERO input-hardware-conditional resources — keyboard /
+                 keyboardHidden / navigation changes are handled dynamically
+                 by Compose's LocalConfiguration and
+                 the inset chain, so a whole-activity RELAUNCH for this
+                 family is pure churn. The measured device evidence: on the
+                 API-34 CI emulator, after the per-app locale relaunch, a
+                 SECOND activity relaunch lands ~370–490ms behind the back
+                 press that re-enters the studio (the ONLY IME-bearing
+                 screen of the journey — run-314 logcat: back 04.773 →
+                 relaunch 05.142; the identical forward-leg signature:
+                 back 59.910 → relaunch 00.402), tearing the composition
+                 down mid-journey and re-restoring it. Declaring the family
+                 keeps those relaunches from destroying/rebuilding the whole
+                 activity while the user is mid-conversation. The LOCALE
+                 family stays deliberately UNDECLARED: the per-app language
+                 mechanism (D-16, API 33+) REQUIRES the framework's own
+                 relaunch to apply the new locale — that relaunch is by
+                 design and untouched here. -->
             android:windowSoftInputMode="adjustNothing">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

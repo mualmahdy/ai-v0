@@ -25,6 +25,7 @@ import com.example.domain.core.workspace.Workspace
 import com.example.domain.ports.llm.LlmProviderPort
 import com.example.presentation.state.ApprovalBlockState
 import com.example.presentation.state.CapabilityKind
+import com.example.presentation.state.UiText
 import com.example.presentation.state.ChatEntry
 import com.example.presentation.state.ExecutionPhase
 import kotlinx.coroutines.CompletableDeferred
@@ -361,8 +362,11 @@ class StudioViewModelFunctionalClosureTest {
 
         viewModel.openSession(sessionId)
         awaitUntil { viewModel.state.value.errorMessage != null }
-        assertTrue(
-            viewModel.state.value.errorMessage!!.contains("مشروعاً آخر")
+        // PHASE 3 (Wave 2): the message is resource-keyed — identity pinned
+        // here; the bilingual content assertion lives in the wave-2 suite.
+        assertEquals(
+            "chat_vm_session_other_project",
+            (viewModel.state.value.errorMessage as UiText.Res).key
         )
         // The foreign session did NOT become the active conversation.
         assertNull(viewModel.state.value.activeSessionId)
@@ -579,8 +583,8 @@ class StudioViewModelFunctionalClosureTest {
             ChatEntry.CapabilityResult(
                 id = "cap_search_1",
                 kind = CapabilityKind.SEARCH,
-                title = "بحث ذكي: الاختبار",
-                summary = "تم العثور على 3 نتائج.",
+                title = UiText.Res("chat_capres_search_title", listOf("الاختبار")),
+                summary = UiText.Res("chat_capres_search_found", listOf(3)),
                 sources = listOf(
                     com.example.presentation.state.ChatSourceRef(
                         title = "مرجع دائم",
@@ -604,7 +608,7 @@ class StudioViewModelFunctionalClosureTest {
         val timeline = viewModel.state.value.timeline
         // §9/§10: the capability result survived the reopen (with its sources).
         val capability = timeline.filterIsInstance<ChatEntry.CapabilityResult>().single()
-        assertEquals("بحث ذكي: الاختبار", capability.title)
+        assertEquals(UiText.Res("chat_capres_search_title", listOf("الاختبار")), capability.title)
         assertEquals("https://example.com/durable", capability.sources.single().url)
         // §11: CHRONOLOGY — user1, assistant1, capability, user2, assistant2.
         val kinds = timeline.map { entry ->
@@ -651,7 +655,7 @@ class StudioViewModelFunctionalClosureTest {
     fun `a direct invocation lands PENDING first then resolves in place`() {
         val pendingId = viewModel.appendPendingCapability(
             kind = CapabilityKind.TOOL,
-            title = "sample_tool"
+            title = UiText.Raw("sample_tool")
         )
 
         // §22: the block is IN the conversation immediately, visibly pending.
@@ -667,8 +671,8 @@ class StudioViewModelFunctionalClosureTest {
             resolved = ChatEntry.CapabilityResult(
                 id = "cap_irrelevant",
                 kind = CapabilityKind.TOOL,
-                title = "sample_tool",
-                summary = "تم التنفيذ بنجاح.",
+                title = UiText.Raw("sample_tool"),
+                summary = UiText.Res("chat_capres_tool_success"),
                 isSuccessful = true,
                 timestampMs = System.currentTimeMillis()
             )
@@ -679,7 +683,7 @@ class StudioViewModelFunctionalClosureTest {
             .single()
         assertEquals(pendingId, resolved.id)
         assertFalse(resolved.isPending)
-        assertEquals("تم التنفيذ بنجاح.", resolved.summary)
+        assertEquals(UiText.Res("chat_capres_tool_success"), resolved.summary)
     }
 
     // ------------------------------------------------------------------
@@ -704,8 +708,9 @@ class StudioViewModelFunctionalClosureTest {
 
         // §15: refused up front — no meaningless request reaches the LLM.
         assertFalse(accepted)
-        assertTrue(
-            viewModel.state.value.errorMessage!!.contains("Vision")
+        assertEquals(
+            "chat_vm_prompt_needed_with_attachments",
+            (viewModel.state.value.errorMessage as UiText.Res).key
         )
         assertTrue(capturedRequests.isEmpty())
         assertTrue(viewModel.state.value.timeline.isEmpty())

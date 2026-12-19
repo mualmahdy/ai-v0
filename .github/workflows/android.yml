@@ -146,8 +146,48 @@ jobs:
         retention-days: 14
 
     - name: Upload test reports
+      id: upload-test-reports
       if: always()
       uses: actions/upload-artifact@v4
       with:
         name: test-reports
         path: app/build/reports/tests/**
+
+    # ANONYMOUS DOWNLOAD for failure reports (no GitHub sign-in):
+    # "actions/upload-artifact@v4" also emits an "artifact-url" output, but
+    # that GitHub web URL requires an authenticated session. Signed-out
+    # visitors reach the SAME artifact through the public REST endpoint of
+    # this public repository:
+    #   https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/<id>/zip
+    # The step below captures the upload's "artifact-id" output and publishes
+    # that direct link in the run Summary — which renders for signed-out
+    # visitors too — together with a clear notice when no artifact was
+    # produced (e.g. the job failed before any test report existed).
+    # Purely cosmetic: continue-on-error so it never alters the job
+    # outcome, the test gates, or the upload behavior.
+    - name: Publish anonymous download link for test reports
+      if: always()
+      continue-on-error: true
+      env:
+        ARTIFACT_ID: ${{ steps.upload-test-reports.outputs.artifact-id }}
+      run: |
+        SUMMARY_FILE="${GITHUB_STEP_SUMMARY:-/dev/null}"
+        ARTIFACT_NAME="test-reports"
+        DOWNLOAD_URL="https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/${ARTIFACT_ID}/zip"
+        {
+          echo ""
+          echo "### Test reports — anonymous download (no GitHub sign-in required)"
+          echo ""
+          echo "- Workflow: ${GITHUB_WORKFLOW}"
+          if [ -n "${ARTIFACT_ID}" ]; then
+            echo "- Artifact name: ${ARTIFACT_NAME}"
+            echo "- Artifact ID: ${ARTIFACT_ID}"
+            echo "- Direct download (anonymous): ${DOWNLOAD_URL}"
+            echo ""
+            echo "The link is the GitHub REST API endpoint of this public repository: it serves the same artifact ZIP to unauthenticated callers (it redirects to a short-lived download URL). Unauthenticated API requests are rate-limited by GitHub."
+          else
+            echo "- Artifact name: ${ARTIFACT_NAME}"
+            echo "- Artifact ID: (none)"
+            echo "- No test-report artifact was produced for this run — nothing to download. The job most likely failed before the tests ran (wrapper check or compile step) or no files matched the report paths."
+          fi
+        } >> "${SUMMARY_FILE}"

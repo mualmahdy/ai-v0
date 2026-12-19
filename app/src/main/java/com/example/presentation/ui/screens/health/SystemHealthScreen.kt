@@ -69,15 +69,24 @@ fun SystemHealthScreen(
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // PHASE 3 closure (the health channel's class-B fix): the VM's messages
+    // travel as the bilingual UiText value; the DISPLAY resolves them
+    // against the effective display locale (the wave-2 pattern's display
+    // seam — the Context variant inside the non-composable effect body).
+    val displayContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(state.diagnosticBanner) {
         state.diagnosticBanner?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(
+                com.example.presentation.ui.format.uiString(displayContext, it)
+            )
             viewModel.consumeDiagnostic()
         }
     }
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
+            snackbarHostState.showSnackbar(
+                com.example.presentation.ui.format.uiString(displayContext, it)
+            )
             viewModel.consumeError()
         }
     }

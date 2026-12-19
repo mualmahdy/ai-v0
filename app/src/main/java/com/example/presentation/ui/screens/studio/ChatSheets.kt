@@ -61,8 +61,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.application.agent.CanonicalAgentCatalog
 import com.example.domain.core.agent.AgentDefinition
 import com.example.domain.core.agent.AgentRole
@@ -131,7 +133,7 @@ fun ChatSettingsSheet(
 
             PolicyDropdown(
                 icon = Icons.Default.Dns,
-                label = "سياسة الشبكة",
+                label = stringResource(R.string.chat_sheets_network_policy),
                 options = NetworkPolicy.entries.map { it.displayName to it },
                 selected = networkPolicy,
                 onSelect = onNetworkPolicy,
@@ -141,7 +143,7 @@ fun ChatSettingsSheet(
             Spacer(modifier = Modifier.height(8.dp))
             PolicyDropdown(
                 icon = Icons.Default.Security,
-                label = "سياسة الاستقلالية (حوكمة مساحة العمل)",
+                label = stringResource(R.string.chat_sheets_autonomy_policy),
                 options = AutonomyPolicy.entries.map { it.displayName to it },
                 selected = autonomyPolicy,
                 onSelect = onAutonomyPolicy,
@@ -161,7 +163,7 @@ fun ChatSettingsSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "إجراءات الجلسة",
+                text = stringResource(R.string.chat_sheets_session_actions),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -177,7 +179,7 @@ fun ChatSettingsSheet(
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("جلسة جديدة (تُنشأ فوراً)")
+                Text(stringResource(R.string.chat_sheets_new_session))
             }
             Spacer(modifier = Modifier.height(6.dp))
 
@@ -191,10 +193,10 @@ fun ChatSettingsSheet(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("إعادة تعيين العرض")
+                Text(stringResource(R.string.chat_sheets_reset_view))
             }
             Text(
-                text = "يبدأ العرض محادثة جديدة عند رسالتك التالية. السجل الدائم لا يُحذف — تصفّحه من «الجلسات».",
+                text = stringResource(R.string.chat_sheets_reset_view_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -248,7 +250,7 @@ fun ChatContextSheet(
                 .testTag("chat_context_sheet")
         ) {
             Text(
-                text = "سياق المحادثة",
+                text = stringResource(R.string.chat_sheets_context_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -259,7 +261,7 @@ fun ChatContextSheet(
                 FilterChip(
                     selected = chatMode == ChatMode.QUICK_CHAT,
                     onClick = { onModeChange(ChatMode.QUICK_CHAT) },
-                    label = { Text("محادثة سريعة", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(stringResource(R.string.chat_sheets_mode_quick_chat), style = MaterialTheme.typography.labelSmall) },
                     leadingIcon = {
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
                     }
@@ -267,14 +269,14 @@ fun ChatContextSheet(
                 FilterChip(
                     selected = chatMode == ChatMode.AGENT,
                     onClick = { onModeChange(ChatMode.AGENT) },
-                    label = { Text("وضع الوكيل", style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(stringResource(R.string.chat_sheets_mode_agent), style = MaterialTheme.typography.labelSmall) },
                     leadingIcon = {
                         Icon(Icons.Default.Psychology, contentDescription = null, modifier = Modifier.size(14.dp))
                     }
                 )
             }
             Text(
-                text = "تبديل الوضع يبدأ جلسة جديدة (السجل الدائم السابق يبقى في متصفح الجلسات).",
+                text = stringResource(R.string.chat_sheets_mode_switch_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -286,13 +288,13 @@ fun ChatContextSheet(
             when (chatMode) {
                 ChatMode.QUICK_CHAT -> {
                     Text(
-                        text = "النموذج المرتبط بالمحادثة",
+                        text = stringResource(R.string.chat_sheets_bound_model_title),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "اختيار تلقائي يعني أن طبقة القرار تُعيّن النموذج لكل رسالة.",
+                        text = stringResource(R.string.chat_sheets_bound_model_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -343,8 +345,8 @@ private fun ModelPickerList(
     ) {
         Column(modifier = Modifier.padding(vertical = 4.dp)) {
             ModelPickerRowItem(
-                title = "اختيار تلقائي (طبقة القرار)",
-                subtitle = "يُعيَّن النموذج ديناميكياً حسب المهمة والسياسة",
+                title = stringResource(R.string.chat_sheets_model_auto),
+                subtitle = stringResource(R.string.chat_sheets_model_auto_sub),
                 selected = selectedResourceId == null,
                 onClick = { onSelect(null, null) },
                 tag = "model_option_auto"
@@ -368,7 +370,7 @@ private fun ModelPickerList(
         // The pinned model is no longer materialized — say so honestly
         // instead of silently showing "Auto".
         Text(
-            text = "النموذج المثبّت («$selectedDisplayName») غير متاح حالياً في الموارد — سيُستخدم الاختيار التلقائي حتى يعود.",
+            text = stringResource(R.string.chat_sheets_pinned_model_unavailable, selectedDisplayName),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.tertiary,
             modifier = Modifier.padding(top = 4.dp)
@@ -381,22 +383,23 @@ private fun ModelPickerList(
  * the projection is wired; the explicit absent-authority note when it is
  * not — never a fabricated price).
  */
+@Composable
 private fun modelEconomicsSubline(
     record: ResourceRecord,
     card: com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard?
 ): String = buildString {
-    append(if (record.isLocal) "محلي" else "سحابي")
+    append(if (record.isLocal) stringResource(R.string.chat_sheets_econ_local) else stringResource(R.string.chat_sheets_econ_cloud))
     append(" • ")
     append(record.providerId)
     record.metadata["offeringId"]?.let { offering ->
-        append(" • العرض: ")
+        append(stringResource(R.string.chat_sheets_econ_offering))
         append(offering)
     }
     append('\n')
     if (card != null) {
         append(card.pricingLine)
         if (card.contextWindowTokens != null) {
-            append(" • نافذة السياق: ")
+            append(stringResource(R.string.chat_sheets_econ_context_window))
             append(card.contextWindowTokens)
         }
         card.rateLimitLine?.let { append('\n').append(it) }
@@ -404,7 +407,7 @@ private fun modelEconomicsSubline(
             append('\n').append(line)
         }
     } else {
-        append("البطاقة الاقتصادية غير متاحة في هذا البناء — لا أرقام مختلقة.")
+        append(stringResource(R.string.chat_sheets_econ_card_unavailable))
     }
 }
 
@@ -449,7 +452,7 @@ private fun ModelPickerRowItem(
         if (selected) {
             Icon(
                 Icons.Default.PlayArrow,
-                contentDescription = "النموذج الحالي",
+                contentDescription = stringResource(R.string.chat_sheets_current_model_cd),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp)
             )
@@ -477,7 +480,7 @@ private fun AgentCatalogSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "كتالوج الوكلاء (${agents.size})",
+            text = stringResource(R.string.chat_sheets_agent_catalog_count, agents.size),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -486,7 +489,7 @@ private fun AgentCatalogSection(
         TextButton(onClick = onBuildAgent, modifier = Modifier.testTag("btn_open_agent_builder")) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("بناء وكيل")
+            Text(stringResource(R.string.chat_sheets_build_agent))
         }
     }
     LazyRow(
@@ -531,7 +534,7 @@ private fun AgentCatalogSection(
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
-                        text = "سقف الرموز: ${agent.budget.maxTokens}",
+                        text = stringResource(R.string.chat_sheets_token_ceiling, agent.budget.maxTokens),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -631,7 +634,7 @@ private fun AgentChip(
                 ) {
                     Icon(
                         Icons.Default.Edit,
-                        contentDescription = "تحرير الوكيل",
+                        contentDescription = stringResource(R.string.chat_sheets_edit_agent_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
@@ -646,7 +649,7 @@ private fun AgentChip(
                 ) {
                     Icon(
                         Icons.Default.Close,
-                        contentDescription = "حذف الوكيل",
+                        contentDescription = stringResource(R.string.chat_sheets_delete_agent_cd),
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(14.dp)
                     )
@@ -773,9 +776,9 @@ fun AgentBuilderDialog(
         title = {
             Text(
                 if (target != null) {
-                    "تحرير الوكيل «${target.identity.name}» (يُحفظ برفع إصداري في السجل الدائم)"
+                    stringResource(R.string.chat_sheets_edit_agent_title, target.identity.name)
                 } else {
-                    "بناء وكيل جديد (يُحفظ في السجل الدائم)"
+                    stringResource(R.string.chat_sheets_build_agent_title)
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -785,12 +788,12 @@ fun AgentBuilderDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم الوكيل") },
+                    label = { Text(stringResource(R.string.chat_sheets_agent_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("agent_builder_name")
                 )
                 Text(
-                    text = "الدور الوظيفي",
+                    text = stringResource(R.string.chat_sheets_agent_role_label),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -798,14 +801,14 @@ fun AgentBuilderDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("وصف مختصر") },
+                    label = { Text(stringResource(R.string.chat_sheets_agent_description_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = systemPrompt,
                     onValueChange = { systemPrompt = it },
-                    label = { Text("موجه النظام (System Prompt)") },
+                    label = { Text(stringResource(R.string.chat_sheets_agent_prompt_label)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 96.dp)
@@ -813,12 +816,12 @@ fun AgentBuilderDialog(
                     placeholder = { Text(role.defaultSystemPrompt) }
                 )
                 Text(
-                    text = "عقد التنفيذ — القدرات المسموحة",
+                    text = stringResource(R.string.chat_sheets_capability_contract_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "حدّد ما يستطيع هذا الوكيل فعله فعلياً. القدرات غير المحددة ستُرفض عند التنفيذ (fail-closed).",
+                    text = stringResource(R.string.chat_sheets_capability_contract_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -860,12 +863,12 @@ fun AgentBuilderDialog(
                 enabled = name.isNotBlank() && selectedCapabilities.isNotEmpty()
             ) {
                 Text(
-                    if (target != null) "حفظ التعديلات" else "إنشاء وتفعيل",
+                    if (target != null) stringResource(R.string.chat_sheets_save_changes) else stringResource(R.string.chat_sheets_create_activate),
                     fontWeight = FontWeight.Bold
                 )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_sheets_cancel)) } }
     )
 }
 

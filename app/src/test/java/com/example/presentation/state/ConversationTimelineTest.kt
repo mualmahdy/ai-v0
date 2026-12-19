@@ -10,6 +10,7 @@ import com.example.domain.core.task.TaskId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -88,7 +89,7 @@ class ConversationTimelineTest {
             )
         )
         assertEquals(
-            com.example.domain.core.decision.DecisionActionType.SEARCH.displayName,
+            UiText.Raw(com.example.domain.core.decision.DecisionActionType.SEARCH.displayName),
             search.phaseDetail
         )
     }
@@ -97,7 +98,7 @@ class ConversationTimelineTest {
     fun `ToolRequested and ToolResult count tools`() {
         var live = ExecutionLifecycleProjection.apply(base, toolRequested("web_search"))
         assertEquals(1, live.toolCount)
-        assertEquals("web_search", live.phaseDetail)
+        assertEquals(UiText.Raw("web_search"), live.phaseDetail)
         live = ExecutionLifecycleProjection.apply(live, toolResult("web_search"))
         assertEquals(1, live.toolCount)
         assertEquals(ExecutionPhase.EXECUTING, live.phase)
@@ -126,7 +127,7 @@ class ConversationTimelineTest {
             ExecutionEvent.BudgetGateDecision("exec_1", "ALLOWED", "ضمن السقف")
         )
         assertEquals("The non-approval verdict keeps the current phase", ExecutionPhase.QUEUED, allowed.phase)
-        assertEquals("ALLOWED", allowed.phaseDetail)
+        assertEquals(UiText.Raw("ALLOWED"), allowed.phaseDetail)
     }
 
     @Test
@@ -173,7 +174,7 @@ class ConversationTimelineTest {
         assertEquals("The run is still going — FAILED would be a lie", ExecutionPhase.EXECUTING, next.phase)
         assertTrue(
             "The recovery attempt lands in the step history",
-            next.steps.any { it.label.contains("خطأ غير قاتل") }
+            next.steps.any { it.label is UiText.Res && it.label.key == "chat_tl_step_nonfatal" }
         )
     }
 
@@ -188,14 +189,19 @@ class ConversationTimelineTest {
         assertFalse(ContextWindowGauge.isKnown(0, -1)) // REMAINING_UNKNOWN sentinel
         assertFalse(ContextWindowGauge.isKnown(-1, -1))
         assertEquals(0f, ContextWindowGauge.fraction(0, -1))
-        assertEquals("", ContextWindowGauge.label(0, -1))
+        // PHASE 3 (Wave 2): the gauge label is [UiText] — null means NO
+        // gauge (the composer renders nothing at all).
+        assertNull(ContextWindowGauge.label(0, -1))
     }
 
     @Test
     fun `real budgets compute the honest fraction and label`() {
         assertTrue(ContextWindowGauge.isKnown(4_200, 25_800))
         assertEquals(0.14f, ContextWindowGauge.fraction(4_200, 25_800), 0.01f)
-        assertEquals("4.2k / 30.0k توكن", ContextWindowGauge.label(4_200, 25_800))
+        assertEquals(
+            UiText.Res("chat_tl_token_label", listOf("4.2k", "30.0k")),
+            ContextWindowGauge.label(4_200, 25_800)
+        )
     }
 
     @Test
@@ -286,11 +292,13 @@ class ConversationTimelineTest {
         // The step labels are the REAL events' own labels (the decision's
         // display name, the action's output, the tool names) — never
         // chain-of-thought, never invented.
-        assertEquals(DecisionActionType.EXECUTE_STEP.displayName, live.steps[0].label)
-        assertEquals(DecisionActionType.EXECUTE_STEP.displayName, live.steps[1].label)
-        assertTrue(live.steps[2].label.startsWith("تم:"))
-        assertEquals("أداة: http_fetch", live.steps[3].label)
-        assertEquals("نتيجة أداة: http_fetch", live.steps[4].label)
+        // PHASE 3 (Wave 2): the step labels are [UiText] — Raw for the
+        // kernel's own domain labels, Res for the localized prefixes.
+        assertEquals(UiText.Raw(DecisionActionType.EXECUTE_STEP.displayName), live.steps[0].label)
+        assertEquals(UiText.Raw(DecisionActionType.EXECUTE_STEP.displayName), live.steps[1].label)
+        assertEquals("chat_tl_step_done", (live.steps[2].label as UiText.Res).key)
+        assertEquals(UiText.Res("chat_tl_step_tool", listOf("http_fetch")), live.steps[3].label)
+        assertEquals(UiText.Res("chat_tl_step_tool_result", listOf("http_fetch")), live.steps[4].label)
         // Every step carries its honest timestamp.
         live.steps.forEach { step -> assertTrue(step.timestampMs > 0L) }
     }
@@ -310,8 +318,8 @@ class ConversationTimelineTest {
             live = ExecutionLifecycleProjection.apply(live, toolRequested("tool_$index"))
         }
         assertEquals(14, live.steps.size)
-        assertEquals("أداة: tool_19", live.steps.last().label)
-        assertEquals("أداة: tool_6", live.steps.first().label)
+        assertEquals(UiText.Res("chat_tl_step_tool", listOf("tool_19")), live.steps.last().label)
+        assertEquals(UiText.Res("chat_tl_step_tool", listOf("tool_6")), live.steps.first().label)
     }
 
     @Test

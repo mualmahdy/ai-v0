@@ -34,12 +34,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -95,8 +97,17 @@ class WorkflowsViewModelTest {
     private lateinit var persistence: WorkflowPersistenceService
     private lateinit var library: WorkflowLibraryService
     private lateinit var workspaceService: WorkspaceRuntimeService
+    /** The service's scope — cancelled and JOINED in tearDown (see below). */
+    private lateinit var workspaceServiceScope: CoroutineScope
     private lateinit var activeWorkspaceId: String
     private lateinit var viewModel: WorkflowsViewModel
+    /**
+     * The locally-constructed second VM of the resumable-list test. A FIELD
+     * (not a method local) so a mid-test failure still gets the tearDown
+     * lifecycle — a leaked standing library collector used to race the
+     * class's db.close() and the next class's setMain.
+     */
+    private lateinit var lateViewModel: WorkflowsViewModel
 
     @Before
     fun setUp() = runBlocking {
@@ -150,10 +161,11 @@ class WorkflowsViewModelTest {
         )
 
         // --- REAL workspace runtime: createWorkspace binds a sandbox project ---
+        workspaceServiceScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         workspaceService = WorkspaceRuntimeService(
             workspaceDao = FakeWorkspaceDaoForVm(),
             projectDao = FakeProjectDaoForVm(),
-            coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            coroutineScope = workspaceServiceScope
         )
         Thread.sleep(100) // let the default bootstrap settle
         val activeWorkspace = workspaceService.createWorkspace("مساحة خطط العمل", "اختبار")
@@ -193,8 +205,28 @@ class WorkflowsViewModelTest {
         // exception that the framework attributes to whichever test runs
         // next. Cancel the scope FIRST — the test-side equivalent of
         // onCleared() — then close the DB.
-        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
-        db.close()
+        //
+        // VM-scope JOIN hardening (the db6efdd CI cycle's
+        // "Dispatchers.Main is used concurrently with setting it" failure —
+        // the ProvidersViewModelTest b313e72 pattern, extended to the
+        // locally-constructed lateViewModel and the workspace service
+        // scope): cancelling a VM scope is ASYNCHRONOUS — an in-flight Room
+        // observer can resume on Main AFTER the next test's setMain unless
+        // every test-owned job is JOINed before the DB close and the
+        // dispatcher reset. Collect the jobs, cancel, join them (bounded),
+        // then close, then reset.
+        runCatching {
+            val vmJobs = buildList {
+                if (::viewModel.isInitialized) add(viewModel.viewModelScope.coroutineContext[Job])
+                if (::lateViewModel.isInitialized) add(lateViewModel.viewModelScope.coroutineContext[Job])
+                if (::workspaceServiceScope.isInitialized) add(workspaceServiceScope.coroutineContext[Job])
+            }
+            if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+            if (::lateViewModel.isInitialized) lateViewModel.viewModelScope.cancel()
+            if (::workspaceServiceScope.isInitialized) workspaceServiceScope.cancel()
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
+        if (::db.isInitialized) db.close()
         Dispatchers.resetMain()
     }
 
@@ -420,8 +452,10 @@ class WorkflowsViewModelTest {
         // the same contract the extracted MainViewModel code had. A start()
         // AFTER the VM's init needs a fresh pull, so this test constructs
         // the feature VM AFTER the durable row exists — mirroring a
-        // process restart landing on an interrupted execution.)
-        val lateViewModel = WorkflowsViewModel(
+        // process restart landing on an interrupted execution. The VM is a
+        // FIELD so a mid-test failure still reaches the class teardown's
+        // cancel+join — a leaked standing collector used to race it.)
+        lateViewModel = WorkflowsViewModel(
             executeWorkflowUseCase = executeWorkflowUseCase,
             workflowLibraryService = library,
             workflowPersistenceService = persistence,
@@ -438,7 +472,8 @@ class WorkflowsViewModelTest {
         assertTrue(lateViewModel.state.value.workflowReport!!.overallOutcome is Outcome.Success)
         // (TEST-side determinism: this locally-constructed VM's standing
         // library collector outlives the method — cancelled here so the
-        // class teardown's db.close() cannot race a pending Room query.)
+        // class teardown's db.close() cannot race a pending Room query; the
+        // class-level cancel+join is the backstop if the test fails above.)
         lateViewModel.viewModelScope.cancel()
     }
 

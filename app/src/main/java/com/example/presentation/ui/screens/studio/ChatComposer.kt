@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -49,9 +50,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.session.ChatMode
 import com.example.domain.core.session.TurnAttachment
 import com.example.presentation.state.ContextWindowGauge
+import com.example.presentation.state.UiText
+import com.example.presentation.ui.format.uiString
 
 /**
  * ============================================================================
@@ -115,7 +119,7 @@ fun ChatComposer(
      * FUNCTIONAL CLOSURE (§14): the attachment layer's honest error channel
      * (import failures, cleanup failures) — VISIBLE here, never swallowed.
      */
-    attachmentError: String? = null,
+    attachmentError: UiText? = null,
     /**
      * FRONTIER CONTEXT WINDOW: the conversation's real token gauge —
      * measured usage + the governance layer's REAL remaining budget.
@@ -155,7 +159,7 @@ fun ChatComposer(
                             ) {
                                 Icon(
                                     Icons.Default.InsertDriveFile,
-                                    contentDescription = "مرفق",
+                                    contentDescription = stringResource(R.string.chat_composer_attachment_cd),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -180,7 +184,9 @@ fun ChatComposer(
                                 ) {
                                     Icon(
                                         Icons.Default.Close,
-                                        contentDescription = "إزالة المرفق «${attachment.name}»",
+                                        contentDescription = stringResource(
+                                            R.string.chat_composer_remove_attachment_cd, attachment.name
+                                        ),
                                         tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -204,7 +210,7 @@ fun ChatComposer(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        "جارٍ استيراد المرفق…",
+                                        stringResource(R.string.chat_composer_importing_attachment),
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                 }
@@ -218,8 +224,10 @@ fun ChatComposer(
             // import/cleanup failure is shown to the user the moment it
             // happens (it used to be set in state and never rendered).
             if (attachmentError != null) {
+                // PHASE 3 (Wave 2): the import-failure line resolves at display.
+                val resolvedAttachmentError = uiString(attachmentError)
                 Text(
-                    text = attachmentError,
+                    text = resolvedAttachmentError,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier
@@ -234,7 +242,7 @@ fun ChatComposer(
             // operational in this version), never a mystery disabled button.
             if (attachmentDrafts.isNotEmpty() && value.isBlank() && !isExecuting) {
                 Text(
-                    text = "أضف نصاً يوضح المطلوب مع المرفقات — تحليل الصور (Vision) غير مفعّل في هذا الإصدار.",
+                    text = stringResource(R.string.chat_composer_attachment_only_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                     modifier = Modifier
@@ -283,8 +291,10 @@ fun ChatComposer(
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            // PHASE 3 (Wave 2): the token-gauge label is [UiText].
+                            ContextWindowGauge.label(contextTokensUsed, contextTokensRemaining)?.let { gaugeLabel ->
                             Text(
-                                text = ContextWindowGauge.label(contextTokensUsed, contextTokensRemaining),
+                                text = uiString(gaugeLabel),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -298,6 +308,7 @@ fun ChatComposer(
                                     .width(72.dp)
                                     .padding(top = 2.dp)
                             )
+                            }
                         }
                     }
                 }
@@ -309,13 +320,14 @@ fun ChatComposer(
                 // tappable — the hub's own rows carry the honest per-row
                 // availability + reasons (the previously gated + ALSO
                 // duplicated the hub above the field; one entry now).
+                val quickAttachDescription = stringResource(R.string.chat_composer_capabilities_cd)
                 Surface(
                     onClick = onQuickAttach,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .size(48.dp)
-                        .semantics { contentDescription = "القدرات — إرفاق ملفات واستدعاء الأدوات" }
+                        .semantics { contentDescription = quickAttachDescription }
                         .testTag("btn_quick_attach")
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -332,7 +344,7 @@ fun ChatComposer(
                 OutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    placeholder = { Text("اكتب رسالتك…") },
+                    placeholder = { Text(stringResource(R.string.chat_composer_message_hint)) },
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 56.dp)
@@ -359,7 +371,7 @@ fun ChatComposer(
                             ) {
                                 Icon(
                                     Icons.Default.DeleteSweep,
-                                    contentDescription = "مسح المسودة",
+                                    contentDescription = stringResource(R.string.chat_composer_clear_draft_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -377,13 +389,13 @@ fun ChatComposer(
                 // in its accessibility label. UNAVAILABLE ≠ HIDDEN. (It is
                 // non-interactive by design — no touch target is required,
                 // and the semantics node stays discoverable.)
+                val voiceUnavailableDescription = stringResource(R.string.chat_composer_voice_unavailable_cd)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(40.dp)
                         .semantics {
-                            contentDescription =
-                                "الإدخال الصوتي — غير متاح في هذا الإصدار (لا يوجد مسار تنفيذ للصوت)"
+                            contentDescription = voiceUnavailableDescription
                         }
                         .testTag("voice_input_placeholder")
                 ) {
@@ -413,7 +425,7 @@ fun ChatComposer(
                         androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "إيقاف التنفيذ",
+                                contentDescription = stringResource(R.string.chat_composer_stop_execution_cd),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -431,7 +443,7 @@ fun ChatComposer(
                         androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Send,
-                                contentDescription = "إرسال",
+                                contentDescription = stringResource(R.string.chat_composer_send_cd),
                                 tint = if (canSend) MaterialTheme.colorScheme.onPrimary
                                 else MaterialTheme.colorScheme.outline
                             )
@@ -442,4 +454,3 @@ fun ChatComposer(
         }
     }
 }
-

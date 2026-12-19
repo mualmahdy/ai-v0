@@ -62,17 +62,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.R
 import com.example.domain.core.storage.WorkspaceFileEntry
 import com.example.presentation.ui.components.BusyIndicator
 import com.example.presentation.ui.components.ConfirmDialog
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.displayFileSize
 import com.example.presentation.viewmodel.FilesViewModel
 
 /**
@@ -127,6 +131,9 @@ fun FilesScreen(
 
     // FIW Stage 2 — share a sandbox file as a REAL stream (FileProvider,
     // containment-checked inside the helper).
+    // (D-16) the share-sheet title resolves ONCE at composition time; the
+    // local helper below is not composable, so it reads the resolved value.
+    val shareChooserTitle = stringResource(R.string.files_share_chooser_title)
     fun shareCurrentFile(relativePath: String, mimeType: String) {
         val projectId = filesViewModel.currentProjectId()
         if (projectId == null) {
@@ -144,7 +151,7 @@ fun FilesScreen(
             android.util.Log.e("FilesScreen", "share: file unresolved: $relativePath")
             return
         }
-        filesContext.startActivity(android.content.Intent.createChooser(intent, "مشاركة الملف"))
+        filesContext.startActivity(android.content.Intent.createChooser(intent, shareChooserTitle))
     }
 
     // STAGE 7 — UPLOAD FROM PHONE STORAGE: the SAF picker (the platform
@@ -224,9 +231,9 @@ fun FilesScreen(
         )
         deleteFileTarget?.let { target ->
             ConfirmDialog(
-                title = "حذف الملف",
-                message = "سيُحذف الملف «$target» من ملعب مساحة العمل نهائياً.",
-                confirmLabel = "حذف",
+                title = stringResource(R.string.files_delete_file_title),
+                message = stringResource(R.string.files_delete_file_message, target),
+                confirmLabel = stringResource(R.string.files_delete_confirm),
                 onConfirm = {
                     filesViewModel.deleteWorkspaceFile(target)
                     deleteFileTarget = null
@@ -255,7 +262,7 @@ fun FilesScreen(
                     icon = if (resolution.kind == com.example.domain.core.storage.FileKindResolver.Kind.IMAGE)
                         Icons.Default.Image else Icons.Default.Description,
                     title = openPath.substringAfterLast('/'),
-                    subtitle = "${resolution.mimeType} • ${formatSize(state.selectedImageBytes?.size?.toLong() ?: state.files.firstOrNull { it.relativePath == openPath }?.sizeBytes ?: 0L)}",
+                    subtitle = "${resolution.mimeType} • ${displayFileSize(state.selectedImageBytes?.size?.toLong() ?: state.files.firstOrNull { it.relativePath == openPath }?.sizeBytes ?: 0L)}",
                     trailing = {
                         IconButton(
                             onClick = {
@@ -272,19 +279,19 @@ fun FilesScreen(
                             },
                             modifier = Modifier.testTag("btn_export_opened_file")
                         ) {
-                            Icon(Icons.Default.SaveAlt, contentDescription = "تصدير إلى الجهاز")
+                            Icon(Icons.Default.SaveAlt, contentDescription = stringResource(R.string.files_export_to_device_cd))
                         }
                         IconButton(
                             onClick = { shareCurrentFile(openPath, resolution.mimeType) },
                             modifier = Modifier.testTag("btn_share_opened_file")
                         ) {
-                            Icon(Icons.Default.Share, contentDescription = "مشاركة الملف")
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.files_share_title))
                         }
                         IconButton(
                             onClick = filesViewModel::closeFileEditor,
                             modifier = Modifier.testTag("btn_close_viewer")
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "إغلاق")
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.files_close_cd))
                         }
                     }
                 )
@@ -303,7 +310,7 @@ fun FilesScreen(
                             if (bitmap == null) {
                                 // Honest decode failure (corrupt/unsupported image):
                                 Text(
-                                    text = "تعذّر فك ترميز الصورة — الملف ليس صورة صالحة قابلة للعرض. يمكنك تصديره أو مشاركته كما هو.",
+                                    text = stringResource(R.string.files_image_decode_failed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp).testTag("image_decode_failed")
@@ -327,16 +334,16 @@ fun FilesScreen(
                             Text(
                                 text = when (resolution.kind) {
                                     com.example.domain.core.storage.FileKindResolver.Kind.PDF ->
-                                        "ملفات PDF لا تُعاين داخل التطبيق في هذا الإصدار."
+                                        stringResource(R.string.files_pdf_unsupported)
                                     else ->
-                                        "هذا الملف ثنائي (non-text) — لا يُفتح كمحرر نصوص لأن ذلك يُفسد محتواه."
+                                        stringResource(R.string.files_binary_unsupported)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "يمكنك تصديره إلى الجهاز بصيغته الأصلية (بايت ببايت) أو مشاركته كملف حقيقي — الزران في الأعلى.",
+                                text = stringResource(R.string.files_unsupported_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -363,9 +370,13 @@ fun FilesScreen(
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             SectionHeader(
                 icon = Icons.Default.Folder,
-                title = "ملفات ملعب مساحة العمل",
-                subtitle = "ملعب معزول لكل مشروع — عمليات محكومة ومُدقّقة أمنياً • " +
-                    "${directories.size} مجلد • ${plainFiles.size} ملف • ${formatSize(totalSize)}",
+                title = stringResource(R.string.files_title),
+                subtitle = stringResource(
+                    R.string.files_subtitle,
+                    directories.size,
+                    plainFiles.size,
+                    displayFileSize(totalSize)
+                ),
                 trailing = {
                     SortMenu(sortOrder = sortOrder, onSelect = { sortOrder = it })
                     IconButton(
@@ -374,7 +385,7 @@ fun FilesScreen(
                     ) {
                         Icon(
                             Icons.Default.Refresh,
-                            contentDescription = "تحديث",
+                            contentDescription = stringResource(R.string.files_refresh_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -395,7 +406,7 @@ fun FilesScreen(
                     ) {
                         Icon(
                             Icons.Default.Add,
-                            contentDescription = "ملف جديد",
+                            contentDescription = stringResource(R.string.files_new_file_cd),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -420,7 +431,7 @@ fun FilesScreen(
                 ) {
                     Icon(
                         Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "الخروج من المجلد",
+                        contentDescription = stringResource(R.string.files_exit_directory_cd),
                         tint = if (state.currentDirectory != null) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.outlineVariant
                     )
@@ -428,7 +439,7 @@ fun FilesScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = state.currentDirectory
-                        ?: "الجذر (ملعب المشروع)",
+                        ?: stringResource(R.string.files_root_label),
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -441,7 +452,7 @@ fun FilesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("ابحث في المسارات…") },
+                placeholder = { Text(stringResource(R.string.files_search_hint)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 singleLine = true,
                 modifier = Modifier
@@ -482,22 +493,23 @@ fun FilesScreen(
             }
 
             if (state.isFileLoading && state.files.isEmpty()) {
-                BusyIndicator("جاري قراءة ملفات الملعب…")
+                BusyIndicator(stringResource(R.string.files_loading))
             }
 
             if (filteredFiles.isEmpty()) {
                 EmptyState(
                     icon = Icons.Default.Folder,
-                    title = if (searchQuery.isBlank()) "لا توجد ملفات في الملعب" else "لا نتائج مطابقة",
+                    title = if (searchQuery.isBlank()) stringResource(R.string.files_empty_title)
+                    else stringResource(R.string.files_empty_search_title),
                     hint = if (searchQuery.isBlank())
-                        "أنشئ ملفاً جديداً أو شغّل مهارة الهيكلة من قسم الملحقات لتوليد هيكل معماري."
-                    else "جرّب مصطلحاً آخر أو امسح البحث.",
+                        stringResource(R.string.files_empty_hint)
+                    else stringResource(R.string.files_empty_search_hint),
                     action = if (searchQuery.isBlank()) {
                         {
                             Button(onClick = { createFileOpen = true }) {
                                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إنشاء ملف")
+                                Text(stringResource(R.string.files_create_file))
                             }
                         }
                     } else null
@@ -513,7 +525,7 @@ fun FilesScreen(
                     if (directories.isNotEmpty()) {
                         item(key = "dirs_header") {
                             Text(
-                                text = "المجلدات",
+                                text = stringResource(R.string.files_directories),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -535,7 +547,7 @@ fun FilesScreen(
                     if (plainFiles.isNotEmpty()) {
                         item(key = "files_header") {
                             Text(
-                                text = "الملفات",
+                                text = stringResource(R.string.files_plain_files),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -597,14 +609,14 @@ fun FilesScreen(
         }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { renameTarget = null },
-            title = { Text("إعادة تسمية الملف") },
+            title = { Text(stringResource(R.string.files_rename_title)) },
             text = {
                 OutlinedTextField(
                     value = draftName,
                     onValueChange = { if (it.length <= 120) draftName = it },
                     singleLine = true,
-                    label = { Text("الاسم الجديد") },
-                    supportingText = { Text("يمكن تضمين مجلد فرعي للنقل داخل الشجرة — مثل generated/اسم-جديد.md") },
+                    label = { Text(stringResource(R.string.files_rename_label)) },
+                    supportingText = { Text(stringResource(R.string.files_rename_support)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("rename_file_field")
@@ -618,10 +630,10 @@ fun FilesScreen(
                     },
                     enabled = draftName.isNotBlank(),
                     modifier = Modifier.testTag("rename_file_confirm")
-                ) { Text("إعادة التسمية") }
+                ) { Text(stringResource(R.string.files_rename_confirm)) }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) { Text("إلغاء") }
+                androidx.compose.material3.TextButton(onClick = { renameTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -635,7 +647,7 @@ fun FilesScreen(
     if (phoneBrowserOpen) {
         com.example.presentation.ui.components.PhoneStorageBrowserSheet(
             mode = phoneBrowserMode,
-            fallbackNote = "تعذّر فتح منتقي النظام (لا يوجد تطبيق مستندات على هذا الجهاز) — هذا المتصفح الداخلي بديل كامل.",
+            fallbackNote = stringResource(R.string.files_picker_fallback_note),
             onConfirmFiles = { uris ->
                 phoneBrowserOpen = false
                 filesViewModel.importFromDevice(uris)
@@ -656,13 +668,14 @@ fun FilesScreen(
         // editor), so directory detection is the CURRENT listing only.
         val isDirectory = state.files.any { it.relativePath == target && it.isDirectory }
         ConfirmDialog(
-            title = if (isDirectory) "حذف المجلد" else "حذف الملف",
+            title = if (isDirectory) stringResource(R.string.files_delete_folder_title)
+            else stringResource(R.string.files_delete_file_title),
             message = if (isDirectory) {
-                "سيُحذف المجلد «$target» بكل ما بداخله نهائياً من ملعب مساحة العمل الحالية."
+                stringResource(R.string.files_delete_folder_message, target)
             } else {
-                "سيُحذف «$target» نهائياً من ملعب مساحة العمل الحالية."
+                stringResource(R.string.files_delete_item_message, target)
             },
-            confirmLabel = "حذف",
+            confirmLabel = stringResource(R.string.files_delete_confirm),
             onConfirm = {
                 filesViewModel.deleteWorkspaceFile(target)
                 deleteFileTarget = null
@@ -673,10 +686,10 @@ fun FilesScreen(
 }
 
 /** Explorer sort orders (persisted via rememberSaveable by the caller). */
-enum class FileSort(val label: String) {
-    NAME("الاسم"),
-    SIZE("الحجم"),
-    MODIFIED("آخر تعديل");
+enum class FileSort {
+    NAME,
+    SIZE,
+    MODIFIED;
 
     fun comparator(): java.util.Comparator<WorkspaceFileEntry> = when (this) {
         NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.relativePath.substringAfterLast('/') }
@@ -685,6 +698,14 @@ enum class FileSort(val label: String) {
         MODIFIED -> compareByDescending<WorkspaceFileEntry> { it.lastModifiedMs }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.relativePath }
     }
+}
+
+/** The sort option's display label — resolved from resources at display time (D-16). */
+@Composable
+private fun fileSortLabel(sort: FileSort): String = when (sort) {
+    FileSort.NAME -> stringResource(R.string.files_sort_name)
+    FileSort.SIZE -> stringResource(R.string.files_sort_size)
+    FileSort.MODIFIED -> stringResource(R.string.files_sort_modified)
 }
 
 @Composable
@@ -696,7 +717,7 @@ private fun SortMenu(sortOrder: FileSort, onSelect: (FileSort) -> Unit) {
     ) {
         Icon(
             Icons.AutoMirrored.Filled.Sort,
-            contentDescription = "ترتيب: ${sortOrder.label}",
+            contentDescription = stringResource(R.string.files_sort_cd, fileSortLabel(sortOrder)),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
@@ -705,7 +726,7 @@ private fun SortMenu(sortOrder: FileSort, onSelect: (FileSort) -> Unit) {
             DropdownMenuItem(
                 text = {
                     Text(
-                        option.label,
+                        fileSortLabel(option),
                         fontWeight = if (option == sortOrder) FontWeight.Bold else FontWeight.Normal
                     )
                 },
@@ -746,7 +767,7 @@ private fun ImportMenu(
         } else {
             Icon(
                 Icons.Default.UploadFile,
-                contentDescription = "استيراد من تخزين الهاتف",
+                contentDescription = stringResource(R.string.files_import_cd),
                 tint = MaterialTheme.colorScheme.primary
             )
         }
@@ -757,7 +778,7 @@ private fun ImportMenu(
         modifier = Modifier.testTag("import_menu_dropdown")
     ) {
         DropdownMenuItem(
-            text = { Text("ملفات من الهاتف…", style = MaterialTheme.typography.bodyMedium) },
+            text = { Text(stringResource(R.string.files_import_files), style = MaterialTheme.typography.bodyMedium) },
             leadingIcon = {
                 Icon(
                     Icons.Default.UploadFile,
@@ -772,7 +793,7 @@ private fun ImportMenu(
             }
         )
         DropdownMenuItem(
-            text = { Text("مجلد كامل من الهاتف…", style = MaterialTheme.typography.bodyMedium) },
+            text = { Text(stringResource(R.string.files_import_folder), style = MaterialTheme.typography.bodyMedium) },
             leadingIcon = {
                 Icon(
                     Icons.Default.Folder,
@@ -847,16 +868,22 @@ private fun FileRow(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     if (!entry.isDirectory) {
-                        // FIW Stage 2: the honest size + TYPE + date metadata.
+                        // FIW Stage 2: the honest size + TYPE + date metadata —
+                        // (TL-05) size and date both render through the ONE
+                        // centralized display-formatting seam now (locale
+                        // digits, localized unit words, locale date-time
+                        // with the device 12/24 setting — D-16/OD-06).
+                        val extLabel = if (kind.extension.isBlank()) {
+                            stringResource(R.string.files_unknown_ext)
+                        } else kind.extension
                         Text(
-                            text = "${kind.extension.ifBlank { "؟" }} • ${formatSize(entry.sizeBytes)}",
+                            text = "$extLabel • ${displayFileSize(entry.sizeBytes)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (entry.lastModifiedMs > 0L) {
                             Text(
-                                text = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
-                                    .format(java.util.Date(entry.lastModifiedMs)),
+                                text = displayDateTime(entry.lastModifiedMs),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -870,7 +897,9 @@ private fun FileRow(
                     ) {
                         Icon(
                             Icons.Default.Delete,
-                            contentDescription = if (entry.isDirectory) "حذف المجلد" else "حذف",
+                            contentDescription = if (entry.isDirectory) {
+                                stringResource(R.string.files_delete_folder_title)
+                            } else stringResource(R.string.files_delete_short_cd),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(15.dp)
                         )
@@ -888,7 +917,7 @@ private fun FileRow(
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("إعادة تسمية", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.files_rename_action), style = MaterialTheme.typography.labelSmall)
                     }
                     androidx.compose.material3.TextButton(
                         onClick = onCopy,
@@ -896,7 +925,7 @@ private fun FileRow(
                     ) {
                         Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("نسخ", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.files_copy), style = MaterialTheme.typography.labelSmall)
                     }
                     androidx.compose.material3.TextButton(
                         onClick = onExport,
@@ -904,7 +933,7 @@ private fun FileRow(
                     ) {
                         Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("تصدير", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.files_export), style = MaterialTheme.typography.labelSmall)
                     }
                     androidx.compose.material3.TextButton(
                         onClick = onShare,
@@ -912,7 +941,7 @@ private fun FileRow(
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(13.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("مشاركة", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.files_share_action), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -942,7 +971,7 @@ private fun FileEditor(
             IconButton(onClick = onBack, modifier = Modifier.testTag("btn_close_editor")) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "رجوع",
+                    contentDescription = stringResource(R.string.files_back_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -960,13 +989,13 @@ private fun FileEditor(
                 )
             }
             if (dirty) {
-                StatusBadge("غير محفوظ", MaterialTheme.colorScheme.secondary)
+                StatusBadge(stringResource(R.string.files_unsaved_badge), MaterialTheme.colorScheme.secondary)
                 Spacer(modifier = Modifier.width(6.dp))
             }
             IconButton(onClick = onDelete, modifier = Modifier.testTag("btn_delete_open_file")) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "حذف الملف",
+                    contentDescription = stringResource(R.string.files_delete_file_title),
                     tint = MaterialTheme.colorScheme.error
                 )
             }
@@ -979,14 +1008,14 @@ private fun FileEditor(
             ) {
                 Icon(
                     Icons.Default.Save,
-                    contentDescription = "حفظ",
+                    contentDescription = stringResource(R.string.files_save_cd),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
         }
 
         if (isLoading) {
-            BusyIndicator("جاري قراءة الملف…")
+            BusyIndicator(stringResource(R.string.files_loading_file))
         }
 
         OutlinedTextField(
@@ -1014,19 +1043,19 @@ private fun CreateFileDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء ملف جديد", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.files_create_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("المسار النسبي داخل الملعب") },
-                    placeholder = { Text("مثال: notes/architecture.md") },
+                    label = { Text(stringResource(R.string.files_create_label)) },
+                    placeholder = { Text(stringResource(R.string.files_create_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("input_new_file_path")
                 )
                 Text(
-                    text = "الكتابة تمر بسياسة مسارات مساحة العمل — الرموز العابرة للحدود (../) مرفوضة.",
+                    text = stringResource(R.string.files_create_policy),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1037,18 +1066,16 @@ private fun CreateFileDialog(
                 onClick = { onConfirm(name.trim()) },
                 enabled = name.isNotBlank()
             ) {
-                Text("إنشاء", fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.action_create), fontWeight = FontWeight.Bold)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }
 
-private fun formatSize(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "%.1f KB".format(bytes / 1024.0)
-    else -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
-}
+// (TL-05) the legacy local formatSize retired into the ONE centralized
+// display-formatting seam: displayFileSize(bytes) renders locale digits with
+// localized unit words (file_size_unit_*) per D-16/OD-06 — display only.
 
 /**
  * FIW Stage 2: one pending save-to-device request from the Files screen

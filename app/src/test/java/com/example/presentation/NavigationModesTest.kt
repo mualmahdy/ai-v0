@@ -72,6 +72,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -180,7 +181,21 @@ class NavigationModesTest {
 
     @After
     fun tearDown() {
-        createdViewModels.forEach { it.viewModelScope.cancel() }
+        // VM-scope JOIN hardening (the NAV-01 UncaughtExceptionsBeforeTest
+        // closure): cancelling a VM scope is ASYNCHRONOUS — an in-flight
+        // ActivityViewModel Room observer on the query executor can complete
+        // AFTER the DB close with a NON-cancellation exception (the closed
+        // connection pool), surfacing uncaught and getting re-attributed by
+        // kotlinx-coroutines-test to whichever test runs next (CI's
+        // NavigationShellTest > NAV-01 case). Joining every VM scope's Job
+        // BEFORE the container/DB teardown makes that window deterministic —
+        // the same join-the-scope-before-close discipline the container
+        // teardown below already applies to applicationScope.
+        runCatching {
+            val vmJobs = createdViewModels.map { it.viewModelScope.coroutineContext[Job] }
+            createdViewModels.forEach { it.viewModelScope.cancel() }
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         // The nav store's scope FIRST (its DataStore file is ours), with
         // the deterministic join — then the container teardown exactly
         // as NavigationShellTest does it.
@@ -477,7 +492,18 @@ class NavigationModesTest {
         // hide affordance. The stored preference was never cleared or
         // rewritten while another mode was selected.
         awaitTag("bottom_nav_hide_affordance")
+        // Load-order robustness (the MODES-01g CI failure on d547df7's cycle:
+        // expected BOTTOM but was ADAPTIVE — the same race family this file's
+        // device twin modesD5 documents and fixed with the bounded Flow wait):
+        // the radio-driven write travels the REAL async path
+        // (navStoreScope.launch { savePolicy }); the UI affordance settling
+        // first does NOT prove the file write has landed. Observe the
+        // asynchronous truth instead of racing it — await the store's OWN
+        // emission of the switched mode (bounded), then read the file.
         runBlocking {
+            withTimeout(30_000) {
+                navStore.settings.first { it.mode == NavigationMode.BOTTOM }
+            }
             val stored = navStore.loadSettings()
             assertEquals(NavigationMode.BOTTOM, stored.mode)
             assertFalse("the stored lockTaskbar preference must survive the mode round trip", stored.lockTaskbar)
@@ -662,15 +688,23 @@ class NavigationModesTest {
         // not a navigation system.
         composeRule.onNodeWithTag("nav_tab_projects").performClick()
         awaitTag("projects_screen")
+        // PHASE 3 / R-L4: the destination label now resolves from the SAME
+        // resource the shell renders (nav_projects) — the values-en table
+        // added by Phase 3 makes the TEST locale (Robolectric's en-US
+        // default) render the ENGLISH label, so a hard-coded Arabic literal
+        // here would time out forever. The assertion strength is UNCHANGED:
+        // it pins the taxonomy's own label text, read from the resource the
+        // production code displays.
+        val projectsLabel = composeRule.activity.getString(com.example.R.string.nav_projects)
         composeRule.waitUntil(timeoutMillis = 30_000) {
             val node = composeRule
                 .onAllNodesWithTag("secondary_context_destination")
                 .fetchSemanticsNodes()
                 .firstOrNull()
-            node != null && node.collectTexts().any { it.contains("المشاريع") }
+            node != null && node.collectTexts().any { it.contains(projectsLabel) }
         }
         // THE CONTEXTUAL CONTRACT: the panel's destination row carries
-        // the projects label (the taxonomy's own Arabic wording).
+        // the projects label (the taxonomy's own wording).
         val rowTexts = composeRule
             .onAllNodesWithTag("secondary_context_destination")
             .fetchSemanticsNodes()
@@ -678,7 +712,7 @@ class NavigationModesTest {
             .collectTexts()
         assertTrue(
             "the panel must show the projects destination label, got: $rowTexts",
-            rowTexts.any { it.contains("المشاريع") }
+            rowTexts.any { it.contains(projectsLabel) }
         )
     }
 

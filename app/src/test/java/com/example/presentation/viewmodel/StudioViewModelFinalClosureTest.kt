@@ -21,6 +21,7 @@ import com.example.domain.core.session.ConversationSessionId
 import com.example.domain.core.workspace.Workspace
 import com.example.domain.ports.llm.LlmProviderPort
 import com.example.presentation.state.ApprovalBlockState
+import com.example.presentation.state.UiText
 import com.example.presentation.state.ChatEntry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -382,7 +383,7 @@ class StudioViewModelFinalClosureTest {
         )
         // The user-visible failure state is explicit.
         assertNotNull(viewModel.state.value.errorMessage)
-        assertTrue(viewModel.state.value.errorMessage!!.contains("الجلسة الدائمة"))
+        assertEquals("chat_vm_execution_no_session", (viewModel.state.value.errorMessage as UiText.Res).key)
         assertFalse("the composer is freed", viewModel.state.value.isExecuting)
         // No turn was fabricated anywhere.
         assertTrue(repository.appendedTurns.isEmpty())
@@ -410,7 +411,7 @@ class StudioViewModelFinalClosureTest {
         repository.appendTurnReject = true
         runPrompt("دورة تُرفض")
         awaitUntil { viewModel.state.value.timeline.count { it is ChatEntry.Assistant } >= 2 }
-        awaitUntil { viewModel.state.value.diagnosticBanner?.contains("تعذر حفظ دورة المحادثة") == true }
+        awaitUntil { (viewModel.state.value.diagnosticBanner as? UiText.Res)?.key == "chat_vm_turn_persist_failed" }
 
         // Nothing was written for the rejected turn (the banner is not a lie).
         assertEquals(1, repository.appendedTurns.size)
@@ -437,7 +438,7 @@ class StudioViewModelFinalClosureTest {
             0,
             viewModel.state.value.timeline.count { it is ChatEntry.ApprovalBlock }
         )
-        assertTrue(viewModel.state.value.errorMessage!!.contains("طلب الموافقة"))
+        assertEquals("chat_vm_approval_persist_failed", (viewModel.state.value.errorMessage as UiText.Res).key)
         assertEquals(0, repository.timelineEvents.size)
         repository.appendTimelineEventReject = false
     }
@@ -496,7 +497,7 @@ class StudioViewModelFinalClosureTest {
         // The durable mirror refuses to change (row-level no-op).
         repository.updateTimelineEventStateReject = true
         viewModel.approveApproval(block.approvalId)
-        awaitUntil { viewModel.state.value.errorMessage?.contains("تعذر تحديث السجل الدائم") == true }
+        awaitUntil { (viewModel.state.value.errorMessage as? UiText.Res)?.key == "chat_vm_approval_decision_persist_failed" }
 
         // The GATE decision stands (the authority), the durable row did NOT
         // move, and the user was told exactly that.
@@ -539,7 +540,7 @@ class StudioViewModelFinalClosureTest {
             "the grant-always success banner must never appear without a real grant",
             viewModel.state.value.diagnosticBanner
         )
-        assertTrue(viewModel.state.value.errorMessage!!.contains("لا يوجد طلب موافقة قائم"))
+        assertEquals("chat_vm_grant_no_pending", (viewModel.state.value.errorMessage as UiText.Res).key)
         val blockAfter = viewModel.state.value.timeline
             .filterIsInstance<ChatEntry.ApprovalBlock>()
             .first { it.approvalId == block.approvalId }
@@ -642,7 +643,7 @@ class StudioViewModelFinalClosureTest {
             viewModel.state.value.selectedModelResourceId
         )
         assertEquals("النموذج الأصلي", viewModel.state.value.selectedModelDisplayName)
-        assertTrue(viewModel.state.value.errorMessage!!.contains("تعذر حفظ اختيار النموذج"))
+        assertEquals("chat_vm_model_persist_noop", (viewModel.state.value.errorMessage as UiText.Res).key)
         // The durable row really kept the original pin.
         val durableSession = runBlocking {
             sessionService.getSession(ConversationSessionId(sessionId!!), activeWorkspace.id)

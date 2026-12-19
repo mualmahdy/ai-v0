@@ -29,6 +29,8 @@ import com.example.presentation.state.ExecutionLifecycleProjection
 import com.example.presentation.state.ExecutionPhase
 import com.example.presentation.state.LiveExecutionState
 import com.example.presentation.state.StudioTurn
+import com.example.presentation.state.UiText
+import com.example.presentation.state.UiTextCodec
 import com.example.presentation.state.isTextuallyPreviewable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -212,6 +214,14 @@ class StudioViewModel(
     /** The conversation feature's own slice of UI state (was 18 fields of UiState). */
     data class StudioUiState(
         val promptInput: String = "",
+        /**
+         * PHASE 3 (D-16, Wave 2): a LOCALIZED template the composer should
+         * prefill into the EDITABLE input (artifact-edit request / creation
+         * templates). The composable resolves it at display and reports it
+         * through onPromptInput, then consumes it — the VM never resolves
+         * text and never injects a Context.
+         */
+        val promptPrefill: UiText? = null,
         val isExecuting: Boolean = false,
         val executionLog: List<ExecutionEvent> = emptyList(),
         val streamText: String = "",
@@ -242,7 +252,7 @@ class StudioViewModel(
         val restoredAgentId: String? = null,
         val isDegraded: Boolean = false,
         val degradedReason: DegradedReason? = null,
-        val diagnosticBanner: String? = null,
+        val diagnosticBanner: UiText? = null,
         val currentTokensConsumed: Int = 0,
         val sessionTotalTokens: Int = 0,
         // FIW Stage 3 (honest unknown): the PRE-EVENT default is the
@@ -264,16 +274,20 @@ class StudioViewModel(
         val resultSaveSuggestedName: String? = null,
         /** ARTIFACT CANVAS (§10): the previewed text content (null until read). */
         val artifactContent: String? = null,
+        /** PHASE 3: true when the preview was truncated at the cap — the
+         * canvas renders the localized truncation note at display. */
+        val isArtifactContentTruncated: Boolean = false,
         /** ARTIFACT CANVAS (§10): true while the scope-aware read is in flight. */
         val isArtifactLoading: Boolean = false,
-        /** ARTIFACT CANVAS (§10): the honest read/preview failure channel. */
-        val artifactError: String? = null,
+        /** ARTIFACT CANVAS (§10): the honest read/preview failure channel —
+         * PHASE 3: resource-keyed [UiText] resolved at display. */
+        val artifactError: UiText? = null,
         /**
          * CLOSURE §8 (version lifecycle): the active artifact's append-only
          * version history (the versions sheet's data; empty = not loaded).
          */
         val artifactVersions: List<com.example.application.artifacts.ArtifactService.ArtifactVersionInfo> = emptyList(),
-        val errorMessage: String? = null
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(StudioUiState())
@@ -361,16 +375,18 @@ class StudioViewModel(
         val workspaceChanged = previous.first != current.first
         val projectChanged = previous.second != current.second
         val wasExecuting = _state.value.isExecuting
+        // PHASE 3 (D-16, Wave 2): the scope-switch notice is a JOINED
+        // resource-keyed message — each part resolves at display; the parts
+        // and their order are identical to the previous buildString.
         detachRunningExecution(
-            banner = buildString {
-                if (workspaceChanged) append("تمت تبديل مساحة العمل.")
-                if (workspaceChanged && projectChanged) append(" ")
-                if (projectChanged) append("تمت تبديل المشروع النشط.")
-                if (wasExecuting) {
-                    append(" فُصل العرض عن التنفيذ الجاري — سيُحفظ في جلسته الأصلية عند اكتماله.")
+            banner = UiText.Joined(
+                buildList {
+                    if (workspaceChanged) add(UiText.Res("chat_vm_scope_workspace_switched"))
+                    if (projectChanged) add(UiText.Res("chat_vm_scope_project_switched"))
+                    if (wasExecuting) add(UiText.Res("chat_vm_scope_execution_detached"))
+                    add(UiText.Res("chat_vm_scope_new_conversation"))
                 }
-                append(" بدأت محادثة جديدة ضمن النطاق الحالي.")
-            }
+            )
         )
         // CHAT FINAL CLOSURE: the released conversation's approval-mirror
         // registrations die with it (a reopened session re-registers its
@@ -397,7 +413,7 @@ class StudioViewModel(
      * completes and lands in its own session; this view simply stops
      * mirroring it (the composer is freed honestly).
      */
-    private fun detachRunningExecution(banner: String?) {
+    private fun detachRunningExecution(banner: UiText?) {
         currentExecutionTaskId = null
         // ARTIFACT CANVAS (§10): session boundaries (open, delete, detach)
         // release the preview with the conversation it belonged to.
@@ -426,7 +442,7 @@ class StudioViewModel(
     }
 
     /** FIW Stage 1: surfaces an export/share failure honestly (never silent). */
-    fun reportArtifactExchangeUnavailable(reason: String) {
+    fun reportArtifactExchangeUnavailable(reason: UiText) {
         _state.update { it.copy(errorMessage = reason) }
     }
 
@@ -460,8 +476,7 @@ class StudioViewModel(
             if (attachment.artifactId == null) {
                 _state.update {
                     it.copy(
-                        artifactError = "هذا المرفق لا يملك سجل أثر مرتبطاً في المشروع — " +
-                            "يمكن تصديره أو مشاركته من أزرار التصدير أدناه."
+                        artifactError = UiText.Res("chat_vm_attachment_no_artifact_record")
                     )
                 }
             }
@@ -475,8 +490,7 @@ class StudioViewModel(
             if (resolved == null) {
                 _state.update {
                     it.copy(
-                        artifactError = "تعذر العثور على سجل هذا المرفق ضمن النطاق الحالي — " +
-                            "ربما حُذف من المشروع. يمكن محاولة التصدير من مسار الملفات."
+                        artifactError = UiText.Res("chat_vm_attachment_record_not_found")
                     )
                 }
             }
@@ -491,21 +505,21 @@ class StudioViewModel(
      */
     fun exportActiveArtifact(
         onReady: (name: String, mimeType: String, bytes: ByteArray) -> Unit,
-        onUnavailable: (reason: String) -> Unit
+        onUnavailable: (reason: UiText) -> Unit
     ) {
         val artifact = _state.value.activeArtifact
         val service = artifactService
         val workspaceId = workspaceRuntimeService.activeWorkspaceIdOrNull()
         val projectId = workspaceRuntimeService.activeProjectIdOrNull()
         if (artifact == null || service == null) {
-            onUnavailable("لا يوجد أثر مفتوح للتصدير.")
+            onUnavailable(UiText.Res("chat_vm_export_no_artifact"))
             return
         }
         val accessorScope = workspaceId?.let { ws ->
             projectId?.let { ResourceScope.Project(ws, it) } ?: ResourceScope.Workspace(ws)
         }
         if (accessorScope == null) {
-            onUnavailable("لا مساحة عمل نشطة — لا يمكن تحديد نطاق التصدير.")
+            onUnavailable(UiText.Res("chat_vm_export_no_workspace"))
             return
         }
         viewModelScope.launch {
@@ -513,7 +527,7 @@ class StudioViewModel(
                 service.readContent(accessorScope, artifact.artifactId)
             }.getOrNull()
             if (bytes == null) {
-                onUnavailable("تعذر قراءة محتوى الأثر ضمن النطاق الحالي (ربما حُذف أو فُقد نطاقه).")
+                onUnavailable(UiText.Res("chat_vm_export_read_failed"))
             } else {
                 val exportName = artifact.name.substringAfterLast('/')
                 onReady(exportName, artifact.mimeType, bytes)
@@ -549,7 +563,7 @@ class StudioViewModel(
             )
         }
         if (service == null || accessorScope == null || artifact.artifactId.isBlank()) {
-            _state.update { it.copy(artifactError = "لا يمكن معاينة الأثر ضمن النطاق الحالي.") }
+            _state.update { it.copy(artifactError = UiText.Res("chat_vm_preview_cannot_scope")) }
             return
         }
         if (!artifact.isTextuallyPreviewable()) return
@@ -560,7 +574,7 @@ class StudioViewModel(
             }.getOrElse {
                 if (requestId == artifactRequestSerial) {
                     _state.update {
-                        it.copy(isArtifactLoading = false, artifactError = "تعذر قراءة الأثر ضمن النطاق الحالي.")
+                        it.copy(isArtifactLoading = false, artifactError = UiText.Res("chat_vm_preview_read_failed"))
                     }
                 }
                 return@launch
@@ -573,16 +587,24 @@ class StudioViewModel(
             if (!stillAttached) return@launch
             if (bytes == null) {
                 _state.update {
-                    it.copy(isArtifactLoading = false, artifactError = "تعذر قراءة الأثر ضمن النطاق الحالي.")
+                    it.copy(isArtifactLoading = false, artifactError = UiText.Res("chat_vm_preview_read_failed"))
                 }
                 return@launch
             }
             val raw = bytes.toString(Charsets.UTF_8)
-            val content = if (raw.length > ARTIFACT_PREVIEW_MAX_CHARS) {
-                raw.take(ARTIFACT_PREVIEW_MAX_CHARS) + "\n\n[تم تقليص المعاينة إلى $ARTIFACT_PREVIEW_MAX_CHARS حرف]"
-            } else raw
+            // PHASE 3 (D-16): the truncation note is no longer baked into the
+            // stored content — the canvas renders the localized note at
+            // display when [StudioUiState.isArtifactContentTruncated] is set.
+            val (content, truncated) = if (raw.length > ARTIFACT_PREVIEW_MAX_CHARS) {
+                raw.take(ARTIFACT_PREVIEW_MAX_CHARS) to true
+            } else raw to false
             _state.update {
-                it.copy(isArtifactLoading = false, artifactContent = content, artifactError = null)
+                it.copy(
+                    isArtifactLoading = false,
+                    artifactContent = content,
+                    isArtifactContentTruncated = truncated,
+                    artifactError = null
+                )
             }
         }
     }
@@ -600,7 +622,9 @@ class StudioViewModel(
         val artifact = _state.value.activeArtifact ?: return
         _state.update {
             it.copy(
-                promptInput = "أريد تعديل الأثر «${artifact.name}». أعطني التعديل المقترح، وسأراجعه قبل الإرسال."
+                // PHASE 3: the editable template is staged as a resource-keyed
+                // [UiText] — the composer resolves and fills it at display.
+                promptPrefill = UiText.Res("chat_vm_artifact_edit_request", listOf(artifact.name))
             )
         }
     }
@@ -628,18 +652,18 @@ class StudioViewModel(
     fun saveEntryAsArtifact(entryId: String, customName: String? = null) {
         val service = artifactService ?: return
         val workspaceId = workspaceRuntimeService.activeWorkspaceIdOrNull() ?: run {
-            _state.update { it.copy(errorMessage = "لا مساحة عمل نشطة لحفظ النتيجة كمخرج.") }
+            _state.update { it.copy(errorMessage = UiText.Res("chat_vm_save_no_workspace")) }
             return
         }
         val projectId = workspaceRuntimeService.activeProjectIdOrNull() ?: run {
-            _state.update { it.copy(errorMessage = "حفظ النتائج يتطلب مشروعاً نشطاً — المخرجات ذات نطاق مشروع.") }
+            _state.update { it.copy(errorMessage = UiText.Res("chat_vm_save_needs_project")) }
             return
         }
         val entry = _state.value.timeline.firstOrNull { it.id == entryId }
             as? com.example.presentation.state.ChatEntry.Assistant ?: return
         val text = entry.text
         if (text.isBlank()) {
-            _state.update { it.copy(errorMessage = "لا يوجد نص لحفظه كمخرج في هذه الرسالة.") }
+            _state.update { it.copy(errorMessage = UiText.Res("chat_vm_save_no_text")) }
             return
         }
         // FIW Stage 1: the durable producing-turn linkage (assistant entry
@@ -668,7 +692,7 @@ class StudioViewModel(
                 )
             }.getOrNull()
             if (descriptor == null) {
-                _state.update { it.copy(errorMessage = "تعذر حفظ النتيجة كمخرج.") }
+                _state.update { it.copy(errorMessage = UiText.Res("chat_vm_save_failed")) }
             } else {
                 val ref = descriptor.toChatArtifactRef()
                 _state.update { state ->
@@ -678,7 +702,7 @@ class StudioViewModel(
                                 existing.artifacts.none { it.artifactId == ref.artifactId }
                             ) existing.copy(artifacts = existing.artifacts + ref) else existing
                         },
-                        diagnosticBanner = "حُفظت النتيجة كمخرج «${descriptor.name}» (النسخة 1) — ظهرت بطاقته في المحادثة، ويمكن فتحه لاحقاً من المشروع.",
+                        diagnosticBanner = UiText.Res("chat_vm_saved_banner", listOf(descriptor.name)),
                         resultSaveTargetEntryId = null,
                         resultSaveSuggestedName = null
                     )
@@ -703,7 +727,7 @@ class StudioViewModel(
             .lastOrNull { it is ChatEntry.Assistant && it.isSuccessful }?.id
         if (target == null) {
             _state.update {
-                it.copy(errorMessage = "لا توجد نتيجة محادثة لحفظها بعد — أرسل سؤالاً أولاً.")
+                it.copy(errorMessage = UiText.Res("chat_vm_save_no_result"))
             }
             return
         }
@@ -756,11 +780,14 @@ class StudioViewModel(
                 )
             }.getOrNull()
             if (created == null) {
-                _state.update { it.copy(errorMessage = "تعذر حفظ النسخة الجديدة للمخرج.") }
+                _state.update { it.copy(errorMessage = UiText.Res("chat_vm_version_save_failed")) }
             } else {
                 _state.update {
                     it.copy(
-                        diagnosticBanner = "حُفظت النسخة ${created.version} من «${artifact.name}».",
+                        diagnosticBanner = UiText.Res(
+                            "chat_vm_version_saved",
+                            listOf(created.version, artifact.name)
+                        ),
                         artifactContent = content
                     )
                 }
@@ -788,10 +815,17 @@ class StudioViewModel(
                 )
             }.getOrNull()
             if (created == null) {
-                _state.update { it.copy(errorMessage = "تعذر الرجوع إلى النسخة $targetVersion.") }
+                _state.update {
+                    it.copy(errorMessage = UiText.Res("chat_vm_rollback_failed", listOf(targetVersion)))
+                }
             } else {
                 _state.update {
-                    it.copy(diagnosticBanner = "رُجِع «${artifact.name}» إلى محتوى النسخة $targetVersion (كسجّلت كنسخة ${created.version}).")
+                    it.copy(
+                        diagnosticBanner = UiText.Res(
+                            "chat_vm_rollback_done",
+                            listOf(artifact.name, targetVersion, created.version)
+                        )
+                    )
                 }
                 loadArtifactVersions()
                 _state.value.activeArtifact?.let { openArtifact(it) }
@@ -803,6 +837,16 @@ class StudioViewModel(
 
     fun updatePromptInput(input: String) {
         _state.update { it.copy(promptInput = input) }
+    }
+
+    /**
+     * PHASE 3 (D-16, Wave 2): consumes the staged [StudioUiState.promptPrefill]
+     * after the composer applied it (the composable resolves the template and
+     * reports the text through [updatePromptInput] — the VM stays free of any
+     * text resolution).
+     */
+    fun consumePromptPrefill() {
+        _state.update { it.copy(promptPrefill = null) }
     }
 
     /**
@@ -834,7 +878,7 @@ class StudioViewModel(
         if (current.chatMode == mode) return
         if (current.isExecuting) {
             _state.update {
-                it.copy(errorMessage = "لا يمكن تبديل وضع المحادثة أثناء تنفيذ جارٍ — ألغِ التنفيذ أو انتظر اكتماله.")
+                it.copy(errorMessage = UiText.Res("chat_vm_mode_switch_blocked"))
             }
             return
         }
@@ -955,7 +999,7 @@ class StudioViewModel(
                         // the displayed selection must NOT move.
                         _state.update {
                             it.copy(
-                                errorMessage = "تعذر حفظ اختيار النموذج في الجلسة الدائمة — الاختيار المعروض بقي كما هو."
+                                errorMessage = UiText.Res("chat_vm_model_persist_noop")
                             )
                         }
                     }
@@ -963,7 +1007,10 @@ class StudioViewModel(
                 onFailure = { failure ->
                     _state.update {
                         it.copy(
-                            errorMessage = "تعذر حفظ اختيار النموذج: ${failure.localizedMessage} — الاختيار المعروض بقي كما هو."
+                            errorMessage = UiText.Res(
+                                "chat_vm_model_persist_failed",
+                                listOf(failure.localizedMessage ?: "")
+                            )
                         )
                     }
                 }
@@ -1076,7 +1123,7 @@ class StudioViewModel(
                 if (sessionProject != null && sessionProject != activeProjectId) {
                     _state.update {
                         it.copy(
-                            errorMessage = "هذه الجلسة تخص مشروعاً آخر — بدّل إلى مشروعها لفتحها (عزل المشروعات)."
+                            errorMessage = UiText.Res("chat_vm_session_other_project")
                         )
                     }
                     return@launch
@@ -1130,7 +1177,10 @@ class StudioViewModel(
                                 // is the CLEAN prompt (the marker never enters
                                 // the in-memory transcript or the LLM history).
                                 prompt = com.example.presentation.state.RegenerationTurnMarker.strip(turn.prompt),
-                                agentName = turn.agentName ?: loaded.session.agentName ?: "المساعد",
+                                agentName = turn.agentName ?: loaded.session.agentName ?: "",
+                                // PHASE 3: a BLANK agent name renders the localized
+                                // default at display (chat_vm_default_agent) — the
+                                // Arabic default is no longer frozen into state.
                                 agentRole = turn.agentRole ?: "",
                                 answer = turn.answer,
                                 eventCount = turn.eventCount,
@@ -1150,7 +1200,14 @@ class StudioViewModel(
                     )
                 }
             }.onFailure { failure ->
-                _state.update { it.copy(errorMessage = "تعذر فتح الجلسة: ${failure.localizedMessage}") }
+                _state.update {
+                    it.copy(
+                        errorMessage = UiText.Res(
+                            "chat_vm_session_open_failed",
+                            listOf(failure.localizedMessage ?: "")
+                        )
+                    )
+                }
             }
         }
     }
@@ -1234,8 +1291,10 @@ class StudioViewModel(
                 ChatEntry.CapabilityResult(
                     id = id,
                     kind = capabilityKind,
-                    title = title,
-                    summary = summary,
+                    // PHASE 3: durable columns decode through the codec — a
+                    // legacy plain-text row decodes as [UiText.Raw] (verbatim).
+                    title = UiTextCodec.decode(title) ?: UiText.Raw(title),
+                    summary = UiTextCodec.decode(summary) ?: UiText.Raw(summary),
                     detail = detail,
                     sources = sources.map { it.toChatSourceRef() },
                     isSuccessful = isSuccessful,
@@ -1251,7 +1310,7 @@ class StudioViewModel(
                 toolName = toolName ?: "",
                 riskLevel = riskLevel ?: "",
                 description = detail ?: "",
-                requestedAction = title,
+                requestedAction = UiTextCodec.decode(title) ?: UiText.Raw(title),
                 justification = justification ?: "",
                 state = runCatching {
                     ApprovalBlockState.valueOf(approvalState ?: "PENDING")
@@ -1278,7 +1337,7 @@ class StudioViewModel(
         turn: com.example.domain.core.session.ConversationTurn,
         sessionAgentName: String?
     ): List<ChatEntry> {
-        val agentName = turn.agentName ?: sessionAgentName ?: "المساعد"
+        val agentName = turn.agentName ?: sessionAgentName ?: ""
         // EMERGENCY HOTFIX R2 (the duplicated message after regenerate): a
         // marked turn is a TARGETED REGENERATION — its answer anchors under
         // the ORIGINAL user entry (already rendered by the original turn);
@@ -1519,7 +1578,11 @@ class StudioViewModel(
         } catch (failure: Exception) {
             failure.rethrowIfCancellation()
             DurableSessionEstablishment.Failed(
-                failure.localizedMessage ?: failure::class.simpleName ?: "فشل غير معروف"
+                // PHASE 3: the reason payload stays raw data (exception text,
+                // class name, or a stable UNKNOWN_FAILURE token shown verbatim
+                // inside the chat_vm_execution_no_session parenthetical) — the
+                // Arabic-only "فشل غير معروف" fallback is gone.
+                failure.localizedMessage ?: failure::class.simpleName ?: "UNKNOWN_FAILURE"
             )
         }
     }
@@ -1631,7 +1694,12 @@ class StudioViewModel(
                 // through the non-UI sink, never onto another scope's view.
                 if (currentExecutionTaskId == executionTaskId) {
                     _state.update {
-                        it.copy(diagnosticBanner = "تعذر حفظ دورة المحادثة بشكل دائم: ${e.localizedMessage ?: e.message}")
+                        it.copy(
+                            diagnosticBanner = UiText.Res(
+                                "chat_vm_turn_persist_failed",
+                                listOf(e.localizedMessage ?: e.message ?: "")
+                            )
+                        )
                     }
                 } else {
                     detachedPersistenceFailureSink(
@@ -1735,7 +1803,7 @@ class StudioViewModel(
             it.copy(
                 isExecuting = false,
                 liveExecution = it.liveExecution?.copy(phase = ExecutionPhase.CANCELLED),
-                diagnosticBanner = "تم إلغاء العملية بواسطة المستخدم."
+                diagnosticBanner = UiText.Res("chat_vm_execution_cancelled")
             )
         }
         if (taskId != null) {
@@ -1792,8 +1860,7 @@ class StudioViewModel(
         if (prompt.isEmpty() && attachments.isNotEmpty()) {
             _state.update {
                 it.copy(
-                    errorMessage = "أضف نصاً يوضح المطلوب مع المرفقات — تحليل الصور (Vision) غير مفعّل في هذا الإصدار، " +
-                            "ولا يُرسل طلب بلا تعليمات."
+                    errorMessage = UiText.Res("chat_vm_prompt_needed_with_attachments")
                 )
             }
             return false
@@ -1813,7 +1880,7 @@ class StudioViewModel(
             ChatMode.QUICK_CHAT -> resolveQuickChatAgent()
             ChatMode.AGENT -> agent ?: run {
                 _state.update {
-                    it.copy(errorMessage = "وضع الوكيل يتطلب اختيار وكيلاً من الكتالوج أولاً — أو بدّل إلى «محادثة سريعة».")
+                    it.copy(errorMessage = UiText.Res("chat_vm_agent_mode_needs_agent"))
                 }
                 return false
             }
@@ -1870,10 +1937,10 @@ class StudioViewModel(
                     }.getOrNull()
                 }
                 if (coordinator != null && (outcome == null || outcome.isFailed)) {
-                    val reason = when {
+                    val reason: UiText = when {
                         outcome == null ->
-                            "فشل تجهيز أدلة المرفقات — لم يُرسل الطلب. أعد المحاولة أو أزل المرفقات المعطلة."
-                        else -> outcome.failures.joinToString("\n")
+                            UiText.Res("chat_vm_attach_prep_failed")
+                        else -> UiText.Raw(outcome.failures.joinToString("\n"))
                     }
                     _state.update { it.copy(errorMessage = reason) }
                     onSendAborted?.invoke(attachments)
@@ -1949,7 +2016,7 @@ class StudioViewModel(
             ChatMode.QUICK_CHAT -> resolveQuickChatAgent()
             ChatMode.AGENT -> agent ?: run {
                 _state.update {
-                    it.copy(errorMessage = "وضع الوكيل يتطلب اختيار وكيلاً من الكتالوج أولاً — أو بدّل إلى «محادثة سريعة».")
+                    it.copy(errorMessage = UiText.Res("chat_vm_agent_mode_needs_agent"))
                 }
                 null
             }
@@ -2000,10 +2067,10 @@ class StudioViewModel(
                     }.getOrNull()
                 }
                 if (coordinator != null && (outcome == null || outcome.isFailed)) {
-                    val reason = when {
+                    val reason: UiText = when {
                         outcome == null ->
-                            "فشل تجهيز أدلة المرفقات — لم تُعِد المحاولة. أعد المحاولة أو أزل المرفقات المعطلة."
-                        else -> outcome.failures.joinToString("\n")
+                            UiText.Res("chat_vm_attach_retry_prep_failed")
+                        else -> UiText.Raw(outcome.failures.joinToString("\n"))
                     }
                     _state.update { it.copy(errorMessage = reason) }
                     // HOTFIX R2: release the double-tap gate on the honest
@@ -2314,8 +2381,10 @@ class StudioViewModel(
                                         phase = ExecutionPhase.FAILED,
                                         phaseDetail = null
                                     ),
-                                    errorMessage = "تعذر إنشاء/استعادة الجلسة الدائمة للتنفيذ" +
-                                            " (${establishment.reason}) — لم يُنفَّذ الطلب حفاظاً على دوام المحادثة. أعد المحاولة."
+errorMessage = UiText.Res(
+                                        "chat_vm_execution_no_session",
+                                        listOf(establishment.reason)
+                                    )
                                 )
                             }
                         } else {
@@ -2631,7 +2700,7 @@ class StudioViewModel(
                                 state.copy(
                                     isDegraded = true,
                                     degradedReason = event.reason,
-                                    diagnosticBanner = event.message,
+                                    diagnosticBanner = UiText.Raw(event.message),
                                     executionLog = updatedLogs,
                                     liveExecution = updatedLive
                                 )
@@ -2770,7 +2839,7 @@ class StudioViewModel(
                                     // finally-guard lands the failed turn if
                                     // the kernel dies before any terminal event.
                                     state.copy(
-                                        errorMessage = event.message,
+                                        errorMessage = UiText.Raw(event.message),
                                         executionLog = updatedLogs,
                                         liveExecution = updatedLive
                                     )
@@ -2833,7 +2902,10 @@ class StudioViewModel(
                     _state.update {
                         it.copy(
                             isExecuting = false,
-                            errorMessage = "حدث خطأ غير متوقع أثناء المعالجة: ${e.localizedMessage}"
+                            errorMessage = UiText.Res(
+                                "chat_vm_processing_unexpected",
+                                listOf(e.localizedMessage ?: "")
+                            )
                         )
                     }
                 }
@@ -2932,7 +3004,7 @@ class StudioViewModel(
                             isExecuting = false,
                             liveExecution = null,
                             diagnosticBanner = state.diagnosticBanner
-                                ?: "انتهى التنفيذ دون إشارة ختامية — راجع النتيجة المعروضة."
+                                ?: UiText.Res("chat_vm_execution_no_terminal")
                         )
                     } else {
                         state
@@ -3001,7 +3073,7 @@ class StudioViewModel(
      */
     fun appendPendingCapability(
         kind: com.example.presentation.state.CapabilityKind,
-        title: String
+        title: UiText
     ): String {
         val pendingId = "cap_${java.util.UUID.randomUUID()}"
         // RESIDUAL CLOSURE (P2): the invocation's scope is captured AT START
@@ -3018,7 +3090,7 @@ class StudioViewModel(
                     id = pendingId,
                     kind = kind,
                     title = title,
-                    summary = "قيد التنفيذ…",
+                    summary = UiText.Res("chat_tl_pending_summary"),
                     isSuccessful = true,
                     isPending = true,
                     timestampMs = System.currentTimeMillis()
@@ -3144,8 +3216,10 @@ class StudioViewModel(
                         sessionId = ConversationSessionId(targetSessionId),
                         kind = TimelineEventKind.CAPABILITY_RESULT,
                         capabilityKind = entry.kind.name,
-                        title = entry.title,
-                        summary = entry.summary,
+                        // PHASE 3: the durable columns store the codec envelope
+                        // (stable key + typed args) — legacy rows keep rendering.
+                        title = UiTextCodec.encode(entry.title),
+                        summary = UiTextCodec.encode(entry.summary),
                         detail = entry.detail,
                         sources = entry.sources.map { it.toTurnSourceRef() },
                         isSuccessful = entry.isSuccessful,
@@ -3174,7 +3248,10 @@ class StudioViewModel(
                 if (invocationScopeStillAttached(scope)) {
                     _state.update {
                         it.copy(
-                            diagnosticBanner = "تعذر حفظ نتيجة القدرة في سجل الجلسة: ${e.localizedMessage}"
+                            diagnosticBanner = UiText.Res(
+                                "chat_vm_capability_persist_failed",
+                                listOf(e.localizedMessage ?: "")
+                            )
                         )
                     }
                 } else {
@@ -3269,7 +3346,9 @@ class StudioViewModel(
                             id = "apv_${pending.approvalId}",
                             sessionId = sessionId,
                             kind = TimelineEventKind.APPROVAL_BLOCK,
-                            title = "تنفيذ الأداة «${pending.toolName}»",
+                        title = UiTextCodec.encode(
+                            UiText.Res("chat_vm_approval_tool_action", listOf(pending.toolName))
+                        ),
                             summary = pending.prompt,
                             detail = pending.prompt,
                             approvalId = pending.approvalId,
@@ -3288,8 +3367,7 @@ class StudioViewModel(
                 if (currentExecutionTaskId == executionTaskId) {
                     _state.update {
                         it.copy(
-                            errorMessage = "تعذر تسجيل طلب الموافقة في سجل الجلسة الدائم — لم تُعرض كتلة الموافقة في المحادثة. " +
-                                    "يمكنك حل الطلب من شاشة الحوكمة."
+                            errorMessage = UiText.Res("chat_vm_approval_persist_failed")
                         )
                     }
                 } else {
@@ -3324,7 +3402,10 @@ class StudioViewModel(
                             toolName = pending.toolName,
                             riskLevel = pending.riskLevel,
                             description = pending.prompt,
-                            requestedAction = "تنفيذ الأداة «${pending.toolName}»",
+                            requestedAction = UiText.Res(
+                                "chat_vm_approval_tool_action",
+                                listOf(pending.toolName)
+                            ),
                             justification = pending.justification
                         )
                         state.copy(timeline = state.timeline + block)
@@ -3360,7 +3441,12 @@ class StudioViewModel(
                 }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(errorMessage = "تعذر تسجيل الموافقة: ${e.localizedMessage}")
+                        it.copy(
+                            errorMessage = UiText.Res(
+                                "chat_vm_approval_approve_failed",
+                                listOf(e.localizedMessage ?: "")
+                            )
+                        )
                     }
                 }
         }
@@ -3385,7 +3471,12 @@ class StudioViewModel(
                 }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(errorMessage = "تعذر تسجيل الرفض: ${e.localizedMessage}")
+                        it.copy(
+                            errorMessage = UiText.Res(
+                                "chat_vm_approval_reject_failed",
+                                listOf(e.localizedMessage ?: "")
+                            )
+                        )
                     }
                 }
         }
@@ -3409,7 +3500,7 @@ class StudioViewModel(
         viewModelScope.launch {
             if (grants == null) {
                 _state.update {
-                    it.copy(errorMessage = "خدمة منح الأذونات غير متاحة في هذا التكوين.")
+                    it.copy(errorMessage = UiText.Res("chat_vm_grants_unavailable"))
                 }
                 return@launch
             }
@@ -3423,7 +3514,7 @@ class StudioViewModel(
             if (pending == null) {
                 _state.update {
                     it.copy(
-                        errorMessage = "لا يوجد طلب موافقة قائم بهذا المعرف — ربما حُلّ سابقاً أو انتهت صلاحيته؛ لم يُسجَّل أي منح دائم."
+                        errorMessage = UiText.Res("chat_vm_grant_no_pending")
                     )
                 }
                 return@launch
@@ -3446,8 +3537,7 @@ class StudioViewModel(
                         updateApprovalBlock(approvalId, ApprovalBlockState.APPROVED)
                         _state.update {
                             it.copy(
-                                diagnosticBanner = "تم السماح دائماً بهذه الأداة: منح EXECUTE دائم على مستوى الجهاز " +
-                                        "(كل الجلسات) — يمكنك سحبه من شاشة الحوكمة."
+                                diagnosticBanner = UiText.Res("chat_vm_grant_always_done")
                             )
                         }
                     }
@@ -3457,7 +3547,7 @@ class StudioViewModel(
                         updateApprovalBlock(approvalId, ApprovalBlockState.REJECTED)
                         _state.update {
                             it.copy(
-                                errorMessage = "الطلب بالفعل مرفوض — لم يُسجَّل المنح الدائم."
+                                errorMessage = UiText.Res("chat_vm_grant_already_rejected")
                             )
                         }
                     }
@@ -3465,14 +3555,19 @@ class StudioViewModel(
                         updateApprovalBlock(approvalId, ApprovalBlockState.EXPIRED)
                         _state.update {
                             it.copy(
-                                errorMessage = "انتهت صلاحية طلب الموافقة قبل إتمام المنح الدائم — أعد المحاولة على طلب قائم."
+                                errorMessage = UiText.Res("chat_vm_grant_expired")
                             )
                         }
                     }
                 }
             }.onFailure { e ->
                 _state.update {
-                    it.copy(errorMessage = "تعذر تسجيل المنح الدائم: ${e.localizedMessage}")
+                    it.copy(
+                        errorMessage = UiText.Res(
+                            "chat_vm_grant_failed",
+                            listOf(e.localizedMessage ?: "")
+                        )
+                    )
                 }
             }
         }
@@ -3529,8 +3624,10 @@ class StudioViewModel(
                 e.rethrowIfCancellation()
                 _state.update {
                     it.copy(
-                        errorMessage = "تم تسجيل قرارك في بوابة الموافقة لكن تعذر تحديث السجل الدائم للجلسة " +
-                                "(${e.localizedMessage ?: e.message}) — قد تظهر الحالة القديمة بعد إعادة فتح الجلسة."
+                        errorMessage = UiText.Res(
+                            "chat_vm_approval_decision_persist_failed",
+                            listOf(e.localizedMessage ?: e.message ?: "")
+                        )
                     )
                 }
             }
@@ -3560,7 +3657,7 @@ class StudioViewModel(
             // Honest refusal (never a silent no-op): the composer is locked
             // by a running execution — retry when it completes.
             _state.update {
-                it.copy(errorMessage = "هناك تنفيذ جارٍ بالفعل — أعد المحاولة عند اكتماله.")
+                it.copy(errorMessage = UiText.Res("chat_vm_retry_busy"))
             }
             return null
         }
@@ -3573,13 +3670,13 @@ class StudioViewModel(
             it is ChatEntry.ApprovalBlock && it.approvalId == approvalId
         } as? ChatEntry.ApprovalBlock ?: run {
             _state.update {
-                it.copy(errorMessage = "لا توجد موافقة بهذا المعرف في المحادثة الحالية.")
+                it.copy(errorMessage = UiText.Res("chat_vm_retry_no_approval"))
             }
             return null
         }
         if (targetBlock.state != ApprovalBlockState.APPROVED) {
             _state.update {
-                it.copy(errorMessage = "هذه الموافقة لم تُمنح بعد — وافق على الطلب أولاً ثم أعد المحاولة.")
+                it.copy(errorMessage = UiText.Res("chat_vm_retry_not_approved"))
             }
             return null
         }
@@ -3594,7 +3691,7 @@ class StudioViewModel(
             // message present in the CURRENT conversation's timeline — it
             // never fabricates a prompt from durable state elsewhere.
             _state.update {
-                it.copy(errorMessage = "تعذر العثور على الرسالة المرتبطة بهذه الموافقة في المحادثة الحالية.")
+                it.copy(errorMessage = UiText.Res("chat_vm_retry_no_message"))
             }
             return null
         }
@@ -3604,7 +3701,7 @@ class StudioViewModel(
         // approval retry rides the SAME launch path).
         if (!targetedActionInFlight.compareAndSet(false, true)) {
             _state.update {
-                it.copy(errorMessage = "هناك إجراء مستهدف جارٍ بالفعل — أعد المحاولة عند اكتماله.")
+                it.copy(errorMessage = UiText.Res("chat_vm_targeted_busy"))
             }
             return null
         }
@@ -3629,6 +3726,6 @@ class StudioViewModel(
          * content stays on disk; only the PREVIEW is honestly truncated with
          * a visible notice (never a silent cut, never a frozen frame).
          */
-        const val ARTIFACT_PREVIEW_MAX_CHARS = 120_000
+        const val ARTIFACT_PREVIEW_MAX_CHARS = 120_000  // read by the canvas's truncation note
     }
 }

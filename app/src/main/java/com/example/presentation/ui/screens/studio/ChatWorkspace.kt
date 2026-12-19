@@ -58,13 +58,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.domain.core.resource.ResourceType
 import com.example.domain.core.session.ConversationSession
 import com.example.presentation.state.ChatAdaptiveLayout
 import com.example.presentation.state.ChatCapabilityKey
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatCapabilityStatus
 import com.example.presentation.ui.navigation.NavWidthClass
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -123,6 +126,8 @@ fun ChatWorkspace(
     widthClass: NavWidthClass,
     onNavigate: (String) -> Unit,
     onPromptInput: (String) -> Unit,
+    /** PHASE 3 (Wave 2): consumes the staged composer prefill after applying. */
+    onConsumePromptPrefill: () -> Unit = {},
     onSend: () -> Unit,
     onCancelExecution: () -> Unit,
     onRegenerate: (String) -> Unit,
@@ -208,6 +213,14 @@ fun ChatWorkspace(
     onDismissError: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // PHASE 3 (Wave 2): the creation-entry templates resolve ONCE per
+    // composition — the click lambda reports the resolved editable text.
+    val documentCreationTemplate = uiString(
+        com.example.presentation.state.ChatCapabilityTemplates.DOCUMENT
+    )
+    val codeCreationTemplate = uiString(
+        com.example.presentation.state.ChatCapabilityTemplates.CODE
+    )
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -419,6 +432,19 @@ fun ChatWorkspace(
                 modifier = Modifier.weight(1f)
             )
 
+            // PHASE 3 (D-16, Wave 2): the staged composer prefill (the
+            // artifact-edit request) is resolved HERE — at display, during
+            // composition — and reported through the same editable-input
+            // callback the starters and templates use; the VM never resolves
+            // text. The effect only reports the RESOLVED text.
+            val resolvedPrefill = state.promptPrefill?.let { uiString(it) }
+            androidx.compose.runtime.LaunchedEffect(resolvedPrefill) {
+                resolvedPrefill?.let { text ->
+                    onPromptInput(text)
+                    onConsumePromptPrefill()
+                }
+            }
+
             // ---- ROUND-3: the CONVERSATION-LEVEL error banner ----
             // Previously every honest failure message (attachment grounding
             // aborts, "add text with the attachments", session-establishment
@@ -428,6 +454,9 @@ fun ChatWorkspace(
             // The banner sits directly ABOVE the composer where the user's
             // attention already is, and is dismissible.
             state.errorMessage?.let { message ->
+                // PHASE 3 (Wave 2): the conversation-level error banner
+                // resolves the resource-keyed message at display.
+                val resolvedMessage = uiString(message)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
@@ -448,7 +477,7 @@ fun ChatWorkspace(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = message,
+                            text = resolvedMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
@@ -456,7 +485,7 @@ fun ChatWorkspace(
                         IconButton(onClick = onDismissError) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "إغلاق رسالة الخطأ",
+                                contentDescription = stringResource(R.string.chat_ws_dismiss_error_cd),
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -532,6 +561,7 @@ fun ChatWorkspace(
                 content = state.artifactContent,
                 isLoading = state.isArtifactLoading,
                 error = state.artifactError,
+                isTruncated = state.isArtifactContentTruncated,
                 onEdit = onRequestArtifactEdit,
                 onClose = onCloseArtifact,
                 // CLOSURE §8: the full version lifecycle surface.
@@ -560,6 +590,7 @@ fun ChatWorkspace(
                 content = state.artifactContent,
                 isLoading = state.isArtifactLoading,
                 error = state.artifactError,
+                isTruncated = state.isArtifactContentTruncated,
                 onEdit = onRequestArtifactEdit,
                 onClose = onCloseArtifact,
                 // CLOSURE §8: the full version lifecycle surface.
@@ -678,9 +709,9 @@ fun ChatWorkspace(
                     // generation path): the entry PREFILLS the draft (§18 —
                     // never auto-sends; the user stays in control of send).
                     ChatCapabilityKey.DOCUMENT_CREATION ->
-                        onPromptInput(com.example.presentation.state.ChatCapabilityTemplates.DOCUMENT)
+                        onPromptInput(documentCreationTemplate)
                     ChatCapabilityKey.CODE_CREATION ->
-                        onPromptInput(com.example.presentation.state.ChatCapabilityTemplates.CODE)
+                        onPromptInput(codeCreationTemplate)
                     // UNAVAILABLE ≠ HIDDEN (§3): the version-level disabled
                     // rows stay visible in the hub with their real reason —
                     // they are not clickable and reach no handler.
@@ -704,7 +735,7 @@ fun ChatWorkspace(
     if (phoneBrowserOpen) {
         com.example.presentation.ui.components.PhoneStorageBrowserSheet(
             mode = phoneBrowserMode,
-            fallbackNote = "تعذّر فتح منتقي النظام (لا يوجد تطبيق مستندات على هذا الجهاز) — هذا المتصفح الداخلي بديل كامل عبر مسار الاستيراد المحكوم نفسه.",
+            fallbackNote = stringResource(R.string.chat_ws_phone_browser_fallback_note),
             onConfirmFiles = { uris ->
                 phoneBrowserOpen = false
                 onPickFiles(
@@ -822,9 +853,9 @@ fun ChatWorkspace(
             it.identity.id.value == targetId
         }?.identity?.name ?: ""
         com.example.presentation.ui.components.ConfirmDialog(
-            title = "حذف الوكيل",
-            message = "سيُحذف الوكيل «$agentName» من السجل الدائم نهائياً. هل تريد المتابعة؟",
-            confirmLabel = "حذف",
+            title = stringResource(R.string.chat_ws_delete_agent_title),
+            message = stringResource(R.string.chat_ws_delete_agent_message, agentName),
+            confirmLabel = stringResource(R.string.chat_ws_delete_confirm),
             onConfirm = {
                 onDeleteAgent(targetId)
                 deleteAgentTarget = null
@@ -839,9 +870,9 @@ fun ChatWorkspace(
             it.id.value == targetId
         }?.title ?: ""
         com.example.presentation.ui.components.ConfirmDialog(
-            title = "حذف الجلسة",
-            message = "سيُحذف «$sessionTitle» مع كل دوراتها نهائياً من هذا الجهاز. هل تريد المتابعة؟",
-            confirmLabel = "حذف",
+            title = stringResource(R.string.chat_ws_delete_session_title),
+            message = stringResource(R.string.chat_ws_delete_session_message, sessionTitle),
+            confirmLabel = stringResource(R.string.chat_ws_delete_confirm),
             onConfirm = {
                 onDeleteSession(targetId)
                 deleteSessionTarget = null
@@ -860,12 +891,11 @@ fun ChatWorkspace(
         }
         AlertDialog(
             onDismissRequest = onDismissResultSave,
-            title = { Text("حفظ النتيجة كمخرج") },
+            title = { Text(stringResource(R.string.chat_ws_save_result_title)) },
             text = {
                 Column {
                     Text(
-                        text = "سيُحفظ نص هذه النتيجة كمخرج دائم داخل المشروع " +
-                            "(نسخة أولى قابلة للتحرير والتراجع)، وستظهر بطاقته في المحادثة.",
+                        text = stringResource(R.string.chat_ws_save_result_message),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -874,9 +904,9 @@ fun ChatWorkspace(
                         value = draftName,
                         onValueChange = { if (it.length <= 120) draftName = it },
                         singleLine = true,
-                        label = { Text("اسم المخرج") },
+                        label = { Text(stringResource(R.string.chat_ws_save_result_name_label)) },
                         supportingText = {
-                            Text("يمكنك استخدام امتداد مثل ‎.md‎ أو ‎.py‎ — يُحدد نوع الملف تلقائياً")
+                            Text(stringResource(R.string.chat_ws_save_result_name_hint))
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -889,10 +919,10 @@ fun ChatWorkspace(
                     onClick = { onConfirmResultSave(draftName) },
                     enabled = draftName.isNotBlank(),
                     modifier = Modifier.testTag("result_save_confirm")
-                ) { Text("حفظ") }
+                ) { Text(stringResource(R.string.chat_ws_action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = onDismissResultSave) { Text("إلغاء") }
+                TextButton(onClick = onDismissResultSave) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -904,13 +934,13 @@ fun ChatWorkspace(
         var draftTitle by rememberSaveable(targetId) { mutableStateOf(current) }
         AlertDialog(
             onDismissRequest = { renameSessionTarget = null },
-            title = { Text("إعادة تسمية الجلسة") },
+            title = { Text(stringResource(R.string.chat_ws_rename_session_title)) },
             text = {
                 OutlinedTextField(
                     value = draftTitle,
                     onValueChange = { if (it.length <= 80) draftTitle = it },
                     singleLine = true,
-                    label = { Text("اسم الجلسة") },
+                    label = { Text(stringResource(R.string.chat_ws_rename_session_label)) },
                     modifier = Modifier.testTag("rename_session_field")
                 )
             },
@@ -922,10 +952,10 @@ fun ChatWorkspace(
                     },
                     enabled = draftTitle.isNotBlank(),
                     modifier = Modifier.testTag("rename_session_confirm")
-                ) { Text("حفظ") }
+                ) { Text(stringResource(R.string.chat_ws_action_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { renameSessionTarget = null }) { Text("إلغاء") }
+                TextButton(onClick = { renameSessionTarget = null }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -962,20 +992,20 @@ private fun ConnectLlmBanner(onNavigate: () -> Unit) {
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "لا يوجد ذكاء نشط في مساحة العمل",
+                    text = stringResource(R.string.chat_ws_connect_llm_banner_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
                 Text(
-                    text = "اربط مزوّد LLM (Gemini / OpenAI / Ollama المحلي…) لتفعيل المحادثة.",
+                    text = stringResource(R.string.chat_ws_connect_llm_banner_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
             OutlinedButton(onClick = onNavigate) {
-                Text("ربط الآن")
+                Text(stringResource(R.string.chat_ws_connect_llm_banner_action))
             }
         }
     }
@@ -1013,7 +1043,7 @@ private fun ChatSessionsPane(
         Column(modifier = Modifier.padding(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "جلسات المحادثة",
+                    text = stringResource(R.string.chat_ws_sessions_pane_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -1023,14 +1053,14 @@ private fun ChatSessionsPane(
                 IconButton(onClick = onImportRequest, modifier = Modifier.testTag("pane_btn_import_session")) {
                     Icon(
                         Icons.Default.FileDownload,
-                        contentDescription = "استيراد حزمة جلسة",
+                        contentDescription = stringResource(R.string.chat_ws_import_session_label),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 IconButton(onClick = onNewSession, modifier = Modifier.testTag("pane_btn_new_session")) {
                     Icon(
                         Icons.Default.PlayArrow,
-                        contentDescription = "جلسة جديدة",
+                        contentDescription = stringResource(R.string.chat_ws_new_session_label),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -1046,9 +1076,9 @@ private fun ChatSessionsPane(
                     item(key = "pane_empty") {
                         Text(
                             if (searchQuery.isNotBlank()) {
-                                "لا جلسة تطابق البحث «${searchQuery.trim()}» — جرّب كلمة أقصر."
+                                stringResource(R.string.chat_ws_sessions_empty_search, searchQuery.trim())
                             } else {
-                                "لا جلسات محفوظة بعد — أرسل أول رسالة لتُنشأ جلسة دائمة تلقائياً."
+                                stringResource(R.string.chat_ws_sessions_empty)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1094,7 +1124,7 @@ private fun SessionBrowserSheet(
                 .padding(bottom = 20.dp)
                 .heightIn(max = 560.dp)
         ) {
-            Text("جلسات المحادثة الدائمة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.chat_ws_session_browser_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             // FIW Stage 1: the session-package IMPORT entry (SAF pick).
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1109,7 +1139,7 @@ private fun SessionBrowserSheet(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("استيراد حزمة جلسة")
+                    Text(stringResource(R.string.chat_ws_import_session_label))
                 }
             }
             SessionSearchField(
@@ -1120,9 +1150,9 @@ private fun SessionBrowserSheet(
             if (sessions.isEmpty()) {
                 Text(
                     if (searchQuery.isNotBlank()) {
-                        "لا جلسة تطابق البحث «${searchQuery.trim()}» — جرّب كلمة أقصر."
+                        stringResource(R.string.chat_ws_sessions_empty_search, searchQuery.trim())
                     } else {
-                        "لا جلسات محفوظة بعد — أرسل أول رسالة لتُنشأ جلسة دائمة تلقائياً."
+                        stringResource(R.string.chat_ws_sessions_empty)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1143,7 +1173,7 @@ private fun SessionBrowserSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onNewSession, modifier = Modifier.testTag("sheet_btn_new_session")) {
-                Text("جلسة جديدة")
+                Text(stringResource(R.string.chat_ws_new_session_label))
             }
         }
     }
@@ -1164,7 +1194,7 @@ private fun SessionSearchField(
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        placeholder = { Text("ابحث في الجلسات…") },
+        placeholder = { Text(stringResource(R.string.chat_ws_session_search_hint)) },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -1172,7 +1202,7 @@ private fun SessionSearchField(
                     onClick = { onQueryChange("") },
                     modifier = Modifier.testTag("${testTagPrefix}_search_clear")
                 ) {
-                    Icon(Icons.Default.Close, contentDescription = "مسح البحث", modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chat_ws_clear_search_cd), modifier = Modifier.size(18.dp))
                 }
             }
         },
@@ -1228,14 +1258,12 @@ private fun SessionRow(
                     maxLines = 1
                 )
                 Text(
-                    text = buildString {
-                        append(session.turnCount)
-                        append(" دورة • ")
-                        append(session.totalTokensConsumed)
-                        append(" توكن • ")
-                        append(timeFormat.format(Date(session.lastActiveAtEpochMs)))
-                        session.modelDisplayName?.let { append(" • $it") }
-                    },
+                    text = stringResource(
+                        R.string.chat_ws_session_stats,
+                        session.turnCount,
+                        session.totalTokensConsumed,
+                        timeFormat.format(Date(session.lastActiveAtEpochMs))
+                    ) + (session.modelDisplayName?.let { " • $it" } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1243,7 +1271,7 @@ private fun SessionRow(
             IconButton(onClick = onRename, modifier = Modifier.testTag("btn_rename_session_${session.id.value}")) {
                 Icon(
                     Icons.Default.Edit,
-                    contentDescription = "إعادة تسمية الجلسة «${session.title}»",
+                    contentDescription = stringResource(R.string.chat_ws_rename_session_cd, session.title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1251,7 +1279,7 @@ private fun SessionRow(
             IconButton(onClick = onExport, modifier = Modifier.testTag("btn_export_session_${session.id.value}")) {
                 Icon(
                     Icons.Default.Share,
-                    contentDescription = "تصدير الجلسة «${session.title}» كمشاركة نصية",
+                    contentDescription = stringResource(R.string.chat_ws_export_session_cd, session.title),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1259,7 +1287,7 @@ private fun SessionRow(
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Default.DeleteSweep,
-                    contentDescription = "حذف الجلسة «${session.title}»",
+                    contentDescription = stringResource(R.string.chat_ws_delete_session_cd, session.title),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1299,7 +1327,7 @@ private fun ChatContextPane(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "السياق والتنفيذ",
+                text = stringResource(R.string.chat_ws_context_pane_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
@@ -1307,15 +1335,15 @@ private fun ChatContextPane(
             // The session binding card (all real state).
             Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(modifier = Modifier.padding(10.dp)) {
-                    ContextRow("الوضع", if (state.chatMode == com.example.domain.core.session.ChatMode.QUICK_CHAT) "محادثة سريعة" else "وكيل")
-                    ContextRow("النموذج", state.selectedModelDisplayName ?: "تلقائي (طبقة القرار)")
-                    ContextRow("الوكيل", agentName ?: "—")
-                    ContextRow("الرموز (الجلسة)", "${state.sessionTotalTokens}")
-                    ContextRow("الميزانية المتبقية", "${state.remainingBudget}")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_mode), if (state.chatMode == com.example.domain.core.session.ChatMode.QUICK_CHAT) stringResource(R.string.chat_ws_mode_quick_chat) else stringResource(R.string.chat_ws_mode_agent))
+                    ContextRow(stringResource(R.string.chat_ws_context_row_model), state.selectedModelDisplayName ?: stringResource(R.string.chat_ws_model_auto))
+                    ContextRow(stringResource(R.string.chat_ws_context_row_agent), agentName ?: "—")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_tokens), "${state.sessionTotalTokens}")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_budget), "${state.remainingBudget}")
                     // UI POLISH §6: the user-facing display name — never the
                     // raw enum identifier (internal/debug values stay out of
                     // the conversation surfaces).
-                    ContextRow("سياسة الشبكة", state.networkPolicy.displayName)
+                    ContextRow(stringResource(R.string.chat_ws_context_row_network), state.networkPolicy.displayName)
                 }
             }
 
@@ -1324,11 +1352,11 @@ private fun ChatContextPane(
             if (live != null) {
                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface) {
                     Column(modifier = Modifier.padding(10.dp)) {
-                        ContextRow("المرحلة", lifecycleLabel(live))
-                        live.phaseDetail?.let { ContextRow("التفصيل", it) }
-                        ContextRow("إجراءات", "${live.actionCount}")
-                        ContextRow("أدوات", "${live.toolCount}")
-                        ContextRow("المدة", "%.1fs".format((System.currentTimeMillis() - live.startedAtMs) / 1000.0))
+                        ContextRow(stringResource(R.string.chat_ws_context_row_phase), lifecycleLabel(live))
+                        live.phaseDetail?.let { ContextRow(stringResource(R.string.chat_ws_context_row_detail), uiString(it)) }
+                        ContextRow(stringResource(R.string.chat_ws_context_row_actions), "${live.actionCount}")
+                        ContextRow(stringResource(R.string.chat_ws_context_row_tools), "${live.toolCount}")
+                        ContextRow(stringResource(R.string.chat_ws_context_row_duration), "%.1fs".format((System.currentTimeMillis() - live.startedAtMs) / 1000.0))
                         // D-FIW-8 (continuation round 2): the live card is an
                         // entry point into the unified execution center — the
                         // execution id here IS the ExecutionHost task id.
@@ -1343,7 +1371,7 @@ private fun ChatContextPane(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             androidx.compose.material3.Text(
-                                "فتح مركز التنفيذ",
+                                stringResource(R.string.chat_ws_open_execution_center),
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -1360,10 +1388,10 @@ private fun ChatContextPane(
                     val planned = capabilityState.capabilities.count {
                         it.status == ChatCapabilityStatus.PLANNED
                     }
-                    ContextRow("قدرات متاحة", "$available")
-                    if (planned > 0) ContextRow("مخططة (قريباً)", "$planned")
-                    ContextRow("أدوات مسجلة", "${capabilityState.tools.size}")
-                    ContextRow("مهارات مفعّلة", "${capabilityState.skills.count { it.state == com.example.domain.core.extension.SkillState.ENABLED }}")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_available_caps), "$available")
+                    if (planned > 0) ContextRow(stringResource(R.string.chat_ws_context_row_planned_caps), "$planned")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_registered_tools), "${capabilityState.tools.size}")
+                    ContextRow(stringResource(R.string.chat_ws_context_row_enabled_skills), "${capabilityState.skills.count { it.state == com.example.domain.core.extension.SkillState.ENABLED }}")
                 }
             }
         }

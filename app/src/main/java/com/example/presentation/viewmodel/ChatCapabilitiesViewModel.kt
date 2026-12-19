@@ -26,6 +26,7 @@ import com.example.presentation.state.ChatCapabilityFacts
 import com.example.presentation.state.ChatCapabilityItem
 import com.example.presentation.state.ChatCapabilityPolicy
 import com.example.presentation.state.ChatEntry
+import com.example.presentation.state.UiText
 import com.example.presentation.state.ChatSourceRef
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,11 +83,11 @@ class ChatCapabilitiesViewModel(
         val attachmentDrafts: List<TurnAttachment> = emptyList(),
         /** One honest import-in-progress marker (progress state — §5). */
         val isImportingAttachment: Boolean = false,
-        val attachmentError: String? = null,
+        val attachmentError: UiText? = null,
         /** One honest capability-in-progress marker. */
         val isInvoking: Boolean = false,
         val isDiscoveringMcp: Boolean = false,
-        val errorMessage: String? = null
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(ChatCapabilitiesUiState())
@@ -224,7 +225,7 @@ class ChatCapabilitiesViewModel(
         val drafts = _state.value.attachmentDrafts
         if (drafts.isEmpty()) return
         viewModelScope.launch {
-            var failure: String? = null
+            var failure: UiText? = null
             // CLOSURE P0-1/§5-item 1: the stale draft cleanup rides the CANONICAL
             // ScopeSnapshot (the coordinator's local scope shape is gone).
             val cleanupScope = staleScope?.second?.let { projectId ->
@@ -237,7 +238,7 @@ class ChatCapabilitiesViewModel(
             drafts.forEach { draft ->
                 runCatching {
                     attachmentCoordinator.deleteImportedAttachment(draft, cleanupScope)
-                }.onFailure { e -> failure = e.message }
+                }.onFailure { e -> failure = UiText.rawOrNull(e.message) }
             }
             _state.update {
                 it.copy(
@@ -335,7 +336,7 @@ class ChatCapabilitiesViewModel(
      * alive, this makes the failure HONEST instead of a log-only death that
      * read as "the attach button does nothing".
      */
-    fun reportPickLaunchFailure(reason: String) {
+    fun reportPickLaunchFailure(reason: UiText) {
         _state.update { it.copy(attachmentError = reason) }
     }
 
@@ -371,8 +372,8 @@ class ChatCapabilitiesViewModel(
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = error.message
-                            ?: "تعذر تثبيت نطاق استيراد المرفق."
+                        attachmentError = UiText.rawOrNull(error.message)
+                            ?: UiText.Res("chat_capvm_attach_scope_failed")
                     )
                 }
                 return@launch
@@ -381,13 +382,16 @@ class ChatCapabilitiesViewModel(
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = "تعذر تثبيت نطاق استيراد المرفق: ${t.localizedMessage ?: t.javaClass.simpleName}"
+                        attachmentError = UiText.Res(
+                            "chat_capvm_attach_scope_failed_t",
+                            listOf(t.localizedMessage ?: t.javaClass.simpleName)
+                        )
                     )
                 }
                 return@launch
             }
 
-            var failure: String? = null
+            var failure: UiText? = null
             val imported = mutableListOf<TurnAttachment>()
             uris.forEachIndexed { index, uri ->
                 try {
@@ -397,10 +401,10 @@ class ChatCapabilitiesViewModel(
                         scope = acceptedScope
                     )
                 } catch (e: ChatAttachmentCoordinator.AttachmentImportException) {
-                    failure = e.message
+                    failure = UiText.rawOrNull(e.message)
                 } catch (e: Exception) {
                     e.rethrowIfCancellation()
-                    failure = "فشل استيراد المرفق: ${e.localizedMessage}"
+                    failure = UiText.rawOrNull(e.message)
                 } catch (e: Throwable) {
                     // HOTFIX (attach crash): an Error escaping the import
                     // pipeline (OutOfMemoryError on oversized content, linkage
@@ -408,7 +412,10 @@ class ChatCapabilitiesViewModel(
                     // viewModelScope. First aid: the import pipeline never
                     // takes the app down — the failure surfaces on the honest
                     // attachmentError channel instead.
-                    failure = "فشل استيراد المرفق: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                    failure = UiText.Res(
+                        "chat_capvm_attach_import_failed",
+                        listOf(e.localizedMessage ?: e.javaClass.simpleName)
+                    )
                 }
             }
 
@@ -436,14 +443,13 @@ class ChatCapabilitiesViewModel(
                     runCatching {
                         attachmentCoordinator.deleteImportedAttachment(draft, acceptedScope)
                     }.onFailure { error ->
-                        failure = error.message
+                        failure = UiText.rawOrNull(error.message)
                     }
                 }
                 // HOTFIX R2 (honesty): a cancelled import must SAY so —
-                // silence read as "the + button does nothing".
                 if (imported.isNotEmpty()) {
                     failure = failure
-                        ?: "أُلغي استيراد المرفقات لأن المحادثة أو المشروع تغيّر أثناء الاستيراد — أعد الإرفاق في المحادثة الحالية."
+                        ?: UiText.Res("chat_capvm_attach_cancelled")
                 }
             }
 
@@ -477,8 +483,8 @@ class ChatCapabilitiesViewModel(
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = error.message
-                            ?: "تعذر تثبيت نطاق استيراد المجلد."
+                        attachmentError = UiText.rawOrNull(error.message)
+                            ?: UiText.Res("chat_capvm_folder_scope_failed")
                     )
                 }
                 return@launch
@@ -487,7 +493,10 @@ class ChatCapabilitiesViewModel(
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = "تعذر تثبيت نطاق استيراد المجلد: ${t.localizedMessage ?: t.javaClass.simpleName}"
+                        attachmentError = UiText.Res(
+                            "chat_capvm_folder_scope_failed_t",
+                            listOf(t.localizedMessage ?: t.javaClass.simpleName)
+                        )
                     )
                 }
                 return@launch
@@ -535,20 +544,23 @@ class ChatCapabilitiesViewModel(
                         it.copy(
                             isImportingAttachment = false,
                             attachmentError = it.attachmentError
-                                ?: "أُلغي استيراد المجلد لأن المحادثة أو المشروع تغيّر أثناء الاستيراد — أعد الإرفاق في المحادثة الحالية."
+                                ?: UiText.Res("chat_capvm_folder_cancelled")
                         )
                     }
                 }
             } catch (e: ChatAttachmentCoordinator.AttachmentImportException) {
                 _state.update {
-                    it.copy(isImportingAttachment = false, attachmentError = e.message)
+                    it.copy(isImportingAttachment = false, attachmentError = UiText.rawOrNull(e.message))
                 }
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = "فشل استيراد المجلد: ${e.localizedMessage}"
+                        attachmentError = UiText.Res(
+                            "chat_capvm_folder_import_failed",
+                            listOf(e.localizedMessage ?: "")
+                        )
                     )
                 }
             } catch (e: Throwable) {
@@ -558,7 +570,10 @@ class ChatCapabilitiesViewModel(
                 _state.update {
                     it.copy(
                         isImportingAttachment = false,
-                        attachmentError = "فشل استيراد المجلد: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                        attachmentError = UiText.Res(
+                            "chat_capvm_folder_import_failed",
+                            listOf(e.localizedMessage ?: e.javaClass.simpleName)
+                        )
                     )
                 }
             }
@@ -590,7 +605,10 @@ class ChatCapabilitiesViewModel(
                         // (honest) and say why.
                         _state.update {
                             it.copy(
-                                attachmentError = "تعذر حذف المرفق «${draft.name}» من التخزين — أعد المحاولة."
+                                attachmentError = UiText.Res(
+                                    "chat_capvm_attach_delete_failed",
+                                    listOf(draft.name)
+                                )
                             )
                         }
                     }
@@ -598,8 +616,11 @@ class ChatCapabilitiesViewModel(
                 .onFailure { e ->
                     _state.update {
                         it.copy(
-                            attachmentError = e.message
-                                ?: "تعذر حذف المرفق «${draft.name}» — أعد المحاولة."
+                            attachmentError = UiText.rawOrNull(e.message)
+                                ?: UiText.Res(
+                                    "chat_capvm_attach_delete_failed_fallback",
+                                    listOf(draft.name)
+                                )
                         )
                     }
                 }
@@ -676,18 +697,38 @@ class ChatCapabilitiesViewModel(
                     ChatEntry.CapabilityResult(
                         id = "cap_${UUID.randomUUID()}",
                         kind = CapabilityKind.SEARCH,
-                        title = "بحث ذكي: $trimmed",
+                        title = UiText.Res("chat_capres_search_title", listOf(trimmed)),
+                        // PHASE 3 (D-16): the summaries are resource-keyed
+                        // [UiText] — resolved at display, both locales.
                         summary = when {
                             intelligence.rankedItems.isEmpty() && !intelligence.isPartial ->
-                                "لا نتائج مطابقة للاستعلام."
+                                UiText.Res("chat_capres_search_no_results")
                             intelligence.rankedItems.isEmpty() ->
-                                "لا نتائج — مع تعذر بعض المصادر" +
-                                        " (${intelligence.degradationReason ?: "بعض المصادر لم يستجب"})."
+                                if (intelligence.degradationReason != null) {
+                                    UiText.Res(
+                                        "chat_capres_search_no_results_sources",
+                                        listOf(intelligence.degradationReason!!)
+                                    )
+                                } else {
+                                    UiText.Res("chat_capres_search_no_results_sources_fallback")
+                                }
                             intelligence.isPartial ->
-                                "اكتمل بنمط تراجعي (${intelligence.rankedItems.size} نتيجة) — " +
-                                        "${intelligence.degradationReason ?: "بعض المصادر لم يستجب"}."
+                                if (intelligence.degradationReason != null) {
+                                    UiText.Res(
+                                        "chat_capres_search_degraded",
+                                        listOf(intelligence.rankedItems.size, intelligence.degradationReason!!)
+                                    )
+                                } else {
+                                    UiText.Res(
+                                        "chat_capres_search_degraded_fallback",
+                                        listOf(intelligence.rankedItems.size)
+                                    )
+                                }
                             else ->
-                                "تم العثور على ${intelligence.rankedItems.size} نتيجة مرتبة."
+                                UiText.Res(
+                                    "chat_capres_search_found",
+                                    listOf(intelligence.rankedItems.size)
+                                )
                         },
                         detail = intelligence.rankedItems.take(5)
                             .joinToString("\n\n") { ranked ->
@@ -705,8 +746,11 @@ class ChatCapabilitiesViewModel(
                     ChatEntry.CapabilityResult(
                         id = "cap_${UUID.randomUUID()}",
                         kind = CapabilityKind.SEARCH,
-                        title = "بحث ذكي: $trimmed",
-                        summary = "فشل البحث: ${e.localizedMessage ?: e::class.simpleName}",
+                        title = UiText.Res("chat_capres_search_title", listOf(trimmed)),
+                        summary = UiText.Res(
+                            "chat_capres_search_failed",
+                            listOf(e.localizedMessage ?: e::class.simpleName ?: "")
+                        ),
                         isSuccessful = false,
                         timestampMs = System.currentTimeMillis()
                     )
@@ -753,8 +797,8 @@ class ChatCapabilitiesViewModel(
                         ChatEntry.CapabilityResult(
                             id = "cap_${UUID.randomUUID()}",
                             kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                            title = "استرجاع المعرفة: $trimmed",
-                            summary = "لا توجد مقاطع ذات صلة في قاعدة المعرفة لهذا الاستعلام.",
+                            title = UiText.Res("chat_capres_knowledge_title", listOf(trimmed)),
+                            summary = UiText.Res("chat_capres_knowledge_no_chunks"),
                             isSuccessful = true,
                             timestampMs = System.currentTimeMillis()
                         )
@@ -762,9 +806,18 @@ class ChatCapabilitiesViewModel(
                         ChatEntry.CapabilityResult(
                             id = "cap_${UUID.randomUUID()}",
                             kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                            title = "استرجاع المعرفة: $trimmed",
-                            summary = "تم استرجاع ${context.retrievedChunks.size} مقطعاً ذا صلة" +
-                                if (context.isTruncated) " (تم اقتصار البحث)." else ".",
+                            title = UiText.Res("chat_capres_knowledge_title", listOf(trimmed)),
+                            summary = if (context.isTruncated) {
+                                UiText.Res(
+                                    "chat_capres_knowledge_truncated",
+                                    listOf(context.retrievedChunks.size)
+                                )
+                            } else {
+                                UiText.Res(
+                                    "chat_capres_knowledge_retrieved",
+                                    listOf(context.retrievedChunks.size)
+                                )
+                            },
                             detail = context.retrievedChunks.take(4).joinToString("\n\n") { chunk ->
                                 val score = "%.2f".format(chunk.relevanceScore)
                                 "- من «${chunk.chunk.documentTitle}» (صلة $score — ${retrievalModeLabel(chunk.retrievalMode)})\n  ${chunk.snippet.take(200)}"
@@ -778,8 +831,11 @@ class ChatCapabilitiesViewModel(
                     ChatEntry.CapabilityResult(
                         id = "cap_${UUID.randomUUID()}",
                         kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                        title = "استرجاع المعرفة: $trimmed",
-                        summary = "فشل الاسترجاع: ${e.localizedMessage ?: e::class.simpleName}",
+                        title = UiText.Res("chat_capres_knowledge_title", listOf(trimmed)),
+                        summary = UiText.Res(
+                            "chat_capres_knowledge_failed",
+                            listOf(e.localizedMessage ?: e::class.simpleName ?: "")
+                        ),
                         isSuccessful = false,
                         timestampMs = System.currentTimeMillis()
                     )
@@ -851,8 +907,8 @@ class ChatCapabilitiesViewModel(
                         is Outcome.Success -> ChatEntry.CapabilityResult(
                             id = "cap_${UUID.randomUUID()}",
                             kind = kind,
-                            title = toolName,
-                            summary = "تم التنفيذ بنجاح.",
+                            title = UiText.Raw(toolName),
+                            summary = UiText.Res("chat_capres_tool_success"),
                             detail = outcomeValue.value.take(4_000).ifBlank { null },
                             isSuccessful = true,
                             timestampMs = System.currentTimeMillis()
@@ -860,8 +916,11 @@ class ChatCapabilitiesViewModel(
                         is Outcome.Degraded -> ChatEntry.CapabilityResult(
                             id = "cap_${UUID.randomUUID()}",
                             kind = kind,
-                            title = toolName,
-                            summary = "اكتمل بنمط تراجعي — ${outcomeValue.reason.userFriendlyLabel}",
+                            title = UiText.Raw(toolName),
+                            summary = UiText.Res(
+                                "chat_capres_tool_degraded",
+                                listOf(outcomeValue.reason.userFriendlyLabel)
+                            ),
                             detail = outcomeValue.partialValue?.take(4_000),
                             isSuccessful = true,
                             isDegraded = true,
@@ -871,8 +930,11 @@ class ChatCapabilitiesViewModel(
                         is Outcome.Error -> ChatEntry.CapabilityResult(
                             id = "cap_${UUID.randomUUID()}",
                             kind = kind,
-                            title = toolName,
-                            summary = "فشل التنفيذ: ${outcomeValue.failure::class.simpleName ?: "خطأ"}",
+                            title = UiText.Raw(toolName),
+                            summary = UiText.Res(
+                                "chat_capres_tool_failed",
+                                listOf(outcomeValue.failure::class.simpleName ?: "")
+                            ),
                             detail = outcomeValue.diagnosticMessage.take(2_000)
                                 .ifBlank { outcomeValue.failure.toString().take(2_000) },
                             isSuccessful = false,
@@ -884,8 +946,11 @@ class ChatCapabilitiesViewModel(
                     ChatEntry.CapabilityResult(
                         id = "cap_${UUID.randomUUID()}",
                         kind = capabilityKindFor(toolName, isMcp),
-                        title = toolName,
-                        summary = "فشل الاستدعاء: ${e.localizedMessage ?: e::class.simpleName}",
+                        title = UiText.Raw(toolName),
+                        summary = UiText.Res(
+                            "chat_capres_invoke_failed",
+                            listOf(e.localizedMessage ?: e::class.simpleName ?: "")
+                        ),
                         isSuccessful = false,
                         timestampMs = System.currentTimeMillis()
                     )
@@ -913,7 +978,12 @@ class ChatCapabilitiesViewModel(
             runCatching { extensionManager.pingAndDiscoverMcpServer(serverId) }
                 .onFailure { e ->
                     _state.update {
-                        it.copy(errorMessage = "تعذر اكتشاف خادم MCP: ${e.localizedMessage ?: e::class.simpleName}")
+                        it.copy(
+                            errorMessage = UiText.Res(
+                                "chat_capvm_mcp_discover_failed",
+                                listOf(e.localizedMessage ?: e::class.simpleName ?: "")
+                            )
+                        )
                     }
                 }
             _state.update { it.copy(isDiscoveringMcp = false) }
