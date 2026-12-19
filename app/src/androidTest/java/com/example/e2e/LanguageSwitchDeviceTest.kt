@@ -591,8 +591,25 @@ class LanguageSwitchDeviceTest {
      *  the fold-fragility the picker drive's measurement documented. */
     private fun awaitRestoredSettingsIn(languageTag: String) {
         composeRule.waitUntil(timeoutMillis = 90_000) {
-            composeRule.onAllNodesWithTag("screen_settings")
-                .fetchSemanticsNodes().isNotEmpty()
+            // MID-RECREATION POLL DISCIPLINE (the ensureEnglishBaseline
+            // precedent, applied to this helper by the 9b524e4 cycle's
+            // evidence): the per-app locale relaunch leaves a window where
+            // the rule has NO compose hierarchy yet — the old activity is
+            // destroyed and the new one has not composed — inside which
+            // fetchSemanticsNodes THROWS instead of returning a list
+            // (IllegalStateException "No compose hierarchies found in the
+            // app", the 9b524e4 cycle's systemDefault leg, ~200ms behind
+            // the ar-switch relaunch). The throw is "not yet restored", not
+            // a failure: caught here so the poll keeps waiting; a genuinely
+            // broken app still fails through the 90s timeout.
+            try {
+                composeRule.onAllNodesWithTag("screen_settings")
+                    .fetchSemanticsNodes().isNotEmpty()
+            } catch (t: Throwable) {
+                // Mid-recreation: the tracked activity is transiently not in
+                // a queryable state — the restored screen has not settled.
+                false
+            }
         }
         composeRule.onNodeWithTag("settings_categories_list")
             .performScrollToNode(
