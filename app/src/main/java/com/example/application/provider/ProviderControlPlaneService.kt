@@ -8,6 +8,7 @@ import com.example.domain.core.provider.ProviderService
 import com.example.domain.core.provider.ServiceConfiguration
 import com.example.domain.core.provider.ServiceHealthClassification
 import com.example.domain.core.provider.ServiceHealthRecord
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.domain.core.provider.ServiceProtocolCompatibility
 import com.example.domain.core.provider.ServiceProtocolId
 import com.example.domain.core.provider.ServiceType
@@ -375,7 +376,12 @@ class ProviderControlPlaneService(
         apiKey: String?
     ): Outcome<List<ServiceOffering>, String> {
         if (endpointUrl.isBlank()) {
-            return Outcome.Error("BLANK_ENDPOINT", "أدخل عنوان الخدمة (Endpoint) قبل الاكتشاف")
+            // PHASE 3 (FINAL COMPLETION WAVE): the probe channel's user-facing
+            // errors are R-L2 envelopes (the display seam resolves them).
+            return Outcome.Error(
+                "BLANK_ENDPOINT",
+                ServiceMessageCodec.encode("prov_cp_blank_endpoint")
+            )
         }
         val transientService = ProviderService(
             id = "probe_transient",
@@ -404,7 +410,10 @@ class ProviderControlPlaneService(
             }
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            Outcome.Error("PROBE_EXCEPTION", "فشل الاستكشاف: ${e.message}")
+            Outcome.Error(
+                "PROBE_EXCEPTION",
+                ServiceMessageCodec.encode("prov_cp_probe_exception", listOf(e.message ?: ""))
+            )
         }
     }
 
