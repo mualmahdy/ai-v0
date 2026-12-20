@@ -23,6 +23,8 @@ import com.example.infrastructure.persistence.repository.RoomUserPreferenceRepos
 import com.example.infrastructure.provider.ProtocolAdapterFactory
 import com.example.infrastructure.security.EncryptedSecretStorageAdapter
 import com.example.infrastructure.validation.defaultResourceValidatorRegistry
+import com.example.domain.core.uitext.ServiceMessageCodec
+import com.example.presentation.state.UiText
 import com.example.testing.awaitWhere
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -257,9 +259,13 @@ class ProvidersViewModelTest {
         // resource was SAVED but stays unverified (no fabricated success).
         assertFalse(state.wizardResultIsSuccess)
         assertEquals(6, state.wizardStep)
+        // PHASE 3 (FINAL WAVE, R-L4): the wizard channel is the bilingual
+        // UiText value — the assertion pins the message IDENTITY (the Res
+        // key / the Raw service envelope's key), not localized text.
         assertTrue(
             "expected the honest unverified diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("التحقق فشل")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_saved_unverified") == true
         )
 
         // The chain itself persisted through the real Room repositories.
@@ -318,7 +324,8 @@ class ProvidersViewModelTest {
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
             "expected the guard rejection diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("يتطلب مفتاح API")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_reject_key_required") == true
         )
         // Nothing was persisted — the guard fired before step 1.
         assertEquals(providersBefore, viewModelFakeVault.state.value.generalizedProviders.size)
@@ -356,7 +363,8 @@ class ProvidersViewModelTest {
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
             "expected the honest vault-failure diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("القبو المشفّر")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_fail_3_vault") == true
         )
         // Steps 1–2 persisted (provider + service), but the chain stopped
         // before any resource existed.
@@ -398,7 +406,10 @@ class ProvidersViewModelTest {
         val banner = viewModel.state.value.diagnosticBanner!!
         assertTrue(
             "expected the honest no-key diagnostic, got: $banner",
-            banner.contains("لا يوجد مفتاح Gemini")
+            // R-L4 (final wave): the validator's message is an R-L2 envelope
+            // carried as Raw — pin the envelope key, not localized text.
+            (banner as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_val_gemini_key_missing") == true
         )
         // The in-flight flag resets honestly after the probe (the id stays
         // for the tested-configuration display — moved-verbatim behavior).
@@ -411,7 +422,8 @@ class ProvidersViewModelTest {
 
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
-            viewModel.state.value.errorMessage!!.contains("cfg_does_not_exist")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("cfg_does_not_exist") == true
         )
         viewModel.state.awaitWhere { !it.isTestingProvider }
     }
@@ -443,7 +455,8 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected the NO_CONFIG diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("No configuration")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("No configuration") == true
         )
         viewModel.state.awaitWhere { !it.isDiscoveringModels }
     }
@@ -461,7 +474,7 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected a real discovery diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.isNotBlank()
+            (viewModel.state.value.errorMessage as? UiText.Raw)?.text?.isNotBlank() == true
         )
         viewModel.state.awaitWhere { !it.isDiscoveringModels }
     }
@@ -498,7 +511,8 @@ class ProvidersViewModelTest {
         // egress authority before any socket — deterministic. Wait for the
         // TERMINAL diagnostic (the transient save banner appears first).
         viewModelFakeVault.state.awaitWhere {
-            it.diagnosticBanner?.contains("EGRESS_BLOCKED") == true
+            (it.diagnosticBanner as? UiText.Raw)
+                ?.text?.contains("EGRESS_BLOCKED") == true
         }
         // The gemini record stays honestly REGISTERED (validation denied).
         val gemini = viewModelFakeVault.state.value.materializedResources
@@ -539,7 +553,7 @@ class ProvidersViewModelTest {
         // precision than the old contains("فشل") text probe — it verifies
         // the exact resource identity the user will see resolved), and the
         // strict decode proves the envelope is well-formed end to end.
-        val vaultError = viewModel.state.value.errorMessage!!
+        val vaultError = (viewModel.state.value.errorMessage as? UiText.Raw)?.text
         val vaultMessage = com.example.domain.core.uitext.ServiceMessageCodec.decode(vaultError)
         assertTrue(
             "expected the envelope-shaped vault-failure diagnostic, got: $vaultError",
@@ -643,7 +657,8 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected the NOT_VALIDATED diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("must be validated")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("must be validated") == true
         )
     }
 
@@ -672,7 +687,9 @@ class ProvidersViewModelTest {
         viewModel.validateResource("res_does_not_exist")
 
         viewModel.state.awaitWhere { it.errorMessage != null }
-        assertTrue(viewModel.state.value.errorMessage!!.contains("not found"))
+        assertTrue(
+            (viewModel.state.value.errorMessage as? UiText.Raw)?.text?.contains("not found") == true
+        )
     }
 
     // ------------------------------------------------------------------
