@@ -131,7 +131,7 @@ class ConnectProviderAutoDiscoverTest {
         Dispatchers.resetMain()
     }
 
-    /** Boots a local OpenAI-compatible discovery endpoint serving odelsJson]. */
+    /** Boots a local OpenAI-compatible discovery endpoint serving [modelsJson]. */
     private fun bootModelsServer(modelsJson: String) {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         httpServer.createContext("/v1/models") { exchange ->
