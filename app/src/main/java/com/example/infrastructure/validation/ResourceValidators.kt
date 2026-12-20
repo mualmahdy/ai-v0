@@ -14,6 +14,7 @@ import com.example.infrastructure.llm.openai.OpenAiCompatibleLlmAdapter
 import com.example.infrastructure.network.EgressControl
 import com.example.infrastructure.network.GovernedHttpClientFactory
 import kotlinx.coroutines.Dispatchers
+import com.example.domain.core.uitext.ServiceMessageCodec
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -184,7 +185,9 @@ class LlmResourceValidator(
                         ServiceValidationResult.failure(
                             ServiceHealthClassification.AUTHENTICATION_FAILURE,
                             0L,
-                            "لا يوجد مفتاح Gemini مخزّن — أضف المفتاح ثم أعد التحقق"
+                            // PHASE 3 (FINAL COMPLETION WAVE): the user-facing
+                            // validation messages are R-L2 envelopes.
+                            ServiceMessageCodec.encode("prov_val_gemini_key_missing")
                         )
                     }
                 } else {
@@ -332,7 +335,10 @@ class EmbeddingResourceValidator(
                     when (outcome) {
                         is com.example.domain.core.Outcome.Success -> ServiceValidationResult.success(
                             System.currentTimeMillis() - start,
-                            "تضمين محلي يعمل (البُعد ${embeddingProvider.dimension})"
+                            ServiceMessageCodec.encode(
+                                "prov_val_embedding_ok",
+                                listOf(embeddingProvider.dimension)
+                            )
                         )
                         else -> ServiceValidationResult.failure(
                             ServiceHealthClassification.PROTOCOL_FAILURE,
@@ -381,7 +387,7 @@ class SearchResourceValidator(
                 if (adapter is com.example.domain.ports.search.SearchProviderPort) {
                     ServiceValidationResult.success(
                         0L,
-                        "محرّك البحث المُركّب جاهز (in-process)"
+                        ServiceMessageCodec.encode("prov_val_search_ready")
                     )
                 } else {
                     ServiceValidationResult.failure(
@@ -395,7 +401,7 @@ class SearchResourceValidator(
                 if (key.isNullOrBlank()) {
                     ServiceValidationResult.failure(
                         ServiceHealthClassification.AUTHENTICATION_FAILURE, 0L,
-                        "مفتاح Tavily غير مخزّن"
+                        ServiceMessageCodec.encode("prov_val_tavily_missing")
                     )
                 } else {
                     httpPing(httpClient, "https://api.tavily.com/search", apiKeyProvider)
