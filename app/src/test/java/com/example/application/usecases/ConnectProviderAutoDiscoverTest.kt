@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.application.provider.ProviderControlPlaneService
 import com.example.application.provider.PROVIDER_PRESETS
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.domain.ports.provider.SecureCredentialStoragePort
 import com.example.infrastructure.llm.gemini.GeminiBootstrap
 import com.example.infrastructure.network.EgressControl
@@ -130,7 +131,7 @@ class ConnectProviderAutoDiscoverTest {
         Dispatchers.resetMain()
     }
 
-    /** Boots a local OpenAI-compatible discovery endpoint serving [modelsJson]. */
+    /** Boots a local OpenAI-compatible discovery endpoint serving odelsJson]. */
     private fun bootModelsServer(modelsJson: String) {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         httpServer.createContext("/v1/models") { exchange ->
@@ -164,10 +165,12 @@ class ConnectProviderAutoDiscoverTest {
             autoDiscover = false
         )
         assertTrue(result is ConnectProviderUseCase.Result.Rejected)
+        // PHASE 3 (FINAL WAVE, R-L4): the guard rejections are R-L2 envelopes
+        // of stable keys — pin the IDENTITY, not localized text.
         assertTrue(
             "the rejection must tell the user the two real options",
             (result as ConnectProviderUseCase.Result.Rejected)
-                .message.contains("الاكتشاف التلقائي")
+                .message.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_reject_model_or_discovery")
         )
         // Nothing was created — the guard fired before the chain.
         assertTrue(db.providerDao().getAll().none { it.name == "No Model" })
@@ -244,7 +247,7 @@ class ConnectProviderAutoDiscoverTest {
         assertEquals(4, failed.step)
         assertTrue(
             "the diagnostic must suggest manual entry",
-            failed.message.contains("يدوياً")
+            failed.message.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_fail_4_no_models")
         )
     }
 
