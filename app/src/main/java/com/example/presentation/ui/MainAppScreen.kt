@@ -333,16 +333,17 @@ fun MainAppScreen(
 
     // ADR-6 SLICE 5: the providers feature's honest error channel — the
     // same global snackbar surface, its own source of truth.
-    // PHASE 3 (R-L2 batch 2 — ACTIVATION): this channel carries the
-    // SERVICE-LAYER messages (EncryptedSecretStorageAdapter's durable
-    // envelopes via ProvidersViewModel's diagnosticMessage pass-through) —
-    // it resolves through the decode seam here, at the display boundary:
-    // a pure envelope (or a machine-prefixed envelope) resolves against
-    // the effective display locale; a plain legacy value renders
-    // verbatim (the codec's collision guard decides, never the seam).
+    // PHASE 3 (R-L2 batch 2 → FINAL COMPLETION WAVE): the channel is now the
+    // bilingual UiText value — the VM's own literals are Res keys and the
+    // service-layer messages (EncryptedSecretStorageAdapter's durable
+    // envelopes, the validators' connection tests, the control plane's
+    // probe errors) flow through as Raw. uiString resolves BOTH: a Res
+    // against the display locale, and an envelope-carrying Raw through the
+    // decode seam; a plain legacy Raw renders verbatim (the codec's
+    // collision guard decides, never the seam).
     LaunchedEffect(providersState.errorMessage) {
         providersState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(uiStringDecoded(appContext, error))
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             providersViewModel.clearErrorMessage()
         }
     }
@@ -663,9 +664,12 @@ fun MainAppScreen(
                 // ADR-6 SLICE 5: the PROVIDERS feature's own diagnostic
                 // banner (connection-test results, validation outcomes) —
                 // same global surface, own state + own dismiss.
+                // PHASE 3 (FINAL COMPLETION WAVE): the banner is the
+                // bilingual UiText value (VM Res keys + Raw service
+                // envelopes) — resolved at display.
                 providersState.diagnosticBanner?.let { banner ->
                     DismissibleInfoBanner(
-                        message = banner,
+                        message = uiString(banner),
                         isDegraded = false,
                         onDismiss = { providersViewModel.dismissDiagnosticBanner() }
                     )
