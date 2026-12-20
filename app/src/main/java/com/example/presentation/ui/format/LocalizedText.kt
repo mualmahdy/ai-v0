@@ -47,10 +47,24 @@ internal fun uiTextResourceId(key: String): Int = keyToId[key] ?: 0
  * resolves through [uiStringDecoded] here, at the display boundary. A
  * plain string argument passes through untouched (the codec's collision
  * guard decides what is an envelope — never the format call itself).
+ *
+ * PHASE 3 (FINAL COMPLETION WAVE): a [UiText.Raw] value may likewise carry
+ * a service envelope — the final wave's ViewModel channels pass SERVICE
+ * messages (the connect wizard's steps/results, the validators' connection
+ * tests, the control plane's probe errors) through as Raw alongside their
+ * own [UiText.Res] literals. Such a Raw resolves through [uiStringDecoded]
+ * at the display boundary — exactly the nested-argument discipline above,
+ * applied to the value itself; a plain Raw (user content, exception text,
+ * legacy service strings) still renders VERBATIM, untouched.
  */
 @Composable
 fun uiString(text: UiText): String = when (text) {
-    is UiText.Raw -> text.text
+    is UiText.Raw ->
+        if (text.text.contains(ServiceMessageCodec.ENVELOPE_MARKER)) {
+            uiStringDecoded(text.text)
+        } else {
+            text.text
+        }
     is UiText.Joined -> text.parts.map { uiString(it) }.joinToString(" ")
     is UiText.Res -> {
         val id = uiTextResourceId(text.key)
@@ -73,7 +87,15 @@ private fun resolveArg(context: Context, arg: Any): Any =
 
 /** Non-composable resolution (snackbars/effects that hold a [Context]). */
 fun uiString(context: Context, text: UiText): String = when (text) {
-    is UiText.Raw -> text.text
+    // PHASE 3 (FINAL COMPLETION WAVE): a Raw may carry a service envelope
+    // (the final wave's service pass-through channels) — resolve it here;
+    // a plain Raw renders verbatim (the codec's collision guard decides).
+    is UiText.Raw ->
+        if (text.text.contains(ServiceMessageCodec.ENVELOPE_MARKER)) {
+            uiStringDecoded(context, text.text)
+        } else {
+            text.text
+        }
     is UiText.Joined -> text.parts.joinToString(" ") { uiString(context, it) }
     is UiText.Res -> {
         val id = uiTextResourceId(text.key)
