@@ -12,6 +12,7 @@ import com.example.domain.core.provider.ServiceConfiguration
 import com.example.domain.core.provider.offering.ServiceOffering
 import com.example.domain.core.resource.ResourceId
 import com.example.domain.core.resource.ResourceRecord
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -80,11 +81,17 @@ class ProvidersViewModel(
         // "Connect Provider" wizard — the guided full-chain path that ends
         // with a usable ENABLED resource (fix: user could add a provider but
         // never use it).
+        // PHASE 3 (FINAL COMPLETION WAVE): the wizard's progress/result/
+        // probe channels are the bilingual UiText value — the VM's own
+        // literals are [UiText.Res] (a stable resource key + args), and the
+        // ConnectProviderUseCase / control-plane / validator messages flow
+        // through as [UiText.Raw] carrying the R-L2 service envelope (the
+        // display seam resolves it against the effective locale).
         val isConnectWizardOpen: Boolean = false,
         val wizardRunning: Boolean = false,
         val wizardStep: Int = 0,
-        val wizardStepLabel: String? = null,
-        val wizardResult: String? = null,
+        val wizardStepLabel: UiText? = null,
+        val wizardResult: UiText? = null,
         val wizardResultIsSuccess: Boolean = true,
 
         // STAGE 7 (optional model + pre-creation discovery): the wizard's
@@ -95,7 +102,7 @@ class ProvidersViewModel(
         val autoDiscover: Boolean = true,
         val isProbingModels: Boolean = false,
         val probedModels: List<ServiceOffering> = emptyList(),
-        val probeMessage: String? = null,
+        val probeMessage: UiText? = null,
 
         // FIX F-4 (audit c03919d): credential input dialog state — a real
         // user path to store an API key for a service configuration.
@@ -106,9 +113,9 @@ class ProvidersViewModel(
         val isSavingCredential: Boolean = false,
 
         /** The feature's own transient diagnostic channel (global banner). */
-        val diagnosticBanner: String? = null,
+        val diagnosticBanner: UiText? = null,
         /** The feature's own honest error channel (global snackbar). */
-        val errorMessage: String? = null
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(ProvidersUiState())
@@ -192,7 +199,10 @@ class ProvidersViewModel(
                         _state.update {
                             it.copy(
                                 isTestingProvider = false,
-                                diagnosticBanner = outcome.value.message
+                                // The validator's message (an R-L2 envelope after
+                                // the final wave) flows through as Raw — the
+                                // display seam resolves it.
+                                diagnosticBanner = UiText.Raw(outcome.value.message)
                             )
                         }
                     }
@@ -200,7 +210,7 @@ class ProvidersViewModel(
                         _state.update {
                             it.copy(
                                 isTestingProvider = false,
-                                errorMessage = outcome.diagnosticMessage
+                                errorMessage = UiText.Raw(outcome.diagnosticMessage)
                             )
                         }
                     }
@@ -226,7 +236,7 @@ class ProvidersViewModel(
                             it.copy(discoveredOfferings = outcome.value)
                         }
                     }
-                    is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                    is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                     else -> Unit
                 }
             } finally {
@@ -243,7 +253,7 @@ class ProvidersViewModel(
     fun materializeResource(providerId: String, serviceId: String, offeringId: String) {
         viewModelScope.launch {
             when (val outcome = providerControlPlaneService.materializeResource(providerId, serviceId, offeringId)) {
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -258,10 +268,10 @@ class ProvidersViewModel(
             when (val outcome = providerControlPlaneService.validateResource(ResourceId(resourceId))) {
                 is Outcome.Success -> {
                     _state.update {
-                        it.copy(diagnosticBanner = outcome.value.message)
+                        it.copy(diagnosticBanner = UiText.Raw(outcome.value.message))
                     }
                 }
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -273,7 +283,7 @@ class ProvidersViewModel(
     fun enableResource(resourceId: String) {
         viewModelScope.launch {
             when (val outcome = providerControlPlaneService.enableResource(ResourceId(resourceId))) {
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -285,7 +295,7 @@ class ProvidersViewModel(
     fun disableResource(resourceId: String) {
         viewModelScope.launch {
             when (val outcome = providerControlPlaneService.disableResource(ResourceId(resourceId))) {
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -294,7 +304,7 @@ class ProvidersViewModel(
     fun deleteProvider(id: String) {
         viewModelScope.launch {
             when (val outcome = providerControlPlaneService.deleteProvider(id)) {
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -303,7 +313,7 @@ class ProvidersViewModel(
     fun toggleProvider(id: String, isEnabled: Boolean) {
         viewModelScope.launch {
             when (val outcome = providerControlPlaneService.toggleProvider(id, isEnabled)) {
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 else -> Unit
             }
         }
@@ -382,9 +392,9 @@ class ProvidersViewModel(
                                 isProbingModels = false,
                                 probedModels = models,
                                 probeMessage = if (models.isEmpty()) {
-                                    "لم يُرجع هذا العنوان أي نماذج — أدخل الاسم يدوياً أو تحقق من العنوان والمفتاح."
+                                    UiText.Res("prov_msg_probe_empty")
                                 } else {
-                                    "اكتُشف ${models.size} نموذجاً متاحاً — اختر واحداً أو اترك الحقل فارغاً ليختار النظام تلقائياً."
+                                    UiText.Res("prov_msg_probe_found", listOf(models.size))
                                 }
                             )
                         }
@@ -393,7 +403,10 @@ class ProvidersViewModel(
                         it.copy(
                             isProbingModels = false,
                             probedModels = emptyList(),
-                            probeMessage = "فشل الاكتشاف: ${outcome.diagnosticMessage}"
+                            probeMessage = UiText.Res(
+                                "prov_msg_probe_failed",
+                                listOf(outcome.diagnosticMessage)
+                            )
                         )
                     }
                     else -> _state.update { it.copy(isProbingModels = false) }
@@ -438,7 +451,12 @@ class ProvidersViewModel(
         val useCase = connectProviderUseCase ?: return
         viewModelScope.launch {
             _state.update {
-                it.copy(wizardRunning = true, wizardStep = 1, wizardStepLabel = "إنشاء المزوّد…", wizardResult = null)
+                it.copy(
+                    wizardRunning = true,
+                    wizardStep = 1,
+                    wizardStepLabel = UiText.Res("prov_wz_step_1"),
+                    wizardResult = null
+                )
             }
             when (
                 val result = useCase(
@@ -449,18 +467,21 @@ class ProvidersViewModel(
                     apiKey = apiKey,
                     autoDiscover = autoDiscover,
                     onStep = { step, label ->
-                        _state.update { it.copy(wizardStep = step, wizardStepLabel = label) }
+                        // The use case's R-L2 envelope label flows through as Raw.
+                        _state.update {
+                            it.copy(wizardStep = step, wizardStepLabel = UiText.Raw(label))
+                        }
                     }
                 )
             ) {
-                is ConnectProviderUseCase.Result.Rejected -> failWizard(result.message)
-                is ConnectProviderUseCase.Result.Failed -> failWizard(result.message)
+                is ConnectProviderUseCase.Result.Rejected -> failWizard(UiText.Raw(result.message))
+                is ConnectProviderUseCase.Result.Failed -> failWizard(UiText.Raw(result.message))
                 is ConnectProviderUseCase.Result.SavedUnverified -> _state.update {
                     it.copy(
                         wizardRunning = false,
                         wizardStep = 6,
                         wizardStepLabel = null,
-                        wizardResult = result.message,
+                        wizardResult = UiText.Raw(result.message),
                         wizardResultIsSuccess = false
                     )
                 }
@@ -469,16 +490,19 @@ class ProvidersViewModel(
                         wizardRunning = false,
                         wizardStep = 7,
                         wizardStepLabel = null,
-                        wizardResult = result.message,
+                        wizardResult = UiText.Raw(result.message),
                         wizardResultIsSuccess = true,
-                        diagnosticBanner = "تم تفعيل ${preset.displayName} بنجاح"
+                        diagnosticBanner = UiText.Res(
+                            "prov_msg_enabled_banner",
+                            listOf(preset.displayName)
+                        )
                     )
                 }
             }
         }
     }
 
-    private fun failWizard(message: String) {
+    private fun failWizard(message: UiText) {
         _state.update {
             it.copy(
                 wizardRunning = false,
@@ -542,7 +566,7 @@ class ProvidersViewModel(
                     _state.update {
                         it.copy(
                             isSavingCredential = false,
-                            diagnosticBanner = "تم حفظ المفتاح بنجاح. جاري التحقق من الاتصال..."
+                            diagnosticBanner = UiText.Res("prov_msg_key_saved")
                         )
                     }
                     closeCredentialDialog()
@@ -565,7 +589,7 @@ class ProvidersViewModel(
                 }
                 is Outcome.Error -> {
                     _state.update {
-                        it.copy(isSavingCredential = false, errorMessage = outcome.diagnosticMessage)
+                        it.copy(isSavingCredential = false, errorMessage = UiText.Raw(outcome.diagnosticMessage))
                     }
                 }
                 else -> _state.update { it.copy(isSavingCredential = false) }
