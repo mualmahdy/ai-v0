@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 CLOSURE — the VM-message wave, EN faces (see values/strings_vm_messages.xml
+  for the AR defaults and the wave's scope note). Genuine translations, never
+  machine echoes; every positional argument set matches the AR face exactly.
+-->
+<resources>
+    <!-- ================= SessionsViewModel ================= -->
+    <string name="sess_vm_list_refresh_failed">Could not refresh the session list: %1$s</string>
+    <string name="sess_vm_rename_failed">Could not rename: %1$s</string>
+    <string name="sess_vm_export_service_unavailable">The session export service is not set up in this context.</string>
+    <string name="sess_vm_import_service_unavailable">The session import service is not set up in this context.</string>
+    <string name="sess_vm_import_invalid_json">The file is not valid JSON — the package could not be read.</string>
+    <string name="sess_vm_export_unavailable">Could not export the session — it may have just been deleted. Refresh the list and try again.</string>
+    <string name="sess_vm_delete_failed">Could not delete the session: %1$s — nothing was deleted.</string>
+
+    <!-- ================= WorkflowsViewModel ================= -->
+    <string name="wf_vm_execute_failed">Workflow execution failed: %1$s</string>
+    <string name="wf_vm_saved_to_library">Workflow saved to the library (the version is stored and can be edited later).</string>
+    <string name="wf_vm_save_failed">Could not save the workflow: %1$s</string>
+    <string name="wf_vm_load_failed">Could not load the workflow: %1$s</string>
+    <string name="wf_vm_clone_failed">Could not clone the workflow: %1$s</string>
+    <string name="wf_vm_delete_failed">Could not delete the workflow: %1$s</string>
+    <string name="wf_vm_resume_failed">Could not resume the execution: %1$s</string>
+
+    <!-- ================= AgentsViewModel ================= -->
+    <string name="agents_vm_registry_unavailable">The durable agent registry is not available in this configuration.</string>
+    <string name="agents_vm_created">Agent “%1$s” created and saved to the durable registry — ready to run.</string>
+    <string name="agents_vm_create_failed">Could not create the agent: %1$s</string>
+    <string name="agents_vm_edit_target_not_found">The agent you tried to edit was not found in the catalog.</string>
+    <string name="agents_vm_edit_canonical_refused">The platform agent “%1$s” cannot be edited — platform definitions are reconciled centrally at startup. Create your own copy if you need customization.</string>
+    <string name="agents_vm_edit_invalid_fields">A name and at least one capability are required.</string>
+    <string name="agents_vm_edited">Edits to agent “%1$s” saved to the durable registry — effective on the next run.</string>
+    <string name="agents_vm_edit_failed">Could not save the agent edits: %1$s</string>
+
+    <!-- ================= GovernanceViewModel ================= -->
+    <string name="gov_vm_workspace_not_ready">The workspace is not ready yet — governance could not be updated.</string>
+    <string name="gov_vm_capabilities_failed">Could not update the governance capability snapshot: %1$s</string>
+    <string name="gov_vm_budget_summary_failed">Could not update the budget summary: %1$s</string>
+    <string name="gov_vm_gauge_failed">Could not measure the metering layer’s health: %1$s</string>
+    <string name="gov_vm_authority_failed">Could not update the budget authority: %1$s</string>
+    <string name="gov_vm_revoke_failed">Could not revoke grant #%1$s: %2$s</string>
+    <string name="gov_vm_sensitive_approved">The sensitive action was approved.</string>
+    <string name="gov_vm_approve_failed">Could not record the approval: %1$s</string>
+    <string name="gov_vm_sensitive_denied">The sensitive action was denied.</string>
+    <string name="gov_vm_deny_failed">Could not record the denial: %1$s</string>
+    <string name="gov_vm_grant_service_unavailable">The permission grant service is unavailable.</string>
+    <string name="gov_vm_tool_always_allowed">This tool is now always allowed (a permanent EXECUTE grant).</string>
+    <string name="gov_vm_always_allow_failed">Could not record the permanent grant: %1$s</string>
+
+    <!-- ================= FilesViewModel ================= -->
+    <string name="files_vm_list_refresh_failed">Could not refresh the file list: %1$s</string>
+    <string name="files_vm_rename_invalid_name">Invalid name for the rename.</string>
+    <string name="files_vm_rename_no_rebind_warning">Note: moving without the reference-rebinding service in this configuration — recorded references may lose their path.</string>
+    <string name="files_vm_rename_rebound">Item renamed to %1$s — and %2$d recorded references were rebound to the new path.</string>
+    <string name="files_vm_rename_plain">Item renamed to %1$s (without reference rebinding — legacy configuration).</string>
+    <string name="files_vm_copy_created">Copy created: %1$s.</string>
+    <string name="files_vm_saved_versioned">File saved — version number %1$d (you can roll back from the outputs log).</string>
+    <string name="files_vm_folder_deleted">Folder deleted with everything inside it: %1$s</string>
+    <string name="files_vm_file_deleted">File deleted: %1$s</string>
+    <string name="files_vm_import_no_project">Importing files from the device is unavailable in this configuration — create an active project and try again.</string>
+    <string name="files_vm_import_done">Imported %1$d files into the uploads folder.</string>
+    <string name="files_vm_import_failed_only">Could not import %1$d: %2$s</string>
+    <string name="files_vm_import_mixed">Imported %1$d files into the uploads folder — could not import %2$d: %3$s</string>
+    <string name="files_vm_import_failed">Import failed: %1$s</string>
+    <string name="files_vm_folder_import_no_project">Importing folders from the device is unavailable in this configuration — create an active project and try again.</string>
+    <string name="files_vm_folder_imported">Folder “%1$s” imported to %2$s — you can browse it now in the file browser.</string>
+    <string name="files_vm_folder_import_failed">Could not import folder “%1$s”: %2$s</string>
+    <string name="files_vm_folder_import_failed_generic">Folder import failed: %1$s</string>
+    <string name="files_vm_picker_unavailable">Could not open the file picker on this device (no documents app) — no files could be selected for import.</string>
+    <string name="files_vm_no_project_linked">No project is linked to the active workspace — create a new project or select one.</string>
+    <string name="files_vm_workspace_context_failed">Failed to initialize the workspace context.</string>
+    <string name="files_vm_workspace_context_booting">The workspace context is being initialized (%1$s) — try again in a moment.</string>
+
+    <!-- ================= ProjectsViewModel ================= -->
+    <string name="proj_vm_load_failed">Could not load the workspace projects: %1$s</string>
+    <string name="proj_vm_create_no_workspace">There is no active workspace to create the project in.</string>
+    <string name="proj_vm_create_name_required">A project name is required.</string>
+    <string name="proj_vm_create_failed">Could not create the project: %1$s</string>
+    <string name="proj_vm_create_failed_generic">Could not create the project.</string>
+    <string name="proj_vm_created_not_activated">The project was created but could not be activated: %1$s</string>
+    <string name="proj_vm_created_active">Project “%1$s” created and made the active project.</string>
+    <string name="proj_vm_switched">Switched to “%1$s” and the choice was saved in the workspace.</string>
+    <string name="proj_vm_switched_unnamed">Switched to the project and the choice was saved in the workspace.</string>
+    <string name="proj_vm_open_failed">Could not open the project.</string>
+    <string name="proj_vm_no_active_workspace">There is no active workspace.</string>
+    <string name="proj_vm_already_active">This project is already the active one.</string>
+    <string name="proj_vm_renamed">The project name was updated.</string>
+    <string name="proj_vm_update_failed">Could not update the project.</string>
+    <string name="proj_vm_archived">The project was archived.</string>
+    <string name="proj_vm_trashed">The project was moved to trash (it can be restored from the backend layer).</string>
+    <string name="proj_vm_mutation_failed">Could not perform the operation on the project.</string>
+    <string name="proj_vm_export_unavailable">Export is unavailable in this configuration.</string>
+    <string name="proj_vm_progress_export">Exporting the project…</string>
+    <string name="proj_vm_export_exception">Export failed: %1$s</string>
+    <string name="proj_vm_import_unavailable">Import is unavailable in this configuration.</string>
+    <string name="proj_vm_progress_import">Importing the project…</string>
+    <string name="proj_vm_import_read_failed">Could not read the selected package.</string>
+    <string name="proj_vm_import_exception">Import failed: %1$s</string>
+    <string name="proj_vm_import_counts">files: %1$d, sessions: %2$d, turns: %3$d, documents: %4$d, tasks: %5$d, outputs: %6$d</string>
+    <string name="proj_vm_import_reingested">rebuilt knowledge chunks: %1$d</string>
+    <string name="proj_vm_move_unavailable">Moving is unavailable in this configuration.</string>
+    <string name="proj_vm_progress_move">Moving the project…</string>
+    <string name="proj_vm_move_identity_preserved">The project was moved successfully with its identity preserved (%1$d sessions, %2$d documents, %3$d tasks, %4$d outputs — all verified).</string>
+    <string name="proj_vm_move_new_identity">The project was moved with a new identity in the target workspace.</string>
+    <string name="proj_vm_clone_unavailable">Cloning is unavailable in this configuration.</string>
+    <string name="proj_vm_progress_clone">Cloning the project…</string>
+    <string name="proj_vm_clone_exception">Clone failed: %1$s</string>
+    <string name="proj_vm_clone_failed">Clone failed.</string>
+    <string name="proj_vm_snapshot_unavailable">Snapshots are unavailable in this configuration.</string>
+    <string name="proj_vm_progress_snapshot">Creating the snapshot…</string>
+    <string name="proj_vm_snapshot_created">Snapshot “%1$s” created — it can be restored from the snapshots list.</string>
+    <string name="proj_vm_snapshot_failed">Could not create the snapshot.</string>
+    <string name="proj_vm_restore_unavailable">Restore is unavailable in this configuration.</string>
+    <string name="proj_vm_progress_restore">Restoring the snapshot…</string>
+    <string name="proj_vm_restore_exception">Restore failed: %1$s</string>
+    <string name="proj_vm_restore_failed">Restore failed.</string>
+
+    <!-- ================= ProjectRuntimeService (honest rejection channel) ================= -->
+    <string name="proj_rt_name_required">A project name is required.</string>
+    <string name="proj_rt_duplicate_name">A project with this name already exists in this workspace.</string>
+    <string name="proj_rt_not_found_inactive">The project was not found, is not active, or does not belong to this workspace.</string>
+    <string name="proj_rt_not_found">The project was not found in this workspace.</string>
+    <string name="proj_rt_delete_requires_trash">Deleting a project requires moving it to trash first (current status %1$s) — destruction is not the first action.</string>
+    <string name="proj_rt_purge_requires_trash">Final cleanup requires trash or a prior delete (current status %1$s) — destruction is not the first action.</string>
+    <string name="proj_rt_transfer_coordinator_missing">The transfer coordinator is not initialized — the transfer was safely refused instead of running partially.</string>
+    <string name="proj_rt_invalid_status_transition">Invalid project status transition: %1$s → %2$s.</string>
+
+    <!-- ================= MoneyInput / FxRateInput (editor validation) ================= -->
+    <string name="money_input_empty">Enter an amount</string>
+    <string name="money_input_plus_rejected">A “+” character is not accepted — enter the number as is</string>
+    <string name="money_input_not_finite">Not a real number (NaN/Infinity) — enter a finite number</string>
+    <string name="money_input_comma_decimal">Use the period (.) as the decimal separator</string>
+    <string name="money_input_invalid_number">Invalid number format</string>
+    <string name="money_input_negative">The value cannot be negative</string>
+    <string name="money_input_precision">More than %1$d decimal places of precision — the micro (10^-6) is the smallest unit</string>
+    <string name="money_input_out_of_range">The value is out of the supported range (maximum %1$d currency units)</string>
+    <string name="fx_input_empty">Enter the exchange rate</string>
+    <string name="fx_input_not_positive">The rate must be strictly positive — zero and negative values are not an exchange rate</string>
+    <string name="fx_input_precision">More than %1$d decimal places of precision</string>
+    <string name="fx_input_out_of_range">The rate is out of the supported range (maximum %1$d)</string>
+
+    <!-- ================= SessionExportService (package rejection reasons) ================= -->
+    <string name="transfer_session_not_in_workspace">The session was not found within the current workspace.</string>
+    <string name="transfer_session_canonical_failed">Could not build the session’s canonical representation.</string>
+    <string name="transfer_pkg_unknown_schema">Unknown schema (“%1$s”) — this is not a valid session package file.</string>
+    <string name="transfer_pkg_unsupported_version">Package version (%1$d) is not supported by this build — supported versions: %2$s</string>
+    <string name="transfer_pkg_no_session_data">The package contains no session data.</string>
+    <string name="transfer_pkg_no_messages">The package contains no messages.</string>
+    <string name="transfer_pkg_missing_title">The session title is missing from the package.</string>
+    <string name="transfer_pkg_unsafe_attachment_path">Unsafe attachment path in the package (“%1$s”) — the import was refused entirely.</string>
+
+    <!-- ================= BudgetViewModel ================= -->
+    <string name="budget_vm_authority_load_failed">Could not load the budget authority: %1$s</string>
+    <string name="budget_vm_pricing_load_failed">Could not load the pricing list: %1$s</string>
+    <string name="budget_vm_fx_rules_load_failed">Could not load the currency conversion rules: %1$s</string>
+    <string name="budget_vm_entitlements_load_failed">Could not load the entitlements: %1$s</string>
+    <string name="budget_vm_policy_mgmt_unavailable">Policy management is unavailable in this build.</string>
+    <string name="budget_vm_invalid_currency">Invalid currency code — three Latin letters (example: USD)</string>
+    <string name="budget_vm_invalid_period_days">The period length must be a whole number of days between 1 and 3650</string>
+    <string name="budget_vm_workspace_not_ready">The workspace is not ready yet — the budget could not be configured.</string>
+    <string name="budget_vm_config_created">A new accounting policy was created with its first period.</string>
+    <string name="budget_vm_config_new_version">A new immutable policy version was created (v-next).</string>
+    <string name="budget_vm_config_new_period">A new accounting period was opened under the current policy.</string>
+    <string name="budget_vm_config_unchanged">No change — the current policy is exactly the same.</string>
+    <string name="budget_vm_config_failed">Could not configure the budget: %1$s</string>
+    <string name="budget_vm_pricing_mgmt_unavailable">Pricing management is unavailable in this build.</string>
+    <string name="budget_vm_label_input_price">Input price</string>
+    <string name="budget_vm_label_output_price">Output price</string>
+    <string name="budget_vm_label_cached_price">Cached input price</string>
+    <string name="budget_vm_invalid_monetary">Invalid monetary limit</string>
+    <string name="budget_vm_pricing_needs_one_price">Enter at least one price — unknown pricing is never recorded</string>
+    <string name="budget_vm_pricing_registered">Manually entered pricing recorded (USER_CONFIG) and accepted into the version index</string>
+    <string name="budget_vm_pricing_registered_sync_failed">Manually entered pricing recorded (USER_CONFIG) — but the version index could not be synchronized; use “Resync the index” to recover</string>
+    <string name="budget_vm_pricing_warn_provider_unknown">; warning: the provider is unknown in the registry</string>
+    <string name="budget_vm_pricing_warn_service_unknown">; warning: the service is unknown under this provider</string>
+    <string name="budget_vm_pricing_unchanged">No change — identical pricing already exists.</string>
+    <string name="budget_vm_pricing_register_failed">Could not record the pricing: %1$s</string>
+    <string name="budget_vm_resync_done">Index resynchronized: +%1$d pricing versions.</string>
+    <string name="budget_vm_resync_failed">Could not resynchronize: %1$s</string>
+    <string name="budget_vm_fx_mgmt_unavailable">Conversion-rule management is unavailable in this build.</string>
+    <string name="budget_vm_invalid_from_currency">Invalid source currency — three Latin letters (example: USD)</string>
+    <string name="budget_vm_invalid_to_currency">Invalid target currency — three Latin letters (example: EUR)</string>
+    <string name="budget_vm_same_currency">The conversion rule must change the currency (source ≠ target)</string>
+    <string name="budget_vm_invalid_fx_from">Invalid effective-from — enter a Unix time in milliseconds or leave it blank to start now</string>
+    <string name="budget_vm_invalid_fx_until">Invalid effective-until — enter a Unix time in milliseconds or leave it blank (open-ended)</string>
+    <string name="budget_vm_invalid_fx_window">Invalid effective window — the start must precede the end</string>
+    <string name="budget_vm_fx_registered">New conversion rule recorded (%1$s) — an operationally recorded record, not independently verified.</string>
+    <string name="budget_vm_fx_replayed">No change — an identical rule is already recorded (%1$s).</string>
+    <string name="budget_vm_fx_rejected">Registration refused: %1$s</string>
+    <string name="budget_vm_fx_register_failed">Could not record the conversion rule: %1$s</string>
+    <string name="budget_vm_entitlements_mgmt_unavailable">Entitlement management is unavailable in this build.</string>
+    <string name="budget_vm_entitlement_required_fields">The provider id and the applicability scope (the model/offer id) are both required.</string>
+    <string name="budget_vm_invalid_quantity">Invalid quantity limit — enter an exact decimal number (example: 1000000).</string>
+    <string name="budget_vm_invalid_credit">Invalid credit limit — enter an exact decimal number.</string>
+    <string name="budget_vm_invalid_currency_period">Invalid currency — three Latin letters (example: USD).</string>
+    <string name="budget_vm_invalid_entitlement_from">Invalid effective-from — Unix time in milliseconds or blank.</string>
+    <string name="budget_vm_invalid_entitlement_until">Invalid effective-until — Unix time in milliseconds or blank.</string>
+    <string name="budget_vm_invalid_entitlement_window">Invalid effective window — the start must precede the end.</string>
+    <string name="budget_vm_entitlement_registered">Entitlement recorded (%1$s…) — verification status: unknown (an operational entry, not provider evidence).</string>
+    <string name="budget_vm_entitlement_replayed">No change — an identical entitlement is already recorded.</string>
+    <string name="budget_vm_entitlement_rejected">Registration refused: %1$s</string>
+    <string name="budget_vm_entitlement_register_failed">Could not record the entitlement: %1$s</string>
+</resources>

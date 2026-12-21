@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  PHASE 3 CLOSURE — the VM-message wave (the audit's remaining B category)
+  ============================================================================
+  The seven ViewModels' user-facing messages (Budget / Projects / Files /
+  Governance / Agents / Workflows / Sessions) + the two application-layer
+  input parsers that feed their editor channels (MoneyInput / FxRateInput)
+  + ProjectRuntimeService's honest rejection channel + SessionExportService's
+  package rejection reasons — extracted to stable keys per the audit's
+  §4-2 recommendation, AR faces byte-identical to the previous in-code
+  literals. The EN faces live in values-en/strings_vm_messages.xml.
+-->
+<resources>
+    <!-- ================= SessionsViewModel ================= -->
+    <string name="sess_vm_list_refresh_failed">تعذر تحديث قائمة الجلسات: %1$s</string>
+    <string name="sess_vm_rename_failed">تعذّرت إعادة التسمية: %1$s</string>
+    <string name="sess_vm_export_service_unavailable">خدمة تصدير الجلسات غير مهيأة في هذا السياق.</string>
+    <string name="sess_vm_import_service_unavailable">خدمة استيراد الجلسات غير مهيأة في هذا السياق.</string>
+    <string name="sess_vm_import_invalid_json">الملف ليس JSON صالحاً — تعذّر قراءة الحزمة.</string>
+    <string name="sess_vm_export_unavailable">تعذّر تصدير الجلسة — ربما حُذفت للتو. حدّث القائمة وحاول مجدداً.</string>
+    <string name="sess_vm_delete_failed">تعذّر حذف الجلسة: %1$s — لم يُحذف شيء.</string>
+
+    <!-- ================= WorkflowsViewModel ================= -->
+    <string name="wf_vm_execute_failed">فشل تنفيذ خطة العمل: %1$s</string>
+    <string name="wf_vm_saved_to_library">تم حفظ خطة العمل في المكتبة (الإصدار محفوظ ويُحرَّر لاحقاً).</string>
+    <string name="wf_vm_save_failed">تعذر حفظ خطة العمل: %1$s</string>
+    <string name="wf_vm_load_failed">تعذر تحميل خطة العمل: %1$s</string>
+    <string name="wf_vm_clone_failed">تعذر استنساخ خطة العمل: %1$s</string>
+    <string name="wf_vm_delete_failed">تعذر حذف خطة العمل: %1$s</string>
+    <string name="wf_vm_resume_failed">تعذر استئناف التنفيذ: %1$s</string>
+
+    <!-- ================= AgentsViewModel ================= -->
+    <string name="agents_vm_registry_unavailable">سجل الوكلاء الدائم غير متاح في هذا التكوين.</string>
+    <string name="agents_vm_created">تم إنشاء الوكيل «%1$s» وحفظه في السجل الدائم — جاهز للتنفيذ.</string>
+    <string name="agents_vm_create_failed">تعذر إنشاء الوكيل: %1$s</string>
+    <string name="agents_vm_edit_target_not_found">لم يُعثر على الوكيل المطلوب تعديله في الكتالوج.</string>
+    <string name="agents_vm_edit_canonical_refused">لا يمكن تعديل الوكيل المنصّي «%1$s» — تعريفات المنصة تُوحَّد مركزياً عند التهيئة. أنشئ نسخة خاصة بك إن أردت تخصيصاً.</string>
+    <string name="agents_vm_edit_invalid_fields">الاسم وقدرة واحدة على الأقل مطلوبان.</string>
+    <string name="agents_vm_edited">تم حفظ تعديلات الوكيل «%1$s» في السجل الدائم — يسري على التنفيذ القادم.</string>
+    <string name="agents_vm_edit_failed">تعذر حفظ تعديلات الوكيل: %1$s</string>
+
+    <!-- ================= GovernanceViewModel ================= -->
+    <string name="gov_vm_workspace_not_ready">مساحة العمل لم تجهز بعد — تعذر تحديث الحوكمة.</string>
+    <string name="gov_vm_capabilities_failed">تعذر تحديث لقطة قدرات الحوكمة: %1$s</string>
+    <string name="gov_vm_budget_summary_failed">تعذر تحديث ملخص الميزانية: %1$s</string>
+    <string name="gov_vm_gauge_failed">تعذر قياس صحة طبقة القياس: %1$s</string>
+    <string name="gov_vm_authority_failed">تعذر تحديث سلطة الميزانية: %1$s</string>
+    <string name="gov_vm_revoke_failed">تعذر إلغاء المنح #%1$s: %2$s</string>
+    <string name="gov_vm_sensitive_approved">تمت الموافقة على الإجراء الحساس.</string>
+    <string name="gov_vm_approve_failed">تعذر تسجيل الموافقة: %1$s</string>
+    <string name="gov_vm_sensitive_denied">تم رفض الإجراء الحساس.</string>
+    <string name="gov_vm_deny_failed">تعذر تسجيل الرفض: %1$s</string>
+    <string name="gov_vm_grant_service_unavailable">خدمة منح الأذونات غير متاحة.</string>
+    <string name="gov_vm_tool_always_allowed">تم السماح دائماً بهذه الأداة (منح EXECUTE دائم).</string>
+    <string name="gov_vm_always_allow_failed">تعذر تسجيل المنح الدائم: %1$s</string>
+
+    <!-- ================= FilesViewModel ================= -->
+    <string name="files_vm_list_refresh_failed">تعذر تحديث قائمة الملفات: %1$s</string>
+    <string name="files_vm_rename_invalid_name">اسم غير صالح لإعادة التسمية.</string>
+    <string name="files_vm_rename_no_rebind_warning">تنبيه: نقل بلا خدمة إعادة ربط المراجع في هذا التكوين — قد تفقد المراجع المسجّلة مسارها.</string>
+    <string name="files_vm_rename_rebound">أُعيدت تسمية العنصر إلى %1$s — وأُعيد ربط %2$d مرجعاً مسجّلاً إلى المسار الجديد.</string>
+    <string name="files_vm_rename_plain">أُعيدت تسمية العنصر إلى %1$s (بلا إعادة ربط مراجع — تكوين قديم).</string>
+    <string name="files_vm_copy_created">أُنشئت نسخة: %1$s.</string>
+    <string name="files_vm_saved_versioned">حُفظ الملف — النسخة رقم %1$d (يمكن التراجع عبر سجل المخرجات).</string>
+    <string name="files_vm_folder_deleted">تم حذف المجلد بكل ما بداخله: %1$s</string>
+    <string name="files_vm_file_deleted">تم حذف الملف: %1$s</string>
+    <string name="files_vm_import_no_project">استيراد الملفات من الهاتف غير متاح في هذا التكوين — أنشئ مشروعاً نشطاً ثم أعد المحاولة.</string>
+    <string name="files_vm_import_done">تم استيراد %1$d ملفاً إلى مجلد uploads.</string>
+    <string name="files_vm_import_failed_only">تعذّر استيراد %1$d: %2$s</string>
+    <string name="files_vm_import_mixed">تم استيراد %1$d ملفاً إلى مجلد uploads — تعذّر استيراد %2$d: %3$s</string>
+    <string name="files_vm_import_failed">فشل الاستيراد: %1$s</string>
+    <string name="files_vm_folder_import_no_project">استيراد المجلدات من الهاتف غير متاح في هذا التكوين — أنشئ مشروعاً نشطاً ثم أعد المحاولة.</string>
+    <string name="files_vm_folder_imported">تم استيراد مجلد «%1$s» إلى %2$s — يمكنك تصفحه الآن من متصفح الملفات.</string>
+    <string name="files_vm_folder_import_failed">تعذّر استيراد المجلد «%1$s»: %2$s</string>
+    <string name="files_vm_folder_import_failed_generic">فشل استيراد المجلد: %1$s</string>
+    <string name="files_vm_picker_unavailable">تعذر فتح منتقي الملفات على هذا الجهاز (لا يوجد تطبيق مستندات) — تعذّر اختيار ملفات للاستيراد.</string>
+    <string name="files_vm_no_project_linked">لا يوجد مشروع مرتبط بمساحة العمل النشطة — أنشئ مشروعاً جديداً أو اختر مشروعاً.</string>
+    <string name="files_vm_workspace_context_failed">فشل تهيئة سياق مساحة العمل.</string>
+    <string name="files_vm_workspace_context_booting">جارٍ تهيئة سياق مساحة العمل (%1$s) — أعد المحاولة بعد لحظات.</string>
+
+    <!-- ================= ProjectsViewModel ================= -->
+    <string name="proj_vm_load_failed">تعذر تحميل مشاريع مساحة العمل: %1$s</string>
+    <string name="proj_vm_create_no_workspace">لا مساحة عمل نشطة لإنشاء المشروع فيها.</string>
+    <string name="proj_vm_create_name_required">اسم المشروع مطلوب.</string>
+    <string name="proj_vm_create_failed">تعذر إنشاء المشروع: %1$s</string>
+    <string name="proj_vm_create_failed_generic">تعذر إنشاء المشروع.</string>
+    <string name="proj_vm_created_not_activated">أُنشئ المشروع لكن تعذر تفعيله: %1$s</string>
+    <string name="proj_vm_created_active">أُنشئ المشروع «%1$s» وأصبح المشروع النشط.</string>
+    <string name="proj_vm_switched">تم التبديل إلى «%1$s» وحُفظ الاختيار في مساحة العمل.</string>
+    <string name="proj_vm_switched_unnamed">تم التبديل إلى «المشروع» وحُفظ الاختيار في مساحة العمل.</string>
+    <string name="proj_vm_open_failed">تعذر فتح المشروع.</string>
+    <string name="proj_vm_no_active_workspace">لا مساحة عمل نشطة.</string>
+    <string name="proj_vm_already_active">هذا المشروع هو النشط بالفعل.</string>
+    <string name="proj_vm_renamed">حُدّث اسم المشروع.</string>
+    <string name="proj_vm_update_failed">تعذر تحديث المشروع.</string>
+    <string name="proj_vm_archived">أُرشِف المشروع.</string>
+    <string name="proj_vm_trashed">نُقل المشروع إلى المهملات (يمكن استرجاعه من الطبقة الخلفية).</string>
+    <string name="proj_vm_mutation_failed">تعذر تنفيذ العملية على المشروع.</string>
+    <string name="proj_vm_export_unavailable">التصدير غير متاح في هذا التكوين.</string>
+    <string name="proj_vm_progress_export">جارٍ تصدير المشروع…</string>
+    <string name="proj_vm_export_exception">فشل التصدير: %1$s</string>
+    <string name="proj_vm_import_unavailable">الاستيراد غير متاح في هذا التكوين.</string>
+    <string name="proj_vm_progress_import">جارٍ استيراد المشروع…</string>
+    <string name="proj_vm_import_read_failed">تعذر قراءة الحزمة المحددة.</string>
+    <string name="proj_vm_import_exception">فشل الاستيراد: %1$s</string>
+    <string name="proj_vm_import_counts">ملفات: %1$d، جلسات: %2$d، دورات: %3$d، مستندات: %4$d، مهام: %5$d، مخرجات: %6$d</string>
+    <string name="proj_vm_import_reingested">مقاطع معرفة مُعاد بناؤها: %1$d</string>
+    <string name="proj_vm_move_unavailable">النقل غير متاح في هذا التكوين.</string>
+    <string name="proj_vm_progress_move">جارٍ نقل المشروع…</string>
+    <string name="proj_vm_move_identity_preserved">نُقل المشروع بنجاح مع الحفاظ على هويته (%1$d جلسة، %2$d مستنداً، %3$d مهمة، %4$d مخرجاً — كلها مثبتة ومتحقق منها).</string>
+    <string name="proj_vm_move_new_identity">نُقل المشروع بهوية جديدة في المساحة الهدف.</string>
+    <string name="proj_vm_clone_unavailable">الاستنساخ غير متاح في هذا التكوين.</string>
+    <string name="proj_vm_progress_clone">جارٍ استنساخ المشروع…</string>
+    <string name="proj_vm_clone_exception">فشل الاستنساخ: %1$s</string>
+    <string name="proj_vm_clone_failed">فشل الاستنساخ.</string>
+    <string name="proj_vm_snapshot_unavailable">اللقطات غير متاحة في هذا التكوين.</string>
+    <string name="proj_vm_progress_snapshot">جارٍ إنشاء اللقطة…</string>
+    <string name="proj_vm_snapshot_created">أُنشئت اللقطة «%1$s» — يمكن استعادتها من قائمة اللقطات.</string>
+    <string name="proj_vm_snapshot_failed">تعذر إنشاء اللقطة.</string>
+    <string name="proj_vm_restore_unavailable">الاستعادة غير متاحة في هذا التكوين.</string>
+    <string name="proj_vm_progress_restore">جارٍ استعادة اللقطة…</string>
+    <string name="proj_vm_restore_exception">فشل الاستعادة: %1$s</string>
+    <string name="proj_vm_restore_failed">فشل الاستعادة.</string>
+
+    <!-- ================= ProjectRuntimeService (honest rejection channel) ================= -->
+    <string name="proj_rt_name_required">اسم المشروع مطلوب.</string>
+    <string name="proj_rt_duplicate_name">يوجد مشروع بهذا الاسم بالفعل في هذه المساحة.</string>
+    <string name="proj_rt_not_found_inactive">المشروع غير موجود أو غير نشط أو لا يخص هذه المساحة.</string>
+    <string name="proj_rt_not_found">المشروع غير موجود في هذه المساحة.</string>
+    <string name="proj_rt_delete_requires_trash">حذف المشروع يتطلب نقله إلى المهملات أولاً (الحالة الحالية %1$s) — الإتلاف ليس أول إجراء.</string>
+    <string name="proj_rt_purge_requires_trash">التنظيف النهائي يتطلب مهملات أو حذفاً مسبقاً (الحالة الحالية %1$s) — الإتلاف ليس أول إجراء.</string>
+    <string name="proj_rt_transfer_coordinator_missing">منسّق النقل غير مهيأ — رُفض النقل بأمان بدلاً من تنفيذ نقل جزئي.</string>
+    <string name="proj_rt_invalid_status_transition">انتقال غير صالح لحالة المشروع: %1$s → %2$s.</string>
+
+    <!-- ================= MoneyInput / FxRateInput (editor validation) ================= -->
+    <string name="money_input_empty">أدخل مبلغاً</string>
+    <string name="money_input_plus_rejected">لا يُقبل محرف \"+\" — أدخل الرقم كما هو</string>
+    <string name="money_input_not_finite">قيمة غير رقمية (NaN/Infinity) — أدخل رقماً منتهياً</string>
+    <string name="money_input_comma_decimal">استخدم النقطة (.) كفاصل عشري</string>
+    <string name="money_input_invalid_number">صيغة رقمية غير صالحة</string>
+    <string name="money_input_negative">القيمة لا يمكن أن تكون سالبة</string>
+    <string name="money_input_precision">دقة عشرية أكثر من %1$d خانات — الميكرو (10^-6) هو أصغر وحدة</string>
+    <string name="money_input_out_of_range">القيمة خارج النطاق المدعوم (الحد الأقصى %1$d وحدة نقدية)</string>
+    <string name="fx_input_empty">أدخل معدل التحويل</string>
+    <string name="fx_input_not_positive">المعدل يجب أن يكون موجباً تماماً — الصفر والسالب ليسا معدل تحويل</string>
+    <string name="fx_input_precision">دقة عشرية أكثر من %1$d خانة</string>
+    <string name="fx_input_out_of_range">المعدل خارج النطاق المدعوم (الحد الأقصى %1$d)</string>
+
+    <!-- ================= SessionExportService (package rejection reasons) ================= -->
+    <string name="transfer_session_not_in_workspace">الجلسة غير موجودة ضمن مساحة العمل الحالية.</string>
+    <string name="transfer_session_canonical_failed">تعذر بناء التمثيل القانوني للجلسة.</string>
+    <string name="transfer_pkg_unknown_schema">المخطط غير معروف («%1$s») — هذا ليس ملف حزمة جلسة صالحاً.</string>
+    <string name="transfer_pkg_unsupported_version">إصدار الحزمة (%1$d) غير مدعوم في هذه النسخة — الإصدارات المدعومة: %2$s</string>
+    <string name="transfer_pkg_no_session_data">الحزمة لا تحتوي على بيانات جلسة.</string>
+    <string name="transfer_pkg_no_messages">الحزمة لا تحتوي على رسائل.</string>
+    <string name="transfer_pkg_missing_title">عنوان الجلسة مفقود من الحزمة.</string>
+    <string name="transfer_pkg_unsafe_attachment_path">مسار مرفق غير آمن في الحزمة («%1$s») — رُفض الاستيراد بالكامل.</string>
+
+    <!-- ================= BudgetViewModel ================= -->
+    <string name="budget_vm_authority_load_failed">تعذر تحميل سلطة الميزانية: %1$s</string>
+    <string name="budget_vm_pricing_load_failed">تعذر تحميل قائمة التسعير: %1$s</string>
+    <string name="budget_vm_fx_rules_load_failed">تعذر تحميل قواعد تحويل العملات: %1$s</string>
+    <string name="budget_vm_entitlements_load_failed">تعذر تحميل الاستحقاقات: %1$s</string>
+    <string name="budget_vm_policy_mgmt_unavailable">إدارة السياسات غير متاحة في هذا البناء.</string>
+    <string name="budget_vm_invalid_currency">رمز عملة غير صالح — ثلاثة أحرف لاتينية (مثال: USD)</string>
+    <string name="budget_vm_invalid_period_days">طول الفترة يجب أن يكون يوماً صحيحاً بين 1 و3650</string>
+    <string name="budget_vm_workspace_not_ready">مساحة العمل لم تجهز بعد — تعذر تكوين الميزانية.</string>
+    <string name="budget_vm_config_created">أُنشئت سياسة محاسبية جديدة مع أول فترة.</string>
+    <string name="budget_vm_config_new_version">أُنشئت نسخة سياسة جديدة غير قابلة للتعديل (v-next).</string>
+    <string name="budget_vm_config_new_period">فُتحت فترة محاسبية جديدة تحت السياسة الحالية.</string>
+    <string name="budget_vm_config_unchanged">لا تغيير — السياسة الحالية مطابقة تماماً.</string>
+    <string name="budget_vm_config_failed">تعذر تكوين الميزانية: %1$s</string>
+    <string name="budget_vm_pricing_mgmt_unavailable">إدارة التسعير غير متاحة في هذا البناء.</string>
+    <string name="budget_vm_label_input_price">سعر الدخل</string>
+    <string name="budget_vm_label_output_price">سعر الخرج</string>
+    <string name="budget_vm_label_cached_price">سعر الدخل المخزّن</string>
+    <string name="budget_vm_invalid_monetary">الحد المالي غير صالح</string>
+    <string name="budget_vm_pricing_needs_one_price">أدخل سعراً واحداً على الأقل — التسعير المجهول لا يُسجَّل أبداً</string>
+    <string name="budget_vm_pricing_registered">سُجّل تسعير مُدخل يدوياً (USER_CONFIG) واعتُمد في فهرس الإصدارات</string>
+    <string name="budget_vm_pricing_registered_sync_failed">سُجّل تسعير مُدخل يدوياً (USER_CONFIG) — لكن تعذّرت مزامنة فهرس الإصدارات؛ استخدم «إعادة مزامنة الفهرس» للتعافي</string>
+    <string name="budget_vm_pricing_warn_provider_unknown">؛ تحذير: المزوّد غير معروف في السجل</string>
+    <string name="budget_vm_pricing_warn_service_unknown">؛ تحذير: الخدمة غير معروفة تحت هذا المزوّد</string>
+    <string name="budget_vm_pricing_unchanged">لا تغيير — تسعير مطابق موجود فعلاً.</string>
+    <string name="budget_vm_pricing_register_failed">تعذر تسجيل التسعير: %1$s</string>
+    <string name="budget_vm_resync_done">أُعيدت مزامنة الفهرس: +%1$d نسخة تسعير.</string>
+    <string name="budget_vm_resync_failed">تعذّرت إعادة المزامنة: %1$s</string>
+    <string name="budget_vm_fx_mgmt_unavailable">إدارة قواعد التحويل غير متاحة في هذا البناء.</string>
+    <string name="budget_vm_invalid_from_currency">عملة المصدر غير صالحة — ثلاثة أحرف لاتينية (مثال: USD)</string>
+    <string name="budget_vm_invalid_to_currency">عملة الهدف غير صالحة — ثلاثة أحرف لاتينية (مثال: EUR)</string>
+    <string name="budget_vm_same_currency">قاعدة التحويل يجب أن تغيّر العملة (المصدر ≠ الهدف)</string>
+    <string name="budget_vm_invalid_fx_from">بداية السريان غير صالحة — أدخل زمن Unix بالميلي ثانية أو اتركه فارغاً للبدء الآن</string>
+    <string name="budget_vm_invalid_fx_until">نهاية السريان غير صالحة — أدخل زمن Unix بالميلي ثانية أو اتركه فارغاً (مفتوح)</string>
+    <string name="budget_vm_invalid_fx_window">نافذة السريان غير صالحة — البداية يجب أن تسبق النهاية</string>
+    <string name="budget_vm_fx_registered">سُجّلت قاعدة تحويل جديدة (%1$s) — دليل مُسجّل تشغيلياً، غير مُتحقق منه بشكل مستقل.</string>
+    <string name="budget_vm_fx_replayed">لا تغيير — قاعدة مطابقة مسجّلة فعلاً (%1$s).</string>
+    <string name="budget_vm_fx_rejected">رُفض التسجيل: %1$s</string>
+    <string name="budget_vm_fx_register_failed">تعذر تسجيل قاعدة التحويل: %1$s</string>
+    <string name="budget_vm_entitlements_mgmt_unavailable">إدارة الاستحقاقات غير متاحة في هذا البناء.</string>
+    <string name="budget_vm_entitlement_required_fields">معرّف المزود ونطاق التطبيق (معرّف النموذج/العرض) حقلان إلزاميان.</string>
+    <string name="budget_vm_invalid_quantity">حد الكمية غير صالح — أدخل رقماً عشرياً دقيقاً (مثال: 1000000).</string>
+    <string name="budget_vm_invalid_credit">حد الرصيد غير صالح — أدخل رقماً عشرياً دقيقاً.</string>
+    <string name="budget_vm_invalid_currency_period">العملة غير صالحة — ثلاثة أحرف لاتينية (مثال: USD).</string>
+    <string name="budget_vm_invalid_entitlement_from">بداية السريان غير صالحة — زمن Unix بالميلي ثانية أو فارغ.</string>
+    <string name="budget_vm_invalid_entitlement_until">نهاية السريان غير صالحة — زمن Unix بالميلي ثانية أو فارغ.</string>
+    <string name="budget_vm_invalid_entitlement_window">نافذة السريان غير صالحة — البداية يجب أن تسبق النهاية.</string>
+    <string name="budget_vm_entitlement_registered">سُجّل الاستحقاق (%1$s…) — حالة التحقق: غير معروف (إدخال تشغيلي، ليس دليلاً من المزود).</string>
+    <string name="budget_vm_entitlement_replayed">لا تغيير — استحقاق مطابق مسجّل فعلاً.</string>
+    <string name="budget_vm_entitlement_rejected">رُفض التسجيل: %1$s</string>
+    <string name="budget_vm_entitlement_register_failed">تعذر تسجيل الاستحقاق: %1$s</string>
+</resources>
