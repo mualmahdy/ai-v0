@@ -133,7 +133,8 @@
     <string name="prov_wz_connected">Connected “%1$s” successfully — the resource is enabled and ready for use%2$s (%3$s)%4$s</string>
     <string name="prov_wz_auto_discovered"> (auto-discovered model)</string>
     <string name="prov_wz_capfail"> (could not update the capability announcements: %1$s)</string>
-    <string name="prov_wz_saved_unverified">Saved, but verification failed: %1$s\nCheck the key/endpoint, then press “Re-verify” on the resource card.</string>
+    <string name="prov_wz_saved_unverified">Saved, but verification failed: %1$s
+Check the key/endpoint, then press “Re-verify” on the resource card.</string>
 
     <!-- —— Messages: ProviderControlPlaneService (the probe channel) —— -->
     <string name="prov_cp_blank_endpoint">Enter the service endpoint (URL) before discovering</string>
@@ -144,4 +145,6 @@
     <string name="prov_val_embedding_ok">Local embedding works (dimension %1$d)</string>
     <string name="prov_val_search_ready">Composite search engine ready (in-process)</string>
     <string name="prov_val_tavily_missing">No Tavily key stored</string>
+    <string name="prov_toggle_provider_cd">Enable or disable provider %1$s</string>
+    <string name="prov_wizard_autodiscover_cd">Automatic model discovery</string>
 </resources>

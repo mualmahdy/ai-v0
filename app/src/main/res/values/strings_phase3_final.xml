@@ -136,7 +136,8 @@
     <string name="prov_wz_connected">تم ربط «%1$s» بنجاح — المورد مُفعّل وجاهز للاستخدام%2$s (%3$s)%4$s</string>
     <string name="prov_wz_auto_discovered"> (النموذج المكتشف تلقائياً)</string>
     <string name="prov_wz_capfail"> (تعذّر تحديث إعلانات القدرات: %1$s)</string>
-    <string name="prov_wz_saved_unverified">تم الحفظ لكن التحقق فشل: %1$s\nراجع المفتاح/العنوان ثم اضغط «إعادة التحقق» في بطاقة المورد.</string>
+    <string name="prov_wz_saved_unverified">تم الحفظ لكن التحقق فشل: %1$s
+راجع المفتاح/العنوان ثم اضغط «إعادة التحقق» في بطاقة المورد.</string>
 
     <!-- —— Messages: ProviderControlPlaneService (the probe channel) —— -->
     <string name="prov_cp_blank_endpoint">أدخل عنوان الخدمة (Endpoint) قبل الاكتشاف</string>
@@ -147,4 +148,6 @@
     <string name="prov_val_embedding_ok">تضمين محلي يعمل (البُعد %1$d)</string>
     <string name="prov_val_search_ready">محرّك البحث المُركّب جاهز (in-process)</string>
     <string name="prov_val_tavily_missing">مفتاح Tavily غير مخزّن</string>
+    <string name="prov_toggle_provider_cd">تمكين أو تعطيل المزوّد %1$s</string>
+    <string name="prov_wizard_autodiscover_cd">الاكتشاف التلقائي للنماذج</string>
 </resources>
