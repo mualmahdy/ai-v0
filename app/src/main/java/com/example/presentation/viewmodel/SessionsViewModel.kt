@@ -9,6 +9,8 @@ import com.example.domain.core.execution.ScopeSnapshot
 import com.example.domain.core.session.ConversationSession
 import com.example.domain.core.session.ConversationSessionId
 import com.example.domain.core.workspace.Workspace
+import com.example.domain.core.uitext.ServiceMessageCodec
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +72,8 @@ class SessionsViewModel(
         val isSessionBrowserOpen: Boolean = false,
         /** FRONTIER: the session-list search query (blank = all sessions). */
         val searchQuery: String = "",
-        val errorMessage: String? = null
+        /** PHASE 3 (closure wave): the bilingual message value (D-16). */
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(SessionsUiState())
@@ -92,7 +95,14 @@ class SessionsViewModel(
                     }
                 }
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر تحديث قائمة الجلسات: ${e.localizedMessage}") }
+                _state.update {
+                    it.copy(
+                        errorMessage = UiText.Res(
+                            "sess_vm_list_refresh_failed",
+                            listOf(e.localizedMessage ?: "")
+                        )
+                    )
+                }
             }
         }
     }
@@ -128,7 +138,14 @@ class SessionsViewModel(
                     workspaceId = pinnedWorkspaceId
                 )
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذّرت إعادة التسمية: ${e.localizedMessage}") }
+                _state.update {
+                    it.copy(
+                        errorMessage = UiText.Res(
+                            "sess_vm_rename_failed",
+                            listOf(e.localizedMessage ?: "")
+                        )
+                    )
+                }
             }
         }
     }
@@ -215,7 +232,10 @@ class SessionsViewModel(
             val pinnedWorkspaceId = activeWorkspace.value?.id
             val service = sessionExportService
             if (pinnedWorkspaceId == null || service == null) {
-                onUnavailable("خدمة تصدير الجلسات غير مهيأة في هذا السياق.")
+                // PHASE 3 (R-L2): the callback reason rides as the durable
+                // envelope — the screen's UiText.Raw channel decodes it at
+                // the display boundary (LocalizedText.uiStringDecoded).
+                onUnavailable(ServiceMessageCodec.encode("sess_vm_export_service_unavailable"))
                 return@launch
             }
             when (val outcome = service.buildSessionPackage(pinnedWorkspaceId, sessionId)) {
@@ -249,12 +269,12 @@ class SessionsViewModel(
             val projectId = activeWorkspace.value?.activeProjectId?.takeIf { it > 0L }
             val service = sessionExportService
             if (pinnedWorkspaceId == null || service == null) {
-                onRejected("خدمة استيراد الجلسات غير مهيأة في هذا السياق.")
+                onRejected(ServiceMessageCodec.encode("sess_vm_import_service_unavailable"))
                 return@launch
             }
             val packageJson = runCatching { org.json.JSONObject(packageText) }.getOrNull()
             if (packageJson == null) {
-                onRejected("الملف ليس JSON صالحاً — تعذّر قراءة الحزمة.")
+                onRejected(ServiceMessageCodec.encode("sess_vm_import_invalid_json"))
                 return@launch
             }
             when (
@@ -278,7 +298,7 @@ class SessionsViewModel(
     /** FRONTIER EXPORT: honest feedback when a session can no longer load. */
     fun reportExportUnavailable() {
         _state.update {
-            it.copy(errorMessage = "تعذّر تصدير الجلسة — ربما حُذفت للتو. حدّث القائمة وحاول مجدداً.")
+            it.copy(errorMessage = UiText.Res("sess_vm_export_unavailable"))
         }
     }
 
@@ -324,7 +344,12 @@ class SessionsViewModel(
             }.onFailure { e ->
                 operationRegistry?.fail(operationId, e.localizedMessage)
                 _state.update {
-                    it.copy(errorMessage = "تعذّر حذف الجلسة: ${e.localizedMessage} — لم يُحذف شيء.")
+                    it.copy(
+                        errorMessage = UiText.Res(
+                            "sess_vm_delete_failed",
+                            listOf(e.localizedMessage ?: "")
+                        )
+                    )
                 }
             }.getOrDefault(false)
             if (deleted) {
