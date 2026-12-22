@@ -68,15 +68,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.presentation.ui.format.uiString
 import com.example.R
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.storage.WorkspaceFileEntry
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.BusyIndicator
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.ConfirmDialog
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.EmptyState
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.SectionHeader
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.displayFileSize
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.viewmodel.FilesViewModel
 
 /**
@@ -212,9 +222,12 @@ fun FilesScreen(
     // active-project switch (FilesViewModel observes the workspace).
     LaunchedEffect(Unit) { filesViewModel.refreshFiles() }
 
+    val filesErrorContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(state.errorMessage) {
         state.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            // PHASE 3 (closure wave): the message is the bilingual UiText
+            // value — resolved HERE, at the display boundary.
+            snackbarHostState.showSnackbar(uiString(filesErrorContext, error))
             filesViewModel.dismissError()
         }
     }
@@ -483,7 +496,9 @@ fun FilesScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = banner,
+                            // PHASE 3 (closure wave): the banner is the bilingual
+                            // UiText value — resolved at display.
+                            text = uiString(banner),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 2
