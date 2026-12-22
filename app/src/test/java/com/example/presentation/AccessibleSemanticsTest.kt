@@ -19,6 +19,13 @@ import com.example.presentation.ui.screens.studio.ConversationTimeline
 import com.example.presentation.ui.screens.studio.SmartArtifactCanvas
 import com.example.presentation.state.ChatArtifactRef
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import com.example.presentation.ui.screens.settings.SettingsScreen
+import com.example.presentation.viewmodel.MainViewModel
+import com.example.presentation.viewmodel.SettingsViewModel
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -63,6 +70,14 @@ class AccessibleSemanticsTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private var serviceScope: CoroutineScope? = null
+
+    @org.junit.After
+    fun tearDownA11y() {
+        serviceScope?.cancel()
+        serviceScope = null
+    }
 
     private fun sessions(): List<ConversationSession> = listOf(
         ConversationSession(
@@ -259,5 +274,154 @@ class AccessibleSemanticsTest {
     fun tl08_artifact_canvas_has_no_unlabeled_clickables_en() {
         composeCanvas(LayoutDirection.Ltr)
         assertAllClickablesLabeled("the EN artifact canvas")
+    }
+
+    // ------------------------------------------------------------------
+    // 4. PHASE-3 closure — the PROVIDERS surface and the SETTINGS
+    //    surface (the language picker's radios), both faces: zero
+    //    unlabeled clickables + the radios expose the SELECTED state
+    //    TalkBack announces.
+    // ------------------------------------------------------------------
+
+    private fun newProvidersA11yStack():
+        Triple<
+            com.example.infrastructure.persistence.AppDatabase,
+            com.example.application.provider.ProviderControlPlaneService,
+            com.example.presentation.viewmodel.ProvidersViewModel
+            > {
+        val context = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context, com.example.infrastructure.persistence.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val egress = com.example.infrastructure.network.EgressControl()
+        val geminiBootstrap = com.example.infrastructure.llm.gemini.GeminiBootstrap(context = context)
+        val plane = com.example.application.provider.ProviderControlPlaneService(
+            providerRepository = com.example.infrastructure.persistence.repository
+                .RoomProviderRepository(db.providerDao()),
+            serviceRepository = com.example.infrastructure.persistence.repository
+                .RoomProviderServiceRepository(db.providerServiceDao()),
+            configurationRepository = com.example.infrastructure.persistence.repository
+                .RoomServiceConfigurationRepository(
+                    db.serviceConfigurationDao(), db.providerServiceDao()
+                ),
+            healthRepository = com.example.infrastructure.persistence.repository
+                .RoomServiceHealthRepository(db.serviceHealthRecordDao()),
+            offeringRepository = com.example.infrastructure.persistence.repository
+                .RoomOfferingRepository(db.serviceOfferingDao()),
+            resourceRecordRepository = com.example.infrastructure.persistence.repository
+                .RoomResourceRecordRepository(db.resourceRecordDao()),
+            userPreferenceRepository = com.example.infrastructure.persistence.repository
+                .RoomUserPreferenceRepository(db.userResourcePreferenceDao()),
+            secureCredentialStorage = object : com.example.domain.ports.provider.SecureCredentialStoragePort {
+                override suspend fun storeSecret(alias: String, secret: String) =
+                    com.example.domain.core.Outcome.Success(Unit)
+                override suspend fun getSecret(alias: String) =
+                    com.example.domain.core.Outcome.Success<String?>(null)
+                override suspend fun deleteSecret(alias: String) =
+                    com.example.domain.core.Outcome.Success(Unit)
+                override fun hasSecret(alias: String) = false
+            },
+            adapterFactory = com.example.infrastructure.provider
+                .ProtocolAdapterFactory(geminiBootstrap = geminiBootstrap),
+            validatorRegistry = com.example.infrastructure.validation
+                .defaultResourceValidatorRegistry(
+                    geminiBootstrap = geminiBootstrap, egressControl = egress
+                ),
+            egressControl = egress
+        )
+        val vm = com.example.presentation.viewmodel.ProvidersViewModel(
+            providerControlPlaneService = plane,
+            connectProviderUseCase = com.example.application.usecases
+                .ConnectProviderUseCase(plane)
+        )
+        return Triple(db, plane, vm)
+    }
+
+    private fun composeProviders(direction: LayoutDirection) {
+        val (db, plane, vm) = newProvidersA11yStack()
+        kotlinx.coroutines.runBlocking { plane.ensureBootstrapDefaults() }
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    com.example.presentation.ui.screens.ProviderServiceManagerScreen(
+                        viewModel = vm
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(10_000) { vm.state.value.generalizedProviders.isNotEmpty() }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-" + com.github.takahirom.roborazzi.RobolectricDeviceQualifiers.Pixel8)
+    fun tl08_providers_has_no_unlabeled_clickables_ar() {
+        composeProviders(LayoutDirection.Rtl)
+        assertAllClickablesLabeled("the AR providers surface")
+    }
+
+    @Test
+    @Config(qualifiers = "en-" + com.github.takahirom.roborazzi.RobolectricDeviceQualifiers.Pixel8)
+    fun tl08_providers_has_no_unlabeled_clickables_en() {
+        composeProviders(LayoutDirection.Ltr)
+        assertAllClickablesLabeled("the EN providers surface")
+    }
+
+    private fun composeSettings(direction: LayoutDirection) {
+        val context = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context, com.example.infrastructure.persistence.AppDatabase::class.java
+        ).allowMainThreadQueries().build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined).also { serviceScope = it }
+        val service = com.example.application.workspace.WorkspaceRuntimeService(
+            workspaceDao = db.workspaceDao(),
+            projectDao = db.projectDao(),
+            bootstrapOrchestrator = com.example.application.bootstrap.WorkspaceBootstrapOrchestrator(
+                database = db,
+                projectRootResolver = { id -> java.io.File(context.filesDir, "a11y_proj_$id") }
+            ),
+            coroutineScope = scope
+        )
+        val mainViewModel = MainViewModel(
+            workspaceRuntimeService = service,
+            bootstrapStateProvider = service.bootstrapState
+        )
+        val settingsViewModel = SettingsViewModel(workspaceRuntimeService = service)
+        composeTestRule.setContent {
+            MyApplicationTheme {
+                CompositionLocalProvider(LocalLayoutDirection provides direction) {
+                    SettingsScreen(
+                        viewModel = mainViewModel,
+                        settingsViewModel = settingsViewModel,
+                        onNavigate = {},
+                        sessionNetworkPolicy = com.example.domain.core.network.NetworkPolicy.HYBRID,
+                        onSessionNetworkPolicy = {},
+                        semanticModelReady = false,
+                        isProvisioningSemanticModel = false,
+                        onProvisionSemanticModel = {},
+                        appLanguagePreference = com.example.domain.core.ui.AppLanguagePreference.SYSTEM,
+                        onAppLanguagePreference = {},
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-" + com.github.takahirom.roborazzi.RobolectricDeviceQualifiers.Pixel8)
+    fun tl08_settings_has_no_unlabeled_clickables_ar() {
+        composeSettings(LayoutDirection.Rtl)
+        assertAllClickablesLabeled("the AR settings surface")
+    }
+
+    @Test
+    @Config(qualifiers = "en-" + com.github.takahirom.roborazzi.RobolectricDeviceQualifiers.Pixel8)
+    fun tl08_settings_has_no_unlabeled_clickables_en() {
+        composeSettings(LayoutDirection.Ltr)
+        assertAllClickablesLabeled("the EN settings surface")
     }
 }
