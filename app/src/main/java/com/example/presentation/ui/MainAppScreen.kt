@@ -471,7 +471,7 @@ fun MainAppScreen(
     //   - statusBars: consumed once at the Scaffold modifier (below);
     //   - navigationBars: owned by the bottom NavigationBar itself;
     //   - ime: owned ONLY by the chat composer (the single element that
-n    //     must hug the keyboard).
+    //     must hug the keyboard).
     // While the IME is visible the bottom NavigationBar yields its region
     // to the keyboard and the content insets are consumed for descendants
     // so the composer's imePadding lands EXACTLY at the keyboard's top
@@ -895,7 +895,7 @@ private fun WorkspaceNavHost(
     val navigate: (String) -> Unit = { route ->
         // STEP 1 (navigation back-stack semantics): screens pass routes
         // dynamically — some are TOP-LEVEL (Home's quick links to
-        // «المزيد»/«المشاريات», the Explorer's studio rows), the rest are
+        // «المزيد»/«المشاريع», the Explorer's studio rows), the rest are
         // secondary. The coordinator branches on the destination's own
         // taxonomy:
         //  - secondary  → PUSHED on top of the entry source, so back
