@@ -301,8 +301,10 @@ class FiwStage1AcceptanceTest {
             "ws1", 9L, JSONObject().put("schema", "something.else").put("schemaVersion", 1)
         )
         assertTrue(outcome is SessionExportService.ImportOutcome.Rejected)
-        assertTrue(
-            (outcome as SessionExportService.ImportOutcome.Rejected).reason.contains("مخطط")
+        assertEquals(
+            "the wrong-schema rejection rides the durable envelope",
+            "transfer_pkg_unknown_schema",
+            com.example.domain.core.uitext.ServiceMessageCodec.decode((outcome as SessionExportService.ImportOutcome.Rejected).reason)?.key
         )
     }
 
@@ -329,8 +331,10 @@ class FiwStage1AcceptanceTest {
         val before = db.conversationSessionDao().byIdAndWorkspace("sess_evil", "ws1")
         val outcome = exporter.importSessionPackage("ws1", 9L, pkg)
         assertTrue(outcome is SessionExportService.ImportOutcome.Rejected)
-        assertTrue(
-            (outcome as SessionExportService.ImportOutcome.Rejected).reason.contains("غير آمن")
+        assertEquals(
+            "the unsafe-path rejection rides the durable envelope",
+            "transfer_pkg_unsafe_attachment_path",
+            com.example.domain.core.uitext.ServiceMessageCodec.decode((outcome as SessionExportService.ImportOutcome.Rejected).reason)?.key
         )
         // Nothing was written.
         assertEquals(before, db.conversationSessionDao().byIdAndWorkspace("sess_evil", "ws1"))
