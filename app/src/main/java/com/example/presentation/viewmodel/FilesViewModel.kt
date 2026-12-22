@@ -8,6 +8,7 @@ import com.example.application.usecases.ManageWorkspaceFilesUseCase
 import com.example.domain.core.Outcome
 import com.example.domain.core.storage.WorkspaceFileEntry
 import com.example.domain.core.workspace.Workspace
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -93,8 +94,8 @@ class FilesViewModel(
         val selectedFilePath: String? = null,
         val selectedFileContent: String? = null,
         val isFileLoading: Boolean = false,
-        val errorMessage: String? = null,
-        val diagnosticBanner: String? = null,
+        val errorMessage: UiText? = null,
+        val diagnosticBanner: UiText? = null,
         /** STAGE 7: honest in-flight flag for the phone-storage import. */
         val isImportingFromDevice: Boolean = false,
         /**
@@ -134,7 +135,7 @@ class FilesViewModel(
                         }
                     }
                 }.onFailure { e ->
-                    _state.update { it.copy(errorMessage = "تعذر تحديث قائمة الملفات: ${e.localizedMessage}") }
+                    _state.update { it.copy(errorMessage = UiText.Res("files_vm_list_refresh_failed", listOf(e.localizedMessage ?: ""))) }
                 }
             }
         }
@@ -163,12 +164,12 @@ class FilesViewModel(
                         it.copy(
                             files = outcome.partialValue ?: emptyList(),
                             isFileLoading = false,
-                            diagnosticBanner = outcome.diagnosticMessage
+                            diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)
                         )
                     }
                 }
                 is Outcome.Error -> _state.update {
-                    it.copy(errorMessage = outcome.diagnosticMessage, isFileLoading = false)
+                    it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage), isFileLoading = false)
                 }
             }
         }
@@ -267,11 +268,11 @@ class FilesViewModel(
                             it.copy(
                                 selectedImageBytes = outcome.partialValue,
                                 isFileLoading = false,
-                                diagnosticBanner = outcome.diagnosticMessage
+                                diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)
                             )
                         }
                         is Outcome.Error -> _state.update {
-                            it.copy(errorMessage = outcome.diagnosticMessage, isFileLoading = false)
+                            it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage), isFileLoading = false)
                         }
                     }
                 }
@@ -308,7 +309,7 @@ class FilesViewModel(
                     it.copy(selectedFileContent = outcome.partialValue, isFileLoading = false)
                 }
                 is Outcome.Error -> _state.update {
-                    it.copy(errorMessage = outcome.diagnosticMessage, isFileLoading = false)
+                    it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage), isFileLoading = false)
                 }
             }
         }
@@ -327,7 +328,7 @@ class FilesViewModel(
     fun renameFile(fromPath: String, newName: String) {
         val clean = newName.trim()
         if (clean.isBlank() || clean.contains("..") || clean.startsWith("/")) {
-            _state.update { it.copy(errorMessage = "اسم غير صالح لإعادة التسمية.") }
+            _state.update { it.copy(errorMessage = UiText.Res("files_vm_rename_invalid_name")) }
             return
         }
         val projectId = projectIdOrInform() ?: return
@@ -337,7 +338,7 @@ class FilesViewModel(
         if (moveService == null) {
             // Legacy/test composition: the honest degradation note + the
             // bare disk move (still better than a silent wrong path).
-            _state.update { it.copy(diagnosticBanner = "تنبيه: نقل بلا خدمة إعادة ربط المراجع في هذا التكوين — قد تفقد المراجع المسجّلة مسارها.") }
+            _state.update { it.copy(diagnosticBanner = UiText.Res("files_vm_rename_no_rebind_warning")) }
         }
         viewModelScope.launch {
             val outcome = if (moveService != null) {
@@ -350,10 +351,12 @@ class FilesViewModel(
                     _state.update {
                         it.copy(
                             diagnosticBanner = if (moveService != null) {
-                                "أُعيدت تسمية العنصر إلى $toPath" +
-                                    " — وأُعيد ربط ${outcome.value} مرجعاً مسجّلاً إلى المسار الجديد."
+                                UiText.Res(
+                                    "files_vm_rename_rebound",
+                                    listOf(toPath, outcome.value)
+                                )
                             } else {
-                                "أُعيدت تسمية العنصر إلى $toPath (بلا إعادة ربط مراجع — تكوين قديم)."
+                                UiText.Res("files_vm_rename_plain", listOf(toPath))
                             },
                             selectedFilePath = null,
                             selectedFileContent = null,
@@ -363,9 +366,9 @@ class FilesViewModel(
                     }
                     refreshFiles()
                 }
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 is Outcome.Degraded -> {
-                    _state.update { it.copy(diagnosticBanner = outcome.diagnosticMessage) }
+                    _state.update { it.copy(diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)) }
                     refreshFiles()
                 }
             }
@@ -396,12 +399,12 @@ class FilesViewModel(
         viewModelScope.launch {
             when (val outcome = manageWorkspaceFilesUseCase.copyProjectFile(projectId, fromPath, toPath)) {
                 is Outcome.Success -> {
-                    _state.update { it.copy(diagnosticBanner = "أُنشئت نسخة: $toPath.") }
+                    _state.update { it.copy(diagnosticBanner = UiText.Res("files_vm_copy_created", listOf(toPath))) }
                     refreshFiles()
                 }
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 is Outcome.Degraded -> {
-                    _state.update { it.copy(diagnosticBanner = outcome.diagnosticMessage) }
+                    _state.update { it.copy(diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)) }
                     refreshFiles()
                 }
             }
@@ -491,13 +494,13 @@ class FilesViewModel(
                     openFile(relativePath)
                     if (versionNote != null) {
                         _state.update {
-                            it.copy(diagnosticBanner = "حُفظ الملف — النسخة رقم $versionNote (يمكن التراجع عبر سجل المخرجات).")
+                            it.copy(diagnosticBanner = UiText.Res("files_vm_saved_versioned", listOf(versionNote)))
                         }
                     }
                 }
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 is Outcome.Degraded -> {
-                    _state.update { it.copy(diagnosticBanner = outcome.diagnosticMessage) }
+                    _state.update { it.copy(diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)) }
                     refreshFiles()
                 }
             }
@@ -527,9 +530,9 @@ class FilesViewModel(
                     _state.update {
                         it.copy(
                             diagnosticBanner = if (wasDirectory) {
-                                "تم حذف المجلد بكل ما بداخله: $relativePath"
+                                UiText.Res("files_vm_folder_deleted", listOf(relativePath))
                             } else {
-                                "تم حذف الملف: $relativePath"
+                                UiText.Res("files_vm_file_deleted", listOf(relativePath))
                             },
                             selectedFilePath = null,
                             selectedFileContent = null
@@ -537,9 +540,9 @@ class FilesViewModel(
                     }
                     refreshFiles()
                 }
-                is Outcome.Error -> _state.update { it.copy(errorMessage = outcome.diagnosticMessage) }
+                is Outcome.Error -> _state.update { it.copy(errorMessage = UiText.Raw(outcome.diagnosticMessage)) }
                 is Outcome.Degraded -> {
-                    _state.update { it.copy(diagnosticBanner = outcome.diagnosticMessage) }
+                    _state.update { it.copy(diagnosticBanner = UiText.Raw(outcome.diagnosticMessage)) }
                     refreshFiles()
                 }
             }
@@ -559,7 +562,7 @@ class FilesViewModel(
         if (coordinator == null) {
             _state.update {
                 it.copy(
-                    errorMessage = "استيراد الملفات من الهاتف غير متاح في هذا التكوين — أنشئ مشروعاً نشطاً ثم أعد المحاولة."
+                    errorMessage = UiText.Res("files_vm_import_no_project")
                 )
             }
             return
@@ -570,16 +573,22 @@ class FilesViewModel(
                 val results = coordinator.importWorkspaceFiles(uris)
                 val succeeded = results.filter { it.isSuccess }
                 val failed = results.filter { !it.isSuccess }
-                val banner = buildString {
-                    if (succeeded.isNotEmpty()) {
-                        append("تم استيراد ${succeeded.size} ملفاً إلى مجلد uploads")
-                        if (failed.isEmpty()) append(".")
-                    }
-                    if (failed.isNotEmpty()) {
-                        if (succeeded.isNotEmpty()) append(" — ")
-                        append("تعذّر استيراد ${failed.size}: ")
-                        append(failed.joinToString("؛ ") { "«${it.displayName}» — ${it.errorMessage}" })
-                    }
+                // PHASE 3 (closure wave): the composed import report — the localized
+                // sentence parts are resource keys; the per-file details
+                // (display names + the coordinator's machine errors) ride
+                // verbatim as one raw payload, never translated chrome.
+                val failedDetails = failed.joinToString("؛ ") {
+                    "«${it.displayName}» — ${it.errorMessage}"
+                }
+                val banner: UiText = when {
+                    succeeded.isNotEmpty() && failed.isEmpty() ->
+                        UiText.Res("files_vm_import_done", listOf(succeeded.size))
+                    succeeded.isEmpty() && failed.isNotEmpty() ->
+                        UiText.Res("files_vm_import_failed_only", listOf(failed.size, failedDetails))
+                    else -> UiText.Res(
+                        "files_vm_import_mixed",
+                        listOf(succeeded.size, failed.size, failedDetails)
+                    )
                 }
                 _state.update {
                     it.copy(
@@ -591,13 +600,13 @@ class FilesViewModel(
                 if (succeeded.isNotEmpty()) refreshFiles()
             } catch (e: com.example.application.attachment.ChatAttachmentCoordinator.AttachmentImportException) {
                 _state.update {
-                    it.copy(isImportingFromDevice = false, errorMessage = e.message)
+                    it.copy(isImportingFromDevice = false, errorMessage = UiText.rawOrNull(e.message))
                 }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
                         isImportingFromDevice = false,
-                        errorMessage = "فشل الاستيراد: ${e.localizedMessage ?: e.message}"
+                        errorMessage = UiText.Res("files_vm_import_failed", listOf(e.localizedMessage ?: e.message ?: ""))
                     )
                 }
             } finally {
@@ -619,7 +628,7 @@ class FilesViewModel(
         if (coordinator == null) {
             _state.update {
                 it.copy(
-                    errorMessage = "استيراد المجلدات من الهاتف غير متاح في هذا التكوين — أنشئ مشروعاً نشطاً ثم أعد المحاولة."
+                    errorMessage = UiText.Res("files_vm_folder_import_no_project")
                 )
             }
             return
@@ -633,7 +642,10 @@ class FilesViewModel(
                         it.copy(
                             isImportingFromDevice = false,
                             errorMessage = null,
-                            diagnosticBanner = "تم استيراد مجلد «${result.displayName}» إلى ${result.importedRelativePath} — يمكنك تصفحه الآن من متصفح الملفات."
+                            diagnosticBanner = UiText.Res(
+                                "files_vm_folder_imported",
+                                listOf(result.displayName, result.importedRelativePath ?: "")
+                            )
                         )
                     }
                     refreshFiles()
@@ -641,19 +653,22 @@ class FilesViewModel(
                     _state.update {
                         it.copy(
                             isImportingFromDevice = false,
-                            errorMessage = "تعذّر استيراد المجلد «${result.displayName}»: ${result.errorMessage}"
+                            errorMessage = UiText.Res(
+                                "files_vm_folder_import_failed",
+                                listOf(result.displayName, result.errorMessage ?: "")
+                            )
                         )
                     }
                 }
             } catch (e: com.example.application.attachment.ChatAttachmentCoordinator.AttachmentImportException) {
                 _state.update {
-                    it.copy(isImportingFromDevice = false, errorMessage = e.message)
+                    it.copy(isImportingFromDevice = false, errorMessage = UiText.rawOrNull(e.message))
                 }
             } catch (e: Exception) {
                 _state.update {
                     it.copy(
                         isImportingFromDevice = false,
-                        errorMessage = "فشل استيراد المجلد: ${e.localizedMessage ?: e.message}"
+                        errorMessage = UiText.Res("files_vm_folder_import_failed_generic", listOf(e.localizedMessage ?: e.message ?: ""))
                     )
                 }
             } finally {
@@ -666,7 +681,7 @@ class FilesViewModel(
     fun reportDevicePickerUnavailable() {
         _state.update {
             it.copy(
-                errorMessage = "تعذر فتح منتقي الملفات على هذا الجهاز (لا يوجد تطبيق مستندات) — تعذّر اختيار ملفات للاستيراد."
+                errorMessage = UiText.Res("files_vm_picker_unavailable")
             )
         }
     }
@@ -689,11 +704,11 @@ class FilesViewModel(
         val projectId = activeWorkspace.value?.activeProjectId?.takeIf { it > 0L }
         if (projectId == null) {
             val phase = bootstrapState.value
-            val message = when {
-                phase.isReady -> "لا يوجد مشروع مرتبط بمساحة العمل النشطة — أنشئ مشروعاً جديداً أو اختر مشروعاً."
-                phase.isFailed -> (phase.phase as? BootstrapPhase.Failed)?.message
-                    ?: "فشل تهيئة سياق مساحة العمل."
-                else -> "جارٍ تهيئة سياق مساحة العمل (${phase.phase.label}) — أعد المحاولة بعد لحظات."
+            val message: UiText = when {
+                phase.isReady -> UiText.Res("files_vm_no_project_linked")
+                phase.isFailed -> UiText.rawOrNull((phase.phase as? BootstrapPhase.Failed)?.message)
+                    ?:UiText.Res("files_vm_workspace_context_failed")
+                else -> UiText.Res("files_vm_workspace_context_booting", listOf(phase.phase.label))
             }
             _state.update { it.copy(errorMessage = message) }
         }
