@@ -51,21 +51,37 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.presentation.ui.format.uiString
 import com.example.R
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.budget.CostStatus
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.radar.CapabilityHealth
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.radar.CapabilityTrend
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.radar.OperationalCapabilityState
+import com.example.presentation.ui.format.uiString
 import com.example.domain.core.radar.RecommendationPriority
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.DonutChart
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.EmptyState
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.InfoRow
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.MiniBarChart
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.SectionHeader
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.components.StatusBadge
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.displayMicroCurrency
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.displayTime
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.viewmodel.GovernanceViewModel
 
 /**
@@ -113,7 +129,9 @@ fun GovernanceScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = banner,
+                            // PHASE 3 (closure wave): the banner is the bilingual
+                            // UiText value — resolved at display.
+                            text = uiString(banner),
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
