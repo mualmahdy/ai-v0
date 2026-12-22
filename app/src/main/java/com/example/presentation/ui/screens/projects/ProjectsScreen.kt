@@ -244,7 +244,11 @@ fun ProjectsScreen(
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = state.transferProgressLabel
+                                // PHASE 3 (closure wave): the label arrives as a durable
+                                // envelope (proj_vm_progress_*); it resolves HERE against
+                                // the effective display locale. Plain values (legacy)
+                                // render verbatim.
+                                text = state.transferProgressLabel?.let { uiStringDecoded(it) }
                                     ?: stringResource(com.example.R.string.projects_transfer_progress),
                                 style = MaterialTheme.typography.bodyMedium
                             )

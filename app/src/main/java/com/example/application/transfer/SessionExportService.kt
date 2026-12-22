@@ -1,5 +1,6 @@
 package com.example.application.transfer
 
+import com.example.domain.core.uitext.ServiceMessageCodec
 import androidx.room.withTransaction
 import com.example.application.artifacts.ArtifactService
 import com.example.application.audit.AuditTrailService
@@ -218,9 +219,9 @@ class SessionExportService(
         sessionId: String
     ): PackageBuild = withContext(Dispatchers.IO) {
         val session = sessionDao.byIdAndWorkspace(sessionId, workspaceId)
-            ?: return@withContext PackageBuild.Unavailable("الجلسة غير موجودة ضمن مساحة العمل الحالية.")
+            ?: return@withContext PackageBuild.Unavailable(ServiceMessageCodec.encode("transfer_session_not_in_workspace"))
         val canonical = canonicalSession(workspaceId, sessionId)
-            ?: return@withContext PackageBuild.Unavailable("تعذر بناء التمثيل القانوني للجلسة.")
+            ?: return@withContext PackageBuild.Unavailable(ServiceMessageCodec.encode("transfer_session_canonical_failed"))
         val turns = turnDao.forSessionOnce(sessionId)
         val artifactsByTurn = artifactDao.forSessionTurns(workspaceId, sessionId)
             .groupBy { it.turnId ?: "" }
@@ -315,22 +316,24 @@ class SessionExportService(
         val schema = packageJson.optString("schema")
         if (schema != PACKAGE_SCHEMA) {
             return@withContext ImportOutcome.Rejected(
-                "المخطط غير معروف («$schema») — هذا ليس ملف حزمة جلسة صالحاً."
+                ServiceMessageCodec.encode("transfer_pkg_unknown_schema", listOf(schema))
             )
         }
         val version = packageJson.optInt("schemaVersion", -1)
         if (version !in SUPPORTED_PACKAGE_VERSIONS) {
             return@withContext ImportOutcome.Rejected(
-                "إصدار الحزمة ($version) غير مدعوم في هذه النسخة — الإصدارات المدعومة: " +
-                    SUPPORTED_PACKAGE_VERSIONS.joinToString(", ")
+                ServiceMessageCodec.encode(
+                    "transfer_pkg_unsupported_version",
+                    listOf(version, SUPPORTED_PACKAGE_VERSIONS.joinToString(", "))
+                )
             )
         }
         val sessionJson = packageJson.optJSONObject("session")
-            ?: return@withContext ImportOutcome.Rejected("الحزمة لا تحتوي على بيانات جلسة.")
+            ?: return@withContext ImportOutcome.Rejected(ServiceMessageCodec.encode("transfer_pkg_no_session_data"))
         val messages = sessionJson.optJSONArray("messages")
-            ?: return@withContext ImportOutcome.Rejected("الحزمة لا تحتوي على رسائل.")
+            ?: return@withContext ImportOutcome.Rejected(ServiceMessageCodec.encode("transfer_pkg_no_messages"))
         if (sessionJson.optString("title").isBlank()) {
-            return@withContext ImportOutcome.Rejected("عنوان الجلسة مفقود من الحزمة.")
+            return@withContext ImportOutcome.Rejected(ServiceMessageCodec.encode("transfer_pkg_missing_title"))
         }
         // Path sanitization: every attachment storageUri must be a relative,
         // traversal-free path (no leading /, no .., no drive letters).
@@ -346,7 +349,7 @@ class SessionExportService(
                 val storageUri = attachment.optString("storageUri")
                 if (!isSafeRelativePath(storageUri)) {
                     return@withContext ImportOutcome.Rejected(
-                        "مسار مرفق غير آمن في الحزمة («$storageUri») — رُفض الاستيراد بالكامل."
+                        ServiceMessageCodec.encode("transfer_pkg_unsafe_attachment_path", listOf(storageUri))
                     )
                 }
                 decoded += com.example.domain.core.session.TurnAttachment(
