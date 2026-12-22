@@ -71,6 +71,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
@@ -414,10 +415,20 @@ private fun ProviderCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                val toggleContext = androidx.compose.ui.platform.LocalContext.current
                 Switch(
                     checked = provider.isEnabled,
                     onCheckedChange = { viewModel.toggleProvider(provider.id, it) },
-                    modifier = Modifier.testTag("switch_provider_" + provider.id)
+                    modifier = Modifier
+                        .testTag("switch_provider_" + provider.id)
+                        .semantics {
+                            // TL-08 (closure): the toggle announces WHAT it
+                            // toggles (TalkBack reads this, not the tag).
+                            contentDescription = toggleContext.getString(
+                                R.string.prov_toggle_provider_cd,
+                                provider.name
+                            )
+                        }
                 )
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
@@ -1242,10 +1253,17 @@ private fun WizardConfigForm(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val autoDiscoverContext = androidx.compose.ui.platform.LocalContext.current
             Switch(
                 checked = autoDiscover,
                 onCheckedChange = onToggleAutoDiscover,
-                modifier = Modifier.testTag("wizard_auto_discover_switch")
+                modifier = Modifier
+                    .testTag("wizard_auto_discover_switch")
+                    .semantics {
+                        contentDescription = autoDiscoverContext.getString(
+                            R.string.prov_wizard_autodiscover_cd
+                        )
+                    }
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
