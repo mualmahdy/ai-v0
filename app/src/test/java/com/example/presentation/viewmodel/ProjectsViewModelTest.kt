@@ -304,9 +304,10 @@ class ProjectsViewModelTest {
 
         viewModel.createProject("مشروع مساحة العمل الافتراضية", "")
         viewModel.state.awaitWhere { it.errorMessage != null }
-        assertTrue(
-            "expected the duplicate-name rejection, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("بهذا الاسم")
+        assertEquals(
+            "expected the duplicate-name rejection (the service's durable envelope)",
+            "proj_rt_duplicate_name",
+            com.example.domain.core.uitext.ServiceMessageCodec.decode(viewModel.state.value.errorMessage)?.key
         )
         // Nothing was created.
         viewModel.state.awaitWhere { it.projects.size == sizeBefore }
