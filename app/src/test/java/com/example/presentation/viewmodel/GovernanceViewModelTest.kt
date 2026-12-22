@@ -250,7 +250,7 @@ class GovernanceViewModelTest {
         viewModel.approveSensitiveAction(request.approvalId)
 
         awaitUntil { viewModel.state.value.diagnosticBanner != null }
-        assertEquals("تمت الموافقة على الإجراء الحساس.", viewModel.state.value.diagnosticBanner)
+        assertEquals(com.example.presentation.state.UiText.Res("gov_vm_sensitive_approved"), viewModel.state.value.diagnosticBanner)
         awaitUntil { viewModel.state.value.pendingApprovals.isEmpty() }
         val resolved = db.humanApprovalRequestDao().find(request.approvalId)
         assertNotNull(resolved)
@@ -272,7 +272,7 @@ class GovernanceViewModelTest {
         viewModel.rejectSensitiveAction(request.approvalId)
 
         awaitUntil { viewModel.state.value.diagnosticBanner != null }
-        assertEquals("تم رفض الإجراء الحساس.", viewModel.state.value.diagnosticBanner)
+        assertEquals(com.example.presentation.state.UiText.Res("gov_vm_sensitive_denied"), viewModel.state.value.diagnosticBanner)
         awaitUntil { viewModel.state.value.pendingApprovals.isEmpty() }
         val resolved = db.humanApprovalRequestDao().find(request.approvalId)
         assertNotNull(resolved)
@@ -295,7 +295,7 @@ class GovernanceViewModelTest {
 
         awaitUntil { viewModel.state.value.diagnosticBanner != null }
         assertEquals(
-            "تم السماح دائماً بهذه الأداة (منح EXECUTE دائم).",
+            com.example.presentation.state.UiText.Res("gov_vm_tool_always_allowed"),
             viewModel.state.value.diagnosticBanner
         )
         awaitUntil { viewModel.state.value.pendingApprovals.isEmpty() }
@@ -333,7 +333,7 @@ class GovernanceViewModelTest {
         vmWithoutGrants.grantAlwaysForApproval(request.approvalId)
 
         awaitUntil { vmWithoutGrants.state.value.errorMessage != null }
-        assertEquals("خدمة منح الأذونات غير متاحة.", vmWithoutGrants.state.value.errorMessage)
+        assertEquals(com.example.presentation.state.UiText.Res("gov_vm_grant_service_unavailable"), vmWithoutGrants.state.value.errorMessage)
     }
 
     @Test
@@ -439,7 +439,8 @@ class GovernanceViewModelTest {
 
         awaitUntil { vm.state.value.diagnosticBanner != null }
         assertTrue(
-            vm.state.value.diagnosticBanner!!.contains("مساحة العمل لم تجهز بعد")
+            vm.state.value.diagnosticBanner is com.example.presentation.state.UiText.Res &&
+                (vm.state.value.diagnosticBanner as com.example.presentation.state.UiText.Res).key == "gov_vm_workspace_not_ready"
         )
         // And NOTHING was fabricated while gated:
         assertTrue(vm.state.value.radarCapabilityStatuses.isEmpty())
