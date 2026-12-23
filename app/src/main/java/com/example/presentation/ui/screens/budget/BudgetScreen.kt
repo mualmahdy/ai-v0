@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.presentation.ui.format.uiString
 import com.example.R
 import com.example.domain.core.budget.PricingEntry
 import com.example.infrastructure.persistence.dao.PeriodBalanceRow
@@ -631,7 +632,7 @@ private fun BudgetEditorCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("budget_editor_validation")
@@ -640,7 +641,8 @@ private fun BudgetEditorCard(
             state.managementMessage?.let {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = it,
+                    // PHASE 3 (closure wave): the bilingual UiText value.
+                    text = uiString(it),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -784,13 +786,16 @@ private fun PricingManagementCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("pricing_form_validation")
                 )
             }
-            if (state.managementMessage?.contains("إعادة مزامنة") == true) {
+            // PHASE 3 (closure wave): the recovery hint is keyed by MESSAGE
+            // IDENTITY (the Res key), never by matching localized text —
+            // the Arabic substring match could not survive translation.
+            if (state.managementMessage carriesResKey "budget_vm_pricing_registered_sync_failed") {
                 Spacer(modifier = Modifier.height(6.dp))
                 TextButton(onClick = onResync, modifier = Modifier.testTag("pricing_form_resync")) {
                     Text(stringResource(R.string.budget_pricing_resync))
@@ -1018,17 +1023,22 @@ private fun FxManagementCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("fx_form_validation")
                 )
             }
             state.managementMessage?.let { message ->
-                if (message.contains("قاعدة تحويل")) {
+                // PHASE 3 (closure wave): the FX-rule outcome card keys on
+                // MESSAGE IDENTITY (the Res keys), never localized text.
+                val isFxOutcome = message carriesResKey "budget_vm_fx_registered" ||
+                    message carriesResKey "budget_vm_fx_replayed" ||
+                    message carriesResKey "budget_vm_fx_rejected"
+                if (isFxOutcome) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = message,
+                        text = uiString(message),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("fx_form_message")
@@ -1763,7 +1773,7 @@ private fun EntitlementRegistrationCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("entitlement_input_error")
@@ -1921,3 +1931,16 @@ private fun EntitlementCard(
         }
     }
 }
+
+/**
+ * PHASE 3 (closure wave): does this UiText carry the given Res key at its
+ * top level or inside a Joined composition? (The recovery hint's identity
+ * check — replaces the old Arabic substring match.)
+ */
+private infix fun com.example.presentation.state.UiText?.carriesResKey(key: String): Boolean =
+    when (this) {
+        is com.example.presentation.state.UiText.Res -> this.key == key
+        is com.example.presentation.state.UiText.Joined ->
+            this.parts.any { it carriesResKey key }
+        else -> false
+    }
