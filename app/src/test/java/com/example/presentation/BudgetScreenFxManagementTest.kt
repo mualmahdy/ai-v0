@@ -226,7 +226,11 @@ class BudgetScreenFxManagementTest {
         composeTestRule.onNodeWithTag("fx_form_save").performClick()
 
         composeTestRule.waitUntil(5_000) {
-            vm.state.value.managementMessage?.contains("مطابقة") == true
+            // PHASE 3 (closure wave): identity, not localized text. The FX
+            // replay outcome (the old "مطابقة" substring matched BOTH the
+            // fx replay and the pricing unchanged faces — identity is exact).
+            vm.state.value.managementMessage is com.example.presentation.state.UiText.Res &&
+                (vm.state.value.managementMessage as com.example.presentation.state.UiText.Res).key == "budget_vm_fx_replayed"
         }
         composeTestRule.runOnIdle {
             kotlinx.coroutines.runBlocking {
