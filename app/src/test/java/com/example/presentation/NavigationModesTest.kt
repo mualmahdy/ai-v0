@@ -2,24 +2,34 @@ package com.example.presentation
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -131,6 +141,15 @@ import java.io.File
  * additionally pinned JVM-side in NavigationLayoutResolverTest, and the
  * store's persistence contract in NavigationSettingsDataStoreTest.
  *
+ * PHASE 4 (workspace geometry) additions: MODES-11/11b pin the REAL rendered
+ * chrome widths (220→80dp primary, 264→56dp secondary — the dimensions the
+ * space rule computes with) through real clicks; MODES-12/12b run the §10.C
+ * WIDTH-CHANGE sequence over ONE living composition (the harness Box's
+ * width state drives the shell's ACTUAL constraints — the same Activity,
+ * the same composition, the same NavHost — proving the shell decides from
+ * the measured width, never from the window's theoretical configuration
+ * width).
+ *
  * FINAL STABILIZATION additions (this round): the A1 matrix — Lock
  * Taskbar applied as an EXPLICIT EFFECTIVE SETTING at the shell
  * boundary so the Bottom-only hide/recall mechanism can never leak into
@@ -239,10 +258,19 @@ class NavigationModesTest {
      * MainActivity: the store's flow collected as state, changes written
      * back to the store. [preset] optionally persists a policy BEFORE the
      * composition (the "app restarted with this stored policy" state).
+     *
+     * PHASE 4 (§10.C harness): [shellWidthDpState] — when provided — drives
+     * the width of the OUTER Box that hosts the shell. The shell's REAL
+     * measurement (its BoxWithConstraints) follows that Box's constraints,
+     * so changing the state from the test thread re-measures and re-resolves
+     * the layout over the SAME Activity and the SAME composition (the
+     * NavHost is never re-composed away) — the in-run window-resize proof
+     * `ActivityScenario.recreate()` can never give.
      */
     private fun composeShell(
         preset: NavigationSettings? = null,
-        layoutDirection: LayoutDirection = LayoutDirection.Rtl
+        layoutDirection: LayoutDirection = LayoutDirection.Rtl,
+        shellWidthDpState: MutableState<Int>? = null
     ) {
         preset?.let { runBlocking { navStore.savePolicy(it) } }
         val main = vm<MainViewModel>(MainViewModelFactory(appContainer))
@@ -268,36 +296,52 @@ class NavigationModesTest {
 
         composeRule.setContent {
             val navSettings by navStore.settings.collectAsState(initial = NavigationSettings.DEFAULT)
-            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                MyApplicationTheme {
-                    MainAppScreen(
-                        viewModel = main,
-                        tasksViewModel = tasks,
-                        filesViewModel = files,
-                        settingsViewModel = settings,
-                        studioViewModel = studio,
-                        chatCapabilitiesViewModel = chatCaps,
-                        sessionsViewModel = sessions,
-                        knowledgeViewModel = knowledge,
-                        governanceViewModel = governance,
-                        providersViewModel = providers,
-                        radarViewModel = radar,
-                        decisionViewModel = decision,
-                        workflowsViewModel = workflows,
-                        agentsViewModel = agents,
-                        extensionsViewModel = extensions,
-                        activityViewModel = activity,
-                        projectsViewModel = projects,
-                        executionDetailViewModelFactory = { taskId ->
-                            ExecutionDetailViewModelFactory(appContainer, taskId)
-                        },
-                        navigationSettings = navSettings,
-                        onNavigationSettingsChange = { updated ->
-                            navStoreScope?.launch { navStore.savePolicy(updated) }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+            val shellContent: @Composable () -> Unit = {
+                CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                    MyApplicationTheme {
+                        MainAppScreen(
+                            viewModel = main,
+                            tasksViewModel = tasks,
+                            filesViewModel = files,
+                            settingsViewModel = settings,
+                            studioViewModel = studio,
+                            chatCapabilitiesViewModel = chatCaps,
+                            sessionsViewModel = sessions,
+                            knowledgeViewModel = knowledge,
+                            governanceViewModel = governance,
+                            providersViewModel = providers,
+                            radarViewModel = radar,
+                            decisionViewModel = decision,
+                            workflowsViewModel = workflows,
+                            agentsViewModel = agents,
+                            extensionsViewModel = extensions,
+                            activityViewModel = activity,
+                            projectsViewModel = projects,
+                            executionDetailViewModelFactory = { taskId ->
+                                ExecutionDetailViewModelFactory(appContainer, taskId)
+                            },
+                            navigationSettings = navSettings,
+                            onNavigationSettingsChange = { updated ->
+                                navStoreScope?.launch { navStore.savePolicy(updated) }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
+            }
+            if (shellWidthDpState != null) {
+                // §10.C: the harness Box's width is the test-controlled W —
+                // the shell composes into EXACTLY this width and re-measures
+                // when it changes (the same composition throughout).
+                Box(
+                    modifier = Modifier
+                        .width(shellWidthDpState.value.dp)
+                        .fillMaxSize()
+                ) {
+                    shellContent()
+                }
+            } else {
+                shellContent()
             }
         }
         composeRule.waitUntil(timeoutMillis = 60_000) {
@@ -620,8 +664,13 @@ class NavigationModesTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
     fun `MODES-03 the optional secondary panel appears when enabled in Side Navigation`() {
+        // PHASE 4: the qualifier is 900dp (not 840) because the SPACE rule
+        // now gates the panel: at 840dp with both bars in their expanded
+        // forms (220 + 264) the workspace would keep only 356dp < 360dp
+        // (M for EXPANDED) — exactly the §6 matrix's 843/844 lesson. 900dp
+        // leaves 416dp ≥ 360dp, so the panel shows.
         composeShell(
             preset = NavigationSettings.DEFAULT.copy(
                 mode = NavigationMode.SIDE,
@@ -649,8 +698,9 @@ class NavigationModesTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
     fun `MODES-03c the secondary panel collapses and expands independently of the primary bar`() {
+        // PHASE 4: 900dp for the space rule (see MODES-03).
         composeShell(
             preset = NavigationSettings.DEFAULT.copy(
                 mode = NavigationMode.SIDE,
@@ -674,8 +724,9 @@ class NavigationModesTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
     fun `MODES-03d the secondary panel follows the current screen context`() {
+        // PHASE 4: 900dp for the space rule (see MODES-03).
         composeShell(
             preset = NavigationSettings.DEFAULT.copy(
                 mode = NavigationMode.SIDE,
@@ -895,8 +946,9 @@ class NavigationModesTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
     fun `MODES-08 an open session survives navigation away and back across a mode switch`() = runBlocking {
+        // PHASE 4: 900dp for the space rule (see MODES-03).
         // Seed a REAL durable session before composing (the Home work
         // center's resume affordance opens it through the real UI row).
         val sessionId = seedSession()
@@ -1026,6 +1078,214 @@ class NavigationModesTest {
                 studioVm.state.value.activeSessionId
             )
         }
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 (workspace geometry) — the §10.B real-interaction width
+    // pins and the §10.C width-change sequence over ONE living composition
+    // ------------------------------------------------------------------
+
+    /**
+     * Asserts the tag's REAL rendered width in dp (through the semantics
+     * node's pixel size and the live density) — the actual geometry the
+     * Phase 4 space rule computes with, proven on the REAL component
+     * (never a mocked width).
+     */
+    private fun assertTagWidthDp(tag: String, expectedDp: Int) {
+        val density = composeRule.activity.resources.displayMetrics.density
+        val widthPx = composeRule.onNodeWithTag(tag).fetchSemanticsNode().sizeInRoot.width
+        val expectedPx = expectedDp * density
+        assertTrue(
+            "$tag must render $expectedDp dp wide (expected ~$expectedPx px at density $density, got $widthPx px)",
+            kotlin.math.abs(widthPx - expectedPx) <= 2f
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
+    fun `MODES-11 the primary collapse click changes the REAL rendered width 220dp to 80dp and back - with the preference saved`() {
+        // §10.B: not just the toggle's existence — the CLICK moves the bar's
+        // actual width from 220dp to 80dp (the dimensions the space rule
+        // uses), the stored preference round-trips through the REAL store,
+        // and the current screen never leaves.
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        // Expanded: the REAL 220dp width.
+        assertTagWidthDp("main_nav_rail", 220)
+        // Collapse: the real click → the REAL 80dp width, the preference
+        // saved TRUE through the store (bounded wait — the write is async).
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
+        awaitTag("btn_sidebar_expand")
+        assertTagWidthDp("main_nav_rail", 80)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { it.primarySidebarCollapsed } }
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+        // Expand back: the REAL 220dp width again, the preference FALSE.
+        composeRule.onNodeWithTag("btn_sidebar_expand").performClick()
+        awaitTag("btn_sidebar_collapse")
+        assertTagWidthDp("main_nav_rail", 220)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { !it.primarySidebarCollapsed } }
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
+    fun `MODES-11b the secondary collapse click changes the panel's REAL width 264dp to 56dp - independent of the primary`() {
+        // §10.B: the panel's own real width 264dp → 56dp through the real
+        // click, its preference saved independently, and the primary bar
+        // never moves with it.
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 264)
+        assertTagWidthDp("main_nav_rail", 220)
+        // The panel's own collapse: 264 → 56, the preference saved TRUE.
+        composeRule.onNodeWithTag("btn_secondary_collapse").performClick()
+        awaitTag("btn_secondary_expand")
+        assertTagWidthDp("secondary_panel", 56)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { it.secondaryPanelCollapsed } }
+        }
+        // INDEPENDENCE: the primary bar's width (and preference) are
+        // untouched by the panel's toggle.
+        assertTagWidthDp("main_nav_rail", 220)
+        runBlocking {
+            assertFalse("the primary's preference must stay expanded", navStore.loadSettings().primarySidebarCollapsed)
+        }
+        // Expand back: 56 → 264 through the real click.
+        composeRule.onNodeWithTag("btn_secondary_expand").performClick()
+        awaitTag("btn_secondary_collapse")
+        assertTagWidthDp("secondary_panel", 264)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { !it.secondaryPanelCollapsed } }
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1024dp-h900dp")
+    fun `MODES-12 the §10.C width-change sequence - the panel hides by space and returns with every preference intact`() {
+        // THE §10.C sequence, over the SAME Activity and the SAME
+        // composition: the harness Box's width state IS the shell's actual
+        // constraint width. NOTE the pin this also proves: the window's
+        // configuration width stays 1024dp for the WHOLE test — if the
+        // shell still decided from LocalConfiguration.screenWidthDp the
+        // panel would NEVER hide at 620dp (1024 − 220 − 264 = 540 ≥ 360);
+        // it hides BECAUSE the shell measures the actual 620dp constraints
+        // («عدم خلط العرض الفعلي بقياس النافذة النظري»).
+        val widthState = mutableStateOf(900)
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE),
+            shellWidthDpState = widthState
+        )
+        // 1. A non-Home destination through the real journey: المزيد → المستكشف.
+        awaitTag("main_nav_rail")
+        composeRule.onNodeWithTag("nav_tab_more").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
+        }
+        var swipes = 0
+        while (swipes < 12 &&
+            composeRule.onAllNodesWithTag("more_tab_explorer").fetchSemanticsNodes().isEmpty()
+        ) {
+            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
+            swipes++
+        }
+        composeRule.onNodeWithTag("more_tab_explorer").performClick()
+        awaitTag("screen_workspace_explorer")
+
+        // 2. Enable the secondary panel through the REAL Settings switch
+        //    (the exact user path — the write travels the store → flow →
+        //    same-composition re-shell). The switch's OWN toggleable node
+        //    is the tap target (the row itself is not clickable — the
+        //    device suite's documented idiom).
+        composeRule.onNodeWithTag("btn_open_settings").performClick()
+        awaitTag("screen_settings")
+        composeRule.onNodeWithTag("switch_secondary_enabled").performScrollTo()
+        composeRule.onNodeWithTag("switch_secondary_enabled")
+            .onChildren()
+            .filterToOne(isToggleable())
+            .performClick()
+        // 3. The scenario's form: the panel EXPANDED (secondaryPanelCollapsed
+        //    stays false — its default).
+        // Back to the explorer (settings closes) — the journey continues.
+        pressSystemBack()
+        awaitTag("screen_workspace_explorer")
+
+        // 4. The width ALLOWS the panel: 900dp (C = 900 − 220 − 264 = 416
+        //    ≥ 360) — the panel is visible with the journey open.
+        awaitTag("secondary_panel")
+        assertTagWidthDp("main_nav_rail", 220)
+
+        // 5. Shrink to 620dp → C = 620 − 220 − 264 = 136 < 320 → the panel
+        //    hides ALONE; the primary bar stays (its 220dp untouched).
+        composeRule.runOnIdle { widthState.value = 620 }
+        assertTagAbsent("secondary_panel")
+        assertTagWidthDp("main_nav_rail", 220)
+
+        // 6. The destination, the back stack and EVERY preference survived:
+        //    the explorer is still the composed destination (never disposed).
+        composeRule.onNodeWithTag("screen_workspace_explorer").assertIsDisplayed()
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertEquals(NavigationMode.SIDE, stored.mode)
+            assertTrue(
+                "the space hide must never rewrite the enable flag (§7)",
+                stored.secondaryPanelEnabled
+            )
+            assertFalse("the panel's own collapse preference is untouched", stored.secondaryPanelCollapsed)
+            assertFalse("the primary's preference is untouched", stored.primarySidebarCollapsed)
+        }
+
+        // 7. Widen the window again → 8. the panel RETURNS per the SAME
+        //    stored preferences (the restore contract).
+        composeRule.runOnIdle { widthState.value = 900 }
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 264)
+
+        // And the back stack survived the whole resize cycle: back from the
+        // explorer pops to its entry source (المزيد), never home.
+        pressSystemBack()
+        awaitTag("dashboard_screen")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w1024dp-h900dp")
+    fun `MODES-12b the collapsed secondary strip fits a width the expanded form cannot - and still expands through the real control`() {
+        // The §6 row-2 semantics live: at 620dp the EXPANDED panel cannot
+        // fit (136 < 320) but the COLLAPSED strip can (620 − 220 − 56 =
+        // 344 ≥ 320) — the space rule respects the panel's OWN form.
+        val widthState = mutableStateOf(900)
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true,
+                secondaryPanelCollapsed = true
+            ),
+            shellWidthDpState = widthState
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 56)
+        // Shrink to 620dp: the strip still fits (C = 344 ≥ 320) — the panel
+        // does NOT hide, and the current screen keeps its state.
+        composeRule.runOnIdle { widthState.value = 620 }
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 56)
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+        // Widen back and expand through the REAL control: 56 → 264.
+        composeRule.runOnIdle { widthState.value = 900 }
+        composeRule.onNodeWithTag("btn_secondary_expand").performClick()
+        awaitTag("btn_secondary_collapse")
+        assertTagWidthDp("secondary_panel", 264)
     }
 
     // ------------------------------------------------------------------
