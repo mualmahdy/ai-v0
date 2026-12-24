@@ -1329,7 +1329,6 @@ private fun CreateWorkspaceSettingsDialog(
                 enabled = name.isNotBlank()
             ) { Text(stringResource(R.string.action_create), fontWeight = FontWeight.Bold) }
         },
-        dismissButton: () -> Unit = {},
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
