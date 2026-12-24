@@ -1205,11 +1205,17 @@ class NavigationModesTest {
 
         // 2. Enable the secondary panel through the REAL Settings switch
         //    (the exact user path — the write travels the store → flow →
-        //    same-composition re-shell). The switch's OWN toggleable node
-        //    is the tap target (the row itself is not clickable — the
-        //    device suite's documented idiom).
+        //    same-composition re-shell). The switch rows live INSIDE the
+        //    collapsible navigation category — collapsed by default — so
+        //    expand it exactly the way switchModeViaSettings reveals the
+        //    radios (the guard keeps an already-expanded category open).
+        //    The switch's OWN toggleable node is the tap target (the row
+        //    itself is not clickable — the device suite's idiom).
         composeRule.onNodeWithTag("btn_open_settings").performClick()
         awaitTag("screen_settings")
+        if (composeRule.onAllNodesWithTag("switch_secondary_enabled").fetchSemanticsNodes().isEmpty()) {
+            composeRule.onNodeWithTag("settings_cat_navigation").performScrollTo().performClick()
+        }
         composeRule.onNodeWithTag("switch_secondary_enabled").performScrollTo()
         composeRule.onNodeWithTag("switch_secondary_enabled")
             .onChildren()
