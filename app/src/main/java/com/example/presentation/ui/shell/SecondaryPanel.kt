@@ -38,6 +38,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.presentation.ui.navigation.SECONDARY_PANEL_COLLAPSED_WIDTH
+import com.example.presentation.ui.navigation.SECONDARY_PANEL_EXPANDED_WIDTH
 
 /**
  * ============================================================================
@@ -78,6 +80,12 @@ import com.example.R
  * the current screen keeps its state by construction («يجب أن تكون كل
  * لوحة قابلة للطي دون فقد حالة الشاشة الحالية»).
  *
+ * PHASE 4 (workspace geometry): the widths read from [ShellGeometry] — the
+ * ONE geometry source the layout resolver's space rule (C = W − P − S ≥ M)
+ * uses. When the rule fails at the current width the shell does not
+ * compose this panel at all (its full width returns to the workspace and
+ * the stored preferences are never rewritten — §7 of the contract).
+ *
  * POSITION (D-14 §0.3): the shell places this panel LAST in its Row —
  * the END edge in both reading directions (left in RTL, right in LTR)
  * through Start/End layout semantics; no physical coordinates.
@@ -103,7 +111,10 @@ fun SecondaryPanel(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(if (collapsed) 56.dp else 264.dp)
+                .width(
+                    if (collapsed) SECONDARY_PANEL_COLLAPSED_WIDTH
+                    else SECONDARY_PANEL_EXPANDED_WIDTH
+                )
                 .animateContentSize()
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally

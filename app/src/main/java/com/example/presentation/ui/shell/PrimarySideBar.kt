@@ -35,6 +35,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.presentation.ui.navigation.PRIMARY_SIDEBAR_COLLAPSED_WIDTH
+import com.example.presentation.ui.navigation.PRIMARY_SIDEBAR_EXPANDED_WIDTH
 import com.example.presentation.ui.navigation.TopLevelDestination
 
 /**
@@ -47,9 +49,17 @@ import com.example.presentation.ui.navigation.TopLevelDestination
  * second copy). A VERTICAL bar of the five primary destinations with a
  * collapse/expand toggle:
  *
- *  - EXPANDED ([collapsed] = false, width 220dp): icon + label rows.
- *  - COLLAPSED ([collapsed] = true, width 80dp): icon-only items (the
- *    NavigationRail-class footprint).
+ *  - EXPANDED ([collapsed] = false, width
+ *    [ShellGeometry.PRIMARY_SIDEBAR_EXPANDED_WIDTH_DP]dp — 220dp):
+ *    icon + label rows.
+ *  - COLLAPSED ([collapsed] = true, width
+ *    [ShellGeometry.PRIMARY_SIDEBAR_COLLAPSED_WIDTH_DP]dp — 80dp):
+ *    icon-only items (the NavigationRail-class footprint).
+ *
+ * PHASE 4 (workspace geometry): the widths read from [ShellGeometry] — the
+ * ONE geometry source the layout resolver's space rule (C = W − P − S ≥ M)
+ * uses — so the rendered bar and the resolver's arithmetic can never
+ * drift apart.
  *
  * FINAL STABILIZATION (A2 — no misleading expand action): when the
  * resolver FORCES the icon-only form ([collapseControlEnabled] = false —
@@ -61,8 +71,8 @@ import com.example.presentation.ui.navigation.TopLevelDestination
  * bar remains fully usable for navigation in its compact form.
  *
  * POSITION (D-14 §0.3 RTL/LTR): the shell places this bar FIRST in its
- * Row — the START edge in BOTH reading directions (right in RTL, left
- * in LTR) via Compose's Start/End layout semantics. No physical
+ * Row — the START edge in BOTH reading directions (right in RTL, left in
+ * LTR) via Compose's Start/End layout semantics. No physical
  * Left/Right coordinate is used anywhere; the position flips with
  * [androidx.compose.ui.platform.LocalLayoutDirection] automatically.
  *
@@ -106,13 +116,16 @@ fun PrimarySideBar(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(if (collapsed) 80.dp else 220.dp)
+                .width(
+                    if (collapsed) PRIMARY_SIDEBAR_COLLAPSED_WIDTH
+                    else PRIMARY_SIDEBAR_EXPANDED_WIDTH
+                )
                 .animateContentSize()
                 .padding(vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // The collapse/expand toggle — the affordance D-14 mode 2
-            // requires («يدعم الطي والتوسيع»). AutoMirrored glyphs flip
+            // requires («يدعم الطي والتوسيع"). AutoMirrored glyphs flip
             // with the reading direction; the tags are stable for tests.
             // A2: DISABLED (never removed) when this layout forces the
             // icon-only form — a visible-but-disabled control with an
