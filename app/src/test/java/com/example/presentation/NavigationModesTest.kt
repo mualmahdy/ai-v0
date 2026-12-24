@@ -1087,13 +1087,14 @@ class NavigationModesTest {
 
     /**
      * Asserts the tag's REAL rendered width in dp (through the semantics
-     * node's pixel size and the live density) — the actual geometry the
-     * Phase 4 space rule computes with, proven on the REAL component
-     * (never a mocked width).
+     * node's bounds-in-root width and the live density) — the actual
+     * geometry the Phase 4 space rule computes with, proven on the REAL
+     * component (never a mocked width).
      */
     private fun assertTagWidthDp(tag: String, expectedDp: Int) {
         val density = composeRule.activity.resources.displayMetrics.density
-        val widthPx = composeRule.onNodeWithTag(tag).fetchSemanticsNode().sizeInRoot.width
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val widthPx = bounds.width
         val expectedPx = expectedDp * density
         assertTrue(
             "$tag must render $expectedDp dp wide (expected ~$expectedPx px at density $density, got $widthPx px)",
@@ -1172,7 +1173,7 @@ class NavigationModesTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w1024dp-h900dp")
-    fun `MODES-12 the §10.C width-change sequence - the panel hides by space and returns with every preference intact`() {
+    fun `MODES-12 the §10-C width-change sequence - the panel hides by space and returns with every preference intact`() {
         // THE §10.C sequence, over the SAME Activity and the SAME
         // composition: the harness Box's width state IS the shell's actual
         // constraint width. NOTE the pin this also proves: the window's
