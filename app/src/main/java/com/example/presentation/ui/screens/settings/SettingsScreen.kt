@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -1064,7 +1066,16 @@ private fun HorizontalRule() {
     )
 }
 
-/** A conventional radio settings row (label + hint + radio, clickable). */
+/**
+ * A conventional radio settings row (label + hint + radio).
+ *
+ * The ROW is the single selectable semantics node: [selectable] with
+ * [Role.RadioButton] carries the selected state, the role and the click
+ * action on the tagged node. The inner [RadioButton] is a pure indicator
+ * (`onClick = null`) so it never introduces a competing click target or a
+ * second selectable node — one control for TalkBack, and the D-5 device
+ * pin can assert the row's `SemanticsProperties.Selected` directly.
+ */
 @Composable
 private fun SettingsRadioRow(
     label: String,
@@ -1077,12 +1088,17 @@ private fun SettingsRadioRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
+            .selectable(
+                selected = selected,
+                enabled = enabled,
+                role = Role.RadioButton,
+                onClick = onClick
+            )
             .padding(vertical = 2.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, enabled = enabled, onClick = onClick)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Spacer(modifier = Modifier.width(4.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1313,6 +1329,7 @@ private fun CreateWorkspaceSettingsDialog(
                 enabled = name.isNotBlank()
             ) { Text(stringResource(R.string.action_create), fontWeight = FontWeight.Bold) }
         },
+        dismissButton: () -> Unit = {},
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
