@@ -42,6 +42,16 @@ import java.io.File
  *    cancelling the first (a process restart: a fresh process has no
  *    memory of the previous instance — only the file remains) and
  *    loading the previously saved policy from it.
+ *
+ * PHASE 4 (§10.D) — the proof level, named precisely: a SECOND store over
+ * the SAME file proves FILE persistence across store instances (the
+ * durable file is the only shared state). It does NOT prove a REAL
+ * process death (am kill / LMK): that requires killing the actual
+ * process, which this JVM suite cannot do and does not claim. Activity
+ * recreation is likewise never used here as a persistence proof. The
+ * three keys the Phase 4 contract §10.D names — the primary's collapse
+ * state, the panel's enable flag and the panel's own collapse state —
+ * are each proven below over the same-file second store.
  */
 @RunWith(RobolectricTestRunner::class)
 class NavigationSettingsDataStoreTest {
@@ -156,6 +166,40 @@ class NavigationSettingsDataStoreTest {
         assertEquals(NavigationMode.SIDE, restored.mode)
         assertTrue(restored.secondaryPanelEnabled)
         assertTrue(restored.primarySidebarCollapsed)
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 (§10.D) — the three named keys over a FRESH store on the
+    // SAME file, with the proof level named precisely: this is file
+    // persistence across store instances (the DataStore actor's
+    // deterministic hand-over), NOT a real process-death proof (no
+    // activity recreation is used as evidence, and none is claimed).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `PHASE4 the primary collapse state the panel enable flag and the panel collapse state persist over the same file`() = runBlocking {
+        val store1 = newStore()
+        store1.savePrimarySidebarCollapsed(true)
+        store1.saveSecondaryPanelEnabled(true)
+        store1.saveSecondaryPanelCollapsed(true)
+        // Deterministic completion of store 1's DataStore actor (the
+        // Workstream A hand-over: the file is released for the second
+        // instance).
+        val scope1 = storeScope!!
+        scope1.cancel()
+        val job1 = scope1.coroutineContext[Job]
+        if (job1 != null) {
+            runBlocking { withTimeout(10_000) { job1.join() } }
+        }
+        storeScope = null
+
+        // A FRESH store over the SAME file — the §10.D contract:
+        // the exact keys the Phase 4 geometry work reads survive.
+        val store2 = newStore()
+        val restored = store2.loadSettings()
+        assertTrue("primarySidebarCollapsed survives the file", restored.primarySidebarCollapsed)
+        assertTrue("secondaryPanelEnabled survives the file", restored.secondaryPanelEnabled)
+        assertTrue("secondaryPanelCollapsed survives the file", restored.secondaryPanelCollapsed)
     }
 
     // ------------------------------------------------------------------
