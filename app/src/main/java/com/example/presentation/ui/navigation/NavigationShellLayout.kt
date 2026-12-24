@@ -9,12 +9,31 @@ import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
 /**
  * ============================================================================
  * NavigationShellLayout — Step 2's PURE mode+width → layout resolver
+ * (PHASE 4: + the workspace-geometry space rule)
  * ============================================================================
  *
  * The single decision point that turns the persisted navigation POLICY
- * ([NavigationSettings]) plus the live window width into the concrete
- * shell layout. Pure Kotlin on purpose: every boundary (599/600/839/840)
- * and every mode combination is JVM-unit-testable without composition.
+ * ([NavigationSettings]) plus the ACTUAL available shell width into the
+ * concrete shell layout. Pure Kotlin on purpose: every boundary (599/600/
+ * 839/840), every mode combination and every space threshold (319/320,
+ * 359/360) is JVM-unit-testable without composition.
+ *
+ * PHASE 4 (the workspace-geometry execution contract): the input width is
+ * W — the shell's ACTUAL available width (the constraints the shell is
+ * measured with, NOT LocalConfiguration.screenWidthDp as the sole
+ * content-space proxy), and the optional secondary panel now additionally
+ * obeys the space rule
+ *
+ *   C = W - P - S >= M
+ *
+ * where P is the width the primary side bar ACTUALLY occupies in this
+ * layout (its real 220/80dp from [ShellGeometry], in the effective
+ * collapsed form THIS resolution outputs) and S is the width the
+ * secondary panel requires in ITS stored form (its real 264/56dp).
+ * When the rule fails, the panel is HIDDEN for this width only and its
+ * FULL width returns to the workspace — NEVER by rewriting the stored
+ * preference (the resolver is pure: it cannot and must not touch
+ * [NavigationSettings]; §7 of the contract).
  *
  * The resolver NEVER owns or touches navigation state: its output is
  * chrome placement ONLY. The NavController, the back stack and the
@@ -32,8 +51,11 @@ import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
  *    عرضهما معاً فوق مساحة العمل» (never forced together over the
  *    workspace); the stored preference is untouched and re-applies the
  *    moment the width allows. The secondary panel renders only when
- *    enabled AND the width is ≥600dp (side-by-side would starve the
- *    workspace below that).
+ *    enabled AND the width is ≥600dp AND the PHASE 4 space rule holds
+ *    (C = W − P − S ≥ M with the components' REAL widths — a 600dp shell
+ *    with both bars expanded leaves only 116dp, which would strangle the
+ *    workspace; the panel steps aside and re-appears when the width
+ *    returns).
  *    FINAL STABILIZATION (A2): where the icon-only form is FORCED (SIDE
  *    below 600dp), the expand control must not advertise an action it
  *    cannot perform — the resolver reports the force through
@@ -43,11 +65,12 @@ import com.example.presentation.ui.navigation.NavWidthClass.MEDIUM
  *  - ADAPTIVE (the default): <600dp → the shared bottom bar; 600–839dp
  *    → the side bar in its ICON-ONLY rail form (the pre-Step-2
  *    NavigationRail's exact presentation); ≥840dp → the rail + the
- *    optional secondary panel per the user's stored preference. The
- *    collapse/expand preference is a SIDE-mode setting (the Settings
- *    surface shows it only while Side Navigation is selected); Adaptive
- *    picks the appropriate presentation per width itself. The initial
- *    Phase-0 breakpoints (600/840dp) are the canonical [NavWidthClass]
+ *    optional secondary panel per the user's stored preference — now
+ *    gated by the SAME Phase 4 space rule. The collapse/expand
+ *    preference is a SIDE-mode setting (the Settings surface shows it
+ *    only while Side Navigation is selected); Adaptive picks the
+ *    appropriate presentation per width itself. The initial Phase-0
+ *    breakpoints (600/840dp) are the canonical [NavWidthClass]
  *    thresholds already shipped in this project — kept as-is per the
  *    Step 2 order («نقاط الانتقال المعتمدة مبدئياً… راجع ملاءمتها»:
  *    they match the production [navWidthClassForWidthDp] exactly).
@@ -79,9 +102,12 @@ enum class ShellPresentation {
  *   The side bar itself remains fully usable for navigation in both
  *   states; only the ineffective EXPAND action is stood down.
  * @property secondaryPanelVisible whether the optional secondary panel
- *   renders side-by-side in THIS layout (mode support + width + the
- *   stored enable preference — the panel's OWN collapse preference is
- *   rendered by the panel, not decided here).
+ *   renders side-by-side in THIS layout (mode support + width policy +
+ *   the stored enable preference + the PHASE 4 space rule C = W − P − S
+ *   ≥ M — the panel's OWN collapse preference is rendered by the panel,
+ *   not decided here). A false from the space rule is TEMPORARY for this
+ *   width: the stored preference stays untouched and re-applies when the
+ *   width allows (§7 of the Phase 4 contract).
  */
 data class ResolvedShellLayout(
     val presentation: ShellPresentation,
@@ -91,15 +117,19 @@ data class ResolvedShellLayout(
 )
 
 /**
- * Resolves the shell layout from the persisted policy and the live
- * width. The single source of truth for chrome placement — the shell
- * composable applies this output and owns no mode logic of its own.
+ * Resolves the shell layout from the persisted policy and the ACTUAL
+ * available shell width ([availableWidthDp] = W — the width the shell's
+ * constraints actually give the composition; the shell composable
+ * measures it via BoxWithConstraints, never via the window's theoretical
+ * configuration width alone). The single source of truth for chrome
+ * placement AND for the Phase 4 space rule — the shell composable applies
+ * this output and owns no mode or space logic of its own.
  */
 fun resolveShellLayout(
     settings: NavigationSettings,
-    widthDp: Int
+    availableWidthDp: Int
 ): ResolvedShellLayout {
-    val widthClass = navWidthClassForWidthDp(widthDp)
+    val widthClass = navWidthClassForWidthDp(availableWidthDp)
     return when (settings.mode) {
         NavigationMode.BOTTOM -> ResolvedShellLayout(
             presentation = ShellPresentation.BOTTOM_BAR,
@@ -110,21 +140,42 @@ fun resolveShellLayout(
             secondaryPanelVisible = false
         )
 
-        NavigationMode.SIDE -> ResolvedShellLayout(
-            presentation = ShellPresentation.SIDE_BAR,
+        NavigationMode.SIDE -> {
             // Compact SIDE: icon-only by width necessity (D-14's small
             // screens rule); the stored preference re-applies ≥600dp.
-            primarySidebarCollapsed = when (widthClass) {
+            val primarySidebarCollapsed = when (widthClass) {
                 COMPACT -> true
                 MEDIUM, EXPANDED -> settings.primarySidebarCollapsed
-            },
-            // A2: below 600dp the icon-only form is FORCED — the expand
-            // control is not actionable (the resolver keeps the bar
-            // collapsed no matter what the preference says). ≥600dp the
-            // stored preference is live and the control works normally.
-            primarySidebarCollapseControlEnabled = widthClass != COMPACT,
-            secondaryPanelVisible = settings.secondaryPanelEnabled && widthClass != COMPACT
-        )
+            }
+            ResolvedShellLayout(
+                presentation = ShellPresentation.SIDE_BAR,
+                primarySidebarCollapsed = primarySidebarCollapsed,
+                // A2: below 600dp the icon-only form is FORCED — the expand
+                // control is not actionable (the resolver keeps the bar
+                // collapsed no matter what the preference says). ≥600dp the
+                // stored preference is live and the control works normally.
+                primarySidebarCollapseControlEnabled = widthClass != COMPACT,
+                // PHASE 4 (§5 SIDE + §4): the panel is allowed by policy
+                // (mode + ≥600dp) and the stored enable preference — then
+                // the SPACE rule has the final word: with the bar's REAL
+                // effective width P and the panel's required width S, the
+                // workspace must still keep at least M. A failure hides the
+                // panel FOR THIS WIDTH only (the full S returns to the
+                // workspace); the stored preference is never touched.
+                secondaryPanelVisible = settings.secondaryPanelEnabled &&
+                    widthClass != COMPACT &&
+                    ShellGeometry.secondaryPanelFitsSpace(
+                        availableWidthDp = availableWidthDp,
+                        primarySidebarWidthDp = ShellGeometry.primarySidebarWidthDp(
+                            primarySidebarCollapsed
+                        ),
+                        secondaryPanelWidthDp = ShellGeometry.secondaryPanelWidthDp(
+                            settings.secondaryPanelCollapsed
+                        ),
+                        widthClass = widthClass
+                    )
+            )
+        }
 
         NavigationMode.ADAPTIVE -> when (widthClass) {
             COMPACT -> ResolvedShellLayout(
@@ -161,7 +212,23 @@ fun resolveShellLayout(
                 presentation = ShellPresentation.SIDE_BAR,
                 primarySidebarCollapsed = true,
                 primarySidebarCollapseControlEnabled = false,
-                secondaryPanelVisible = settings.secondaryPanelEnabled
+                // PHASE 4 (§5 ADAPTIVE + §4): ≥840dp the panel is allowed by
+                // the width policy and the stored preference — then the SAME
+                // space rule as SIDE: the rail's REAL 80dp footprint P and
+                // the panel's required S must still leave the workspace its
+                // M. (840dp: 840 − 80 − 264 = 496 ≥ 360 → the panel shows;
+                // the rule only bites on far tighter shells.)
+                secondaryPanelVisible = settings.secondaryPanelEnabled &&
+                    ShellGeometry.secondaryPanelFitsSpace(
+                        availableWidthDp = availableWidthDp,
+                        primarySidebarWidthDp = ShellGeometry.primarySidebarWidthDp(
+                            collapsed = true
+                        ),
+                        secondaryPanelWidthDp = ShellGeometry.secondaryPanelWidthDp(
+                            settings.secondaryPanelCollapsed
+                        ),
+                        widthClass = widthClass
+                    )
             )
         }
     }
