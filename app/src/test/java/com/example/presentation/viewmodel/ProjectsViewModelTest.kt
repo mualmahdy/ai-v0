@@ -18,6 +18,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -194,10 +196,22 @@ class ProjectsViewModelTest {
         // exactly what a process restart would read — points at the new
         // project.
         val wsId = service.activeWorkspace.value!!.id
-        val bound = runBlocking {
-            db.workspaceDao().getWorkspaceById(wsId)?.lastActiveProjectId
+        val expectedProjectId = viewModel.state.value.currentProject!!.id
+        // Load-order robustness (the d547df7 CI cycle's single failure:
+        // expected:<1> but was:<2> — the durable-write-lags-the-state-mirror
+        // race family): the STATE mirror settling on the new project does not
+        // prove the durable lastActiveProjectId write has landed yet. Await
+        // the AUTHORITY's own observable first (the workspace row re-emits on
+        // the write, bounded), then read the column — the same value asserted,
+        // awaited deterministically through the production DAO's own Flow.
+        runBlocking {
+            withTimeout(30_000) {
+                db.workspaceDao().observeActiveWorkspace()
+                    .first { it?.lastActiveProjectId == expectedProjectId }
+            }
+            val bound = db.workspaceDao().getWorkspaceById(wsId)?.lastActiveProjectId
+            assertEquals(expectedProjectId, bound)
         }
-        assertEquals(viewModel.state.value.currentProject!!.id, bound)
         // And the honest success channel confirmed it to the user.
         assertNotNull(viewModel.state.value.successMessage)
     }
@@ -219,10 +233,18 @@ class ProjectsViewModelTest {
         viewModel.openProject(sandbox.id)
         viewModel.state.awaitWhere { it.currentProject?.id == sandbox.id }
         val wsId = service.activeWorkspace.value!!.id
-        val bound = runBlocking {
-            db.workspaceDao().getWorkspaceById(wsId)?.lastActiveProjectId
+        // Load-order robustness (same family as the create-binding fix —
+        // the STATE mirror settling does not prove the durable write has
+        // landed): await the AUTHORITY's own observable first (bounded),
+        // then read the column — the same value asserted.
+        runBlocking {
+            withTimeout(30_000) {
+                db.workspaceDao().observeActiveWorkspace()
+                    .first { it?.lastActiveProjectId == sandbox.id }
+            }
+            val bound = db.workspaceDao().getWorkspaceById(wsId)?.lastActiveProjectId
+            assertEquals(sandbox.id, bound)
         }
-        assertEquals(sandbox.id, bound)
         // The workspace mirror (every feature's re-scope trigger) moved too.
         assertEquals(sandbox.id, service.activeWorkspace.value?.activeProjectId)
         // No bleed: the other project is still in the list.
@@ -282,9 +304,10 @@ class ProjectsViewModelTest {
 
         viewModel.createProject("مشروع مساحة العمل الافتراضية", "")
         viewModel.state.awaitWhere { it.errorMessage != null }
-        assertTrue(
-            "expected the duplicate-name rejection, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("بهذا الاسم")
+        assertEquals(
+            "expected the duplicate-name rejection (the service's durable envelope)",
+            "proj_rt_duplicate_name",
+            com.example.domain.core.uitext.ServiceMessageCodec.decode(viewModel.state.value.errorMessage)?.key
         )
         // Nothing was created.
         viewModel.state.awaitWhere { it.projects.size == sizeBefore }

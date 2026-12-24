@@ -23,11 +23,16 @@ import com.example.infrastructure.persistence.repository.RoomUserPreferenceRepos
 import com.example.infrastructure.provider.ProtocolAdapterFactory
 import com.example.infrastructure.security.EncryptedSecretStorageAdapter
 import com.example.infrastructure.validation.defaultResourceValidatorRegistry
+import com.example.domain.core.uitext.ServiceMessageCodec
+import com.example.presentation.state.UiText
 import com.example.testing.awaitWhere
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -132,8 +137,23 @@ class ProvidersViewModelTest {
         // flows directly); closing the DB underneath a pending query step
         // throws an uncaught "connection pool has been closed". Cancel
         // both scopes FIRST (the test-side onCleared()), then close.
-        if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
-        if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+        // VM-scope JOIN hardening (the 58291dc CI cycle's
+        // "Dispatchers.Main is used concurrently with setting it" failures —
+        // the same class the four full-shell suites' d36da1c/d547df7
+        // hardening closes): cancelling a VM scope is ASYNCHRONOUS — an
+        // in-flight Room observer can resume on Main AFTER the next test's
+        // setMain/resetMain unless the scope's Job is JOINed before the DB
+        // close and the dispatcher reset. Join both (bounded), then close,
+        // then reset.
+        runCatching {
+            val vmJobs = buildList {
+                if (::viewModel.isInitialized) add(viewModel.viewModelScope.coroutineContext[Job])
+                if (::viewModelFakeVault.isInitialized) add(viewModelFakeVault.viewModelScope.coroutineContext[Job])
+            }
+            if (::viewModel.isInitialized) viewModel.viewModelScope.cancel()
+            if (::viewModelFakeVault.isInitialized) viewModelFakeVault.viewModelScope.cancel()
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         db.close()
         Dispatchers.resetMain()
     }
@@ -239,16 +259,35 @@ class ProvidersViewModelTest {
         // resource was SAVED but stays unverified (no fabricated success).
         assertFalse(state.wizardResultIsSuccess)
         assertEquals(6, state.wizardStep)
+        // PHASE 3 (FINAL WAVE, R-L4): the wizard channel is the bilingual
+        // UiText value — the assertion pins the message IDENTITY (the Res
+        // key / the Raw service envelope's key), not localized text.
         assertTrue(
             "expected the honest unverified diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("التحقق فشل")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_saved_unverified") == true
         )
 
         // The chain itself persisted through the real Room repositories.
         viewModelFakeVault.state.awaitWhere { it.generalizedProviders.size == providersBefore + 1 }
         val newProvider = viewModelFakeVault.state.value.generalizedProviders.last { it.name == "Groq Test" }
+        // Load-robustness hardening (the session-4 ComposeTimeout precedent):
+        // under a loaded full-suite run, the Room writes + the state
+        // projections of the FULL chain (service, configuration, resource)
+        // can each lag the providers-count emission this test just awaited —
+        // await the whole PERSISTED chain before reading any of it. No
+        // assertion changes: the same eventual state, awaited deterministically.
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedServices.any { it.providerId == newProvider.id } &&
+                s.generalizedConfigurations.any { c -> c.authAlias != null } &&
+                s.materializedResources.isNotEmpty()
+        }
         val newService = viewModelFakeVault.state.value.generalizedServices
             .first { it.providerId == newProvider.id }
+        viewModelFakeVault.state.awaitWhere { s ->
+            s.generalizedConfigurations.any { it.serviceId == newService.id } &&
+                s.materializedResources.any { it.serviceId == newService.id }
+        }
         val newConfig = viewModelFakeVault.state.value.generalizedConfigurations
             .first { it.serviceId == newService.id }
         val newResource = viewModelFakeVault.state.value.materializedResources
@@ -285,7 +324,8 @@ class ProvidersViewModelTest {
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
             "expected the guard rejection diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("يتطلب مفتاح API")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_reject_key_required") == true
         )
         // Nothing was persisted — the guard fired before step 1.
         assertEquals(providersBefore, viewModelFakeVault.state.value.generalizedProviders.size)
@@ -323,7 +363,8 @@ class ProvidersViewModelTest {
         assertFalse(state.wizardResultIsSuccess)
         assertTrue(
             "expected the honest vault-failure diagnostic, got: ${state.wizardResult}",
-            state.wizardResult!!.contains("القبو المشفّر")
+            (state.wizardResult as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_wz_fail_3_vault") == true
         )
         // Steps 1–2 persisted (provider + service), but the chain stopped
         // before any resource existed.
@@ -365,7 +406,10 @@ class ProvidersViewModelTest {
         val banner = viewModel.state.value.diagnosticBanner!!
         assertTrue(
             "expected the honest no-key diagnostic, got: $banner",
-            banner.contains("لا يوجد مفتاح Gemini")
+            // R-L4 (final wave): the validator's message is an R-L2 envelope
+            // carried as Raw — pin the envelope key, not localized text.
+            (banner as? UiText.Raw)
+                ?.text?.startsWith(ServiceMessageCodec.ENVELOPE_MARKER + "prov_val_gemini_key_missing") == true
         )
         // The in-flight flag resets honestly after the probe (the id stays
         // for the tested-configuration display — moved-verbatim behavior).
@@ -378,7 +422,8 @@ class ProvidersViewModelTest {
 
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
-            viewModel.state.value.errorMessage!!.contains("cfg_does_not_exist")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("cfg_does_not_exist") == true
         )
         viewModel.state.awaitWhere { !it.isTestingProvider }
     }
@@ -410,7 +455,8 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected the NO_CONFIG diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("No configuration")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("No configuration") == true
         )
         viewModel.state.awaitWhere { !it.isDiscoveringModels }
     }
@@ -428,7 +474,7 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected a real discovery diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.isNotBlank()
+            (viewModel.state.value.errorMessage as? UiText.Raw)?.text?.isNotBlank() == true
         )
         viewModel.state.awaitWhere { !it.isDiscoveringModels }
     }
@@ -465,7 +511,8 @@ class ProvidersViewModelTest {
         // egress authority before any socket — deterministic. Wait for the
         // TERMINAL diagnostic (the transient save banner appears first).
         viewModelFakeVault.state.awaitWhere {
-            it.diagnosticBanner?.contains("EGRESS_BLOCKED") == true
+            (it.diagnosticBanner as? UiText.Raw)
+                ?.text?.contains("EGRESS_BLOCKED") == true
         }
         // The gemini record stays honestly REGISTERED (validation denied).
         val gemini = viewModelFakeVault.state.value.materializedResources
@@ -498,10 +545,22 @@ class ProvidersViewModelTest {
         // the failure slot and the user saw an EMPTY error). Which catch
         // fires depends on how the keystore absence surfaces (SecurityException
         // or a generic KeyStoreException) — both are the honest refusal.
-        val vaultError = viewModel.state.value.errorMessage!!
+        //
+        // PHASE 3 (R-L2 batch 2 — ACTIVATION, R-L4 read update): the vault
+        // diagnostics are now the DURABLE ENVELOPES of the stable sec_*
+        // resource keys — exactly what the snackbar resolves through the
+        // decode seam. The assertion pins the ENVELOPE'S KEY (higher
+        // precision than the old contains("فشل") text probe — it verifies
+        // the exact resource identity the user will see resolved), and the
+        // strict decode proves the envelope is well-formed end to end.
+        val vaultError = (viewModel.state.value.errorMessage as? UiText.Raw)?.text
+        val vaultMessage = com.example.domain.core.uitext.ServiceMessageCodec.decode(vaultError)
         assertTrue(
-            "expected the honest vault-failure diagnostic, got: $vaultError",
-            vaultError.contains("فشل")
+            "expected the envelope-shaped vault-failure diagnostic, got: $vaultError",
+            vaultMessage != null && vaultMessage.key in setOf(
+                "sec_store_keystore_unavailable",
+                "sec_store_encrypt_failed"
+            )
         )
         // No insecure software-key fallback: nothing was stored at all.
         assertNull(controlPlane.getSecret("gemini_api_key"))
@@ -598,7 +657,8 @@ class ProvidersViewModelTest {
         viewModel.state.awaitWhere { it.errorMessage != null }
         assertTrue(
             "expected the NOT_VALIDATED diagnostic, got: ${viewModel.state.value.errorMessage}",
-            viewModel.state.value.errorMessage!!.contains("must be validated")
+            (viewModel.state.value.errorMessage as? UiText.Raw)
+                ?.text?.contains("must be validated") == true
         )
     }
 
@@ -627,7 +687,9 @@ class ProvidersViewModelTest {
         viewModel.validateResource("res_does_not_exist")
 
         viewModel.state.awaitWhere { it.errorMessage != null }
-        assertTrue(viewModel.state.value.errorMessage!!.contains("not found"))
+        assertTrue(
+            (viewModel.state.value.errorMessage as? UiText.Raw)?.text?.contains("not found") == true
+        )
     }
 
     // ------------------------------------------------------------------

@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================================================================
+         PHASE 3 — FINAL COMPLETION WAVE (the D-12 owner's directive)
+         The EN faces of the providers surface (batch 1): screen statics +
+         the feature's user-visible message channel (VM literals, wizard
+         steps/results, probe errors, validator messages). Positional
+         argument sets are IDENTICAL to the AR faces (pinned by the
+         parity gate).
+         ================================================================== -->
+
+    <!-- —— Screen: header / dashboard —— -->
+    <string name="prov_title">Providers &amp; Resources</string>
+    <string name="prov_subtitle">Connect AI providers, enter your encrypted keys, and control the enabled resources</string>
+    <string name="prov_stat_providers">Providers</string>
+    <string name="prov_stat_enabled">Enabled resources</string>
+    <string name="prov_stat_health">Healthy / Down</string>
+    <string name="prov_connect_new">Connect a new provider (guided + one key)</string>
+    <string name="prov_providers_list">Providers (%1$d)</string>
+    <string name="prov_resources_list">Operational resources (%1$d)</string>
+
+    <!-- —— Screen: the no-LLM guidance banner —— -->
+    <string name="prov_no_llm_title">No AI model is active</string>
+    <string name="prov_no_llm_body">The Studio needs an active language model to work. Connect Google Gemini, Groq, or OpenRouter with a single key — it activates automatically after verification.</string>
+    <string name="prov_no_llm_connect_now">Connect now</string>
+
+    <!-- —— Screen: empty providers state —— -->
+    <string name="prov_empty_title">No providers yet</string>
+    <string name="prov_empty_hint">Start with the “Connect a new provider” button above</string>
+
+    <!-- —— Screen: provider card —— -->
+    <string name="prov_local_provider">Local provider</string>
+    <string name="prov_no_resources_yet">Not bound to resources yet</string>
+    <string name="prov_enabled_count">%1$d of %2$d resources enabled</string>
+    <string name="prov_hide">Hide</string>
+    <string name="prov_expand">Expand</string>
+    <string name="prov_show">Show</string>
+    <string name="prov_delete">Delete</string>
+    <string name="prov_no_services">This provider has no services — use “Connect a new provider” to add a full service</string>
+    <string name="prov_avatar_fallback">?</string>
+
+    <!-- —— Screen: service row actions —— -->
+    <string name="prov_test_connection">Test connection</string>
+    <string name="prov_discover_models">Discover models</string>
+    <string name="prov_api_key">API key</string>
+    <string name="prov_materialize">Set up for use</string>
+
+    <!-- —— Screen: health / lifecycle badges —— -->
+    <string name="prov_health_healthy">Healthy</string>
+    <string name="prov_health_degraded">Degraded</string>
+    <string name="prov_health_unavailable">Down</string>
+    <string name="prov_health_unknown">Unknown</string>
+    <string name="prov_lifecycle_enabled">Enabled</string>
+    <string name="prov_lifecycle_disabled">Disabled</string>
+    <string name="prov_lifecycle_registered">Awaiting verification</string>
+
+    <!-- —— Screen: resource record card —— -->
+    <string name="prov_resource_meta">%1$s • config version %2$d</string>
+    <string name="prov_disable">Disable</string>
+    <string name="prov_enable">Enable</string>
+    <string name="prov_revalidate">Re-verify</string>
+
+    <!-- —— Screen: credential dialog —— -->
+    <string name="prov_credential_title">API key — %1$s</string>
+    <string name="prov_credential_body">The key is stored encrypted in the credential vault, then the connection is tested immediately.</string>
+    <string name="prov_credential_body_alias">The key is stored encrypted in the credential vault (alias: %1$s), then the connection is tested immediately.</string>
+    <string name="prov_credential_save">Save &amp; test</string>
+
+    <!-- —— Screen: connect wizard chrome —— -->
+    <string name="prov_wizard_connecting">Connecting…</string>
+    <string name="prov_wizard_pick">Choose a provider</string>
+    <string name="prov_wizard_setup">Setting up %1$s</string>
+    <string name="prov_wizard_pick_hint">Choose the AI service you want to connect. Each provider needs only one key, and it activates automatically after the connection is actually verified.</string>
+    <string name="prov_chip_local">Local</string>
+    <string name="prov_context_window">ctx %1$dk</string>
+    <string name="prov_wizard_field_name">Display name</string>
+    <string name="prov_wizard_field_endpoint">Service endpoint (URL)</string>
+    <string name="prov_wizard_probe_button">Discover available models now</string>
+    <string name="prov_wizard_probed_title">Models available at this endpoint (%1$d) — tap one to pick it:</string>
+    <string name="prov_wizard_probed_more">…and %1$d more models — type any of their names manually</string>
+    <string name="prov_wizard_field_optional">%1$s (optional)</string>
+    <string name="prov_wizard_model_placeholder">Leave empty and the system will discover the model automatically</string>
+    <string name="prov_wizard_suggested">Suggested models:</string>
+    <string name="prov_wizard_autodiscover_title">Auto-discovery on connect</string>
+    <string name="prov_wizard_autodiscover_hint">When the model name is left empty: the system queries the provider’s real models and enables the default one</string>
+    <string name="prov_wizard_key_required">API key (required)</string>
+    <string name="prov_wizard_key_optional">API key (optional)</string>
+    <string name="prov_wizard_back">Back</string>
+    <string name="prov_wizard_connect">Connect &amp; enable</string>
+    <!-- The static progress list (the honest 6-step chain) -->
+    <string name="prov_wizard_step_1">Create the provider</string>
+    <string name="prov_wizard_step_2">Register the service</string>
+    <string name="prov_wizard_step_3">Save settings &amp; key</string>
+    <string name="prov_wizard_step_4">Register the model</string>
+    <string name="prov_wizard_step_5">Provision the resource</string>
+    <string name="prov_wizard_step_6">Actually verify the connection</string>
+    <string name="prov_wizard_result_retry">Another provider</string>
+    <string name="prov_wizard_result_done">Done</string>
+
+    <!-- —— Messages: ProvidersViewModel (the UiText channel) —— -->
+    <string name="prov_msg_probe_empty">This endpoint returned no models — enter the name manually or check the endpoint and key.</string>
+    <string name="prov_msg_probe_found">Discovered %1$d available models — pick one, or leave the field empty and the system will choose automatically.</string>
+    <string name="prov_msg_probe_failed">Discovery failed: %1$s</string>
+    <string name="prov_msg_enabled_banner">%1$s enabled successfully</string>
+    <string name="prov_msg_key_saved">Key saved successfully. Verifying the connection…</string>
+
+    <!-- —— Messages: ConnectProviderUseCase (the wizard channel,
+              R-L2 service envelopes — step labels + terminal results) —— -->
+    <string name="prov_wz_reject_key_required">This provider requires an API key — enter the key and try again</string>
+    <string name="prov_wz_reject_model_or_discovery">Enter the model name or turn on auto-discovery so the system can pick an available model</string>
+    <string name="prov_wz_reject_discovery_unavailable">Auto-discovery is not available for this service type — enter the name/endpoint manually</string>
+    <string name="prov_wz_step_1">Creating the provider…</string>
+    <string name="prov_wz_step_2">Registering the service (%1$s)…</string>
+    <string name="prov_wz_step_3">Saving settings and key…</string>
+    <string name="prov_wz_step_4_discover">Discovering the provider’s available models… (one network request)</string>
+    <string name="prov_wz_step_4_register">Registering the model/endpoint…</string>
+    <string name="prov_wz_step_5">Provisioning the operational resource…</string>
+    <string name="prov_wz_step_6">Actually verifying the connection with your key… (one network request)</string>
+    <string name="prov_wz_fail_1">Could not create the provider: %1$s</string>
+    <string name="prov_wz_fail_2">Could not register the service: %1$s</string>
+    <string name="prov_wz_fail_3_config">Could not save the settings: %1$s</string>
+    <string name="prov_wz_fail_3_vault">Could not save the key in the encrypted vault: %1$s</string>
+    <string name="prov_wz_fail_4_degraded">Model discovery failed: %1$s — enter the model name manually and try again.</string>
+    <string name="prov_wz_fail_4_error">Model discovery failed: %1$s — check the endpoint and key, or enter the model name manually.</string>
+    <string name="prov_wz_fail_4_no_models">No model was discovered at this endpoint — the provider may not support auto-discovery. Enter the model name manually and try again.</string>
+    <string name="prov_wz_fail_4_pin">Could not pin the discovered model (%1$s) in the settings: %2$s</string>
+    <string name="prov_wz_fail_4_register">Could not register the model: %1$s</string>
+    <string name="prov_wz_fail_5">Could not provision the resource: %1$s</string>
+    <string name="prov_wz_fail_6">Verification failed: %1$s</string>
+    <!-- The connected composition: base + optional auto-discovered suffix
+         (a nested envelope arg) + the validation message + optional
+         capability-upgrade-failure note (a nested envelope arg). -->
+    <string name="prov_wz_connected">Connected “%1$s” successfully — the resource is enabled and ready for use%2$s (%3$s)%4$s</string>
+    <string name="prov_wz_auto_discovered"> (auto-discovered model)</string>
+    <string name="prov_wz_capfail"> (could not update the capability announcements: %1$s)</string>
+    <string name="prov_wz_saved_unverified">Saved, but verification failed: %1$s
+Check the key/endpoint, then press “Re-verify” on the resource card.</string>
+
+    <!-- —— Messages: ProviderControlPlaneService (the probe channel) —— -->
+    <string name="prov_cp_blank_endpoint">Enter the service endpoint (URL) before discovering</string>
+    <string name="prov_cp_probe_exception">Discovery failed: %1$s</string>
+
+    <!-- —— Messages: ResourceValidators (the connection-test channel) —— -->
+    <string name="prov_val_gemini_key_missing">No Gemini key is stored — add the key, then verify again</string>
+    <string name="prov_val_embedding_ok">Local embedding works (dimension %1$d)</string>
+    <string name="prov_val_search_ready">Composite search engine ready (in-process)</string>
+    <string name="prov_val_tavily_missing">No Tavily key stored</string>
+    <string name="prov_toggle_provider_cd">Enable or disable provider %1$s</string>
+    <string name="prov_wizard_autodiscover_cd">Automatic model discovery</string>
+</resources>

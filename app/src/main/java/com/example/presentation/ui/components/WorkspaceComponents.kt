@@ -38,10 +38,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 
 /**
  * ============================================================================
@@ -53,6 +55,12 @@ import androidx.compose.ui.unit.sp
  * bar charts (pure Canvas — no external chart dependency), and the confirm
  * dialog. Everything reads exclusively from the Material theme (no hardcoded
  * hex colors — the audit's color-leak issue is fixed at the source).
+ *
+ * PHASE 3 (D-12/D-16, wave 1): the SHARED confirm dialog's dismiss label
+ * reads from the resources (action_cancel — both locales in
+ * strings_phase3) so every caller's dialog renders in the effective UI
+ * language; the caller-provided title/message/confirm labels stay with
+ * their owning screens (per-wave, per the D-12 rule).
  */
 
 @Composable
@@ -445,7 +453,14 @@ fun ConfirmDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("إلغاء") }
+            TextButton(onClick = onDismiss) {
+                // PHASE 3 (D-12/D-16, wave 1): the SHARED cancel label —
+                // the one literal this design-system component owned — now
+                // reads the shared resource so EVERY caller's dialog
+                // renders the effective UI language (title/message/
+                // confirmLabel stay caller-owned, per the D-12 rule).
+                Text(stringResource(R.string.action_cancel))
+            }
         },
         modifier = modifier
     )

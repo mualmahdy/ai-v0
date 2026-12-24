@@ -23,6 +23,7 @@ import com.example.domain.core.session.ChatMode
 import com.example.domain.core.session.ConversationSessionId
 import com.example.domain.core.workspace.Workspace
 import com.example.presentation.state.ChatEntry
+import com.example.presentation.state.UiText
 import com.example.domain.ports.llm.LlmProviderPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -416,7 +417,7 @@ class StudioViewModelTest {
         viewModel.executePrompt(agent = null)
 
         assertNotNull(viewModel.state.value.errorMessage)
-        assertTrue(viewModel.state.value.errorMessage!!.contains("وضع الوكيل"))
+        assertEquals("chat_vm_agent_mode_needs_agent", (viewModel.state.value.errorMessage as UiText.Res).key)
         assertTrue(viewModel.state.value.studioSession.isEmpty())
         assertFalse(viewModel.state.value.isExecuting)
     }
@@ -738,7 +739,7 @@ class StudioViewModelTest {
 
         val state = viewModel.state.value
         assertFalse(state.isExecuting)
-        assertEquals("تم إلغاء العملية بواسطة المستخدم.", state.diagnosticBanner)
+        assertEquals(UiText.Res("chat_vm_execution_cancelled"), state.diagnosticBanner)
     }
 
     // ------------------------------------------------------------------
@@ -1076,8 +1077,8 @@ class StudioViewModelTest {
             ChatEntry.CapabilityResult(
                 id = "cap_test_1",
                 kind = com.example.presentation.state.CapabilityKind.TOOL,
-                title = "tool_test_echo",
-                summary = "تم التنفيذ بنجاح.",
+                title = UiText.Raw("tool_test_echo"),
+                summary = UiText.Res("chat_capres_tool_success"),
                 detail = "نتيجة الأداة",
                 isSuccessful = true
             )
@@ -1280,7 +1281,7 @@ class StudioViewModelTest {
         viewModel.retryAfterApproval(approvalId = block.approvalId, agent = null)
         Thread.sleep(200)
         assertNotNull(viewModel.state.value.errorMessage)
-        assertTrue(viewModel.state.value.errorMessage!!.contains("وافق"))
+        assertEquals("chat_vm_retry_not_approved", (viewModel.state.value.errorMessage as UiText.Res).key)
     }
 
     /** Drives one approval-blocked execution (the scripted mock scenario). */

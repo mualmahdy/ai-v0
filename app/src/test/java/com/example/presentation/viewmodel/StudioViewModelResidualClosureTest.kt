@@ -23,6 +23,7 @@ import com.example.domain.ports.llm.LlmProviderPort
 import com.example.presentation.state.ApprovalBlockState
 import com.example.presentation.state.CapabilityKind
 import com.example.presentation.state.ChatEntry
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -487,7 +488,7 @@ class StudioViewModelResidualClosureTest {
         // The honest cancelled trace stays (Task 1 contract)…
         awaitUntil { viewModel.state.value.liveExecution?.phase ==
             com.example.presentation.state.ExecutionPhase.CANCELLED }
-        assertEquals("تم إلغاء العملية بواسطة المستخدم.", viewModel.state.value.diagnosticBanner)
+        assertEquals(UiText.Res("chat_vm_execution_cancelled"), viewModel.state.value.diagnosticBanner)
         // …and the cancellation is NOT surfaced as an unexpected pipeline error.
         Thread.sleep(400) // bounded settle window for the job's death path
         assertNull(
@@ -579,7 +580,7 @@ class StudioViewModelResidualClosureTest {
         // The invocation starts HERE (scope captured at invocation start)…
         val pendingId = viewModel.appendPendingCapability(
             kind = CapabilityKind.SEARCH,
-            title = "بحث ذكي: اختبار التبديل"
+            title = UiText.Res("chat_capres_search_title", listOf("اختبار التبديل"))
         )
 
         // …and the scope switches while it runs.
@@ -591,8 +592,8 @@ class StudioViewModelResidualClosureTest {
             ChatEntry.CapabilityResult(
                 id = pendingId,
                 kind = CapabilityKind.SEARCH,
-                title = "بحث ذكي: اختبار التبديل",
-                summary = "تم العثور على نتيجة.",
+                title = UiText.Res("chat_capres_search_title", listOf("اختبار التبديل")),
+                summary = UiText.Res("chat_capres_search_found", listOf(1)),
                 isSuccessful = true,
                 timestampMs = System.currentTimeMillis()
             )
@@ -621,7 +622,7 @@ class StudioViewModelResidualClosureTest {
         val originalSessionId = viewModel.state.value.activeSessionId!!
         val pendingId = viewModel.appendPendingCapability(
             kind = CapabilityKind.TOOL,
-            title = "tool_scope_probe"
+            title = UiText.Raw("tool_scope_probe")
         )
 
         // Sibling project (SAME workspace) + a NEW session there.
@@ -638,8 +639,8 @@ class StudioViewModelResidualClosureTest {
             ChatEntry.CapabilityResult(
                 id = pendingId,
                 kind = CapabilityKind.TOOL,
-                title = "tool_scope_probe",
-                summary = "تم.",
+                title = UiText.Raw("tool_scope_probe"),
+                summary = UiText.Res("chat_capres_tool_success"),
                 isSuccessful = true,
                 timestampMs = System.currentTimeMillis()
             )
@@ -672,7 +673,7 @@ class StudioViewModelResidualClosureTest {
 
         val pendingId = viewModel.appendPendingCapability(
             kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-            title = "استرجاع المعرفة: بدون جلسة"
+            title = UiText.Res("chat_capres_knowledge_title", listOf("بدون جلسة"))
         )
         // A PENDING block alone creates NO session (no needless empty rows).
         Thread.sleep(250)
@@ -687,8 +688,8 @@ class StudioViewModelResidualClosureTest {
             ChatEntry.CapabilityResult(
                 id = pendingId,
                 kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                title = "استرجاع المعرفة: بدون جلسة",
-                summary = "تم استرجاع مقطعين.",
+                title = UiText.Res("chat_capres_knowledge_title", listOf("بدون جلسة")),
+                summary = UiText.Res("chat_capres_knowledge_retrieved", listOf(2)),
                 isSuccessful = true,
                 timestampMs = System.currentTimeMillis()
             )
@@ -711,7 +712,9 @@ class StudioViewModelResidualClosureTest {
         val reopened = viewModel.state.value.timeline
             .filterIsInstance<ChatEntry.CapabilityResult>()
             .single()
-        assertEquals("تم استرجاع مقطعين.", reopened.summary)
+        // PHASE 3 (Wave 2): the reopened block decodes the DURABLE envelope —
+        // the message identity persisted, the text resolves per display locale.
+        assertEquals(UiText.Res("chat_capres_knowledge_retrieved", listOf(2)), reopened.summary)
     }
 
     // ------------------------------------------------------------------
@@ -951,7 +954,7 @@ class StudioViewModelResidualClosureTest {
         )
         assertFalse(
             "no persistence-failure text may leak into scope B's banner",
-            viewModel.state.value.diagnosticBanner?.contains("تعذر حفظ دورة المحادثة") == true
+            (viewModel.state.value.diagnosticBanner as? UiText.Res)?.key == "chat_vm_turn_persist_failed"
         )
         // And the view state of B is still the clean, fresh conversation.
         assertTrue(viewModel.state.value.timeline.isEmpty())
@@ -964,7 +967,7 @@ class StudioViewModelResidualClosureTest {
         // session exists (the P3 shape — the resolved result creates one).
         val pendingId = viewModel.appendPendingCapability(
             com.example.presentation.state.CapabilityKind.SEARCH,
-            "بحث الإغلاق المتبقي"
+            UiText.Res("chat_capres_search_title", listOf("الإغلاق المتبقي"))
         )
 
         // The user switches to workspace B before the result resolves.
@@ -982,8 +985,8 @@ class StudioViewModelResidualClosureTest {
             ChatEntry.CapabilityResult(
                 id = pendingId,
                 kind = com.example.presentation.state.CapabilityKind.SEARCH,
-                title = "بحث الإغلاق المتبقي",
-                summary = "النتيجة الجاهزة",
+                title = UiText.Res("chat_capres_search_title", listOf("الإغلاق المتبقي")),
+                summary = UiText.Res("chat_capres_search_found", listOf(1)),
                 isSuccessful = true
             )
         )
@@ -1018,7 +1021,7 @@ class StudioViewModelResidualClosureTest {
         )
         assertFalse(
             "no capability persistence failure text may leak into scope B",
-            viewModel.state.value.diagnosticBanner?.contains("تعذر حفظ نتيجة القدرة") == true
+            (viewModel.state.value.diagnosticBanner as? UiText.Res)?.key == "chat_vm_capability_persist_failed"
         )
         assertTrue(viewModel.state.value.timeline.isEmpty())
         assertNull("no foreign session binding may leak into B's view", viewModel.state.value.activeSessionId)

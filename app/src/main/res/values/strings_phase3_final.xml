@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ==================================================================
+         PHASE 3 — FINAL COMPLETION WAVE (the D-12 owner's directive)
+         The providers surface (batch 1): the screen's static UI text
+         (previously Arabic-only literals on a NavHost-routed screen) plus
+         the feature's USER-VISIBLE message channel — the ProvidersViewModel
+         literals, the ConnectProviderUseCase wizard steps/results, the
+         ProviderControlPlaneService probe errors and the ResourceValidators
+         connection-test messages (all previously raw Arabic strings that an
+         English display locale rendered verbatim).
+         The AR faces below are BYTE-IDENTICAL to the literals they replace.
+         ================================================================== -->
+
+    <!-- —— Screen: header / dashboard —— -->
+    <string name="prov_title">المزوّدون والموارد</string>
+    <string name="prov_subtitle">اربط مزودي الذكاء، أدخل مفاتيحك المشفّرة، وتحكم في الموارد المفعّلة</string>
+    <string name="prov_stat_providers">المزوّدون</string>
+    <string name="prov_stat_enabled">موارد مفعّلة</string>
+    <string name="prov_stat_health">سليمة / متعطّلة</string>
+    <string name="prov_connect_new">ربط مزوّد جديد (خبراء + مفتاح واحد)</string>
+    <string name="prov_providers_list">قائمة المزوّدين (%1$d)</string>
+    <string name="prov_resources_list">الموارد التشغيلية (%1$d)</string>
+
+    <!-- —— Screen: the no-LLM guidance banner —— -->
+    <string name="prov_no_llm_title">لا يوجد نموذج ذكاء مفعّل</string>
+    <string name="prov_no_llm_body">الاستوديو يحتاج نموذجاً لغوياً مفعّلاً للعمل. اربط Google Gemini أو Groq أو OpenRouter بمفتاح واحد وسيُفعّل تلقائياً بعد التحقق.</string>
+    <string name="prov_no_llm_connect_now">اربط الآن</string>
+
+    <!-- —— Screen: empty providers state —— -->
+    <string name="prov_empty_title">لا يوجد مزوّدون بعد</string>
+    <string name="prov_empty_hint">ابدأ بزر «ربط مزوّد جديد» بالأعلى</string>
+
+    <!-- —— Screen: provider card —— -->
+    <string name="prov_local_provider">مزوّد محلي</string>
+    <string name="prov_no_resources_yet">غير مربوط بموارد بعد</string>
+    <string name="prov_enabled_count">%1$d من %2$d موارد مفعّلة</string>
+    <string name="prov_hide">إخفاء</string>
+    <string name="prov_expand">توسيع</string>
+    <string name="prov_show">إظهار</string>
+    <string name="prov_delete">حذف</string>
+    <string name="prov_no_services">لا توجد خدمات لهذا المزوّد — استخدم «ربط مزوّد جديد» لإضافة خدمة كاملة</string>
+    <string name="prov_avatar_fallback">؟</string>
+
+    <!-- —— Screen: service row actions —— -->
+    <string name="prov_test_connection">افحص الاتصال</string>
+    <string name="prov_discover_models">اكتشف النماذج</string>
+    <string name="prov_api_key">مفتاح API</string>
+    <string name="prov_materialize">تهيئة للاستخدام</string>
+
+    <!-- —— Screen: health / lifecycle badges —— -->
+    <string name="prov_health_healthy">سليم</string>
+    <string name="prov_health_degraded">متراجع</string>
+    <string name="prov_health_unavailable">متعطّل</string>
+    <string name="prov_health_unknown">غير معروف</string>
+    <string name="prov_lifecycle_enabled">مفعّل</string>
+    <string name="prov_lifecycle_disabled">معطّل</string>
+    <string name="prov_lifecycle_registered">بانتظار التحقق</string>
+
+    <!-- —— Screen: resource record card —— -->
+    <string name="prov_resource_meta">%1$s • إصدار الإعداد %2$d</string>
+    <string name="prov_disable">إيقاف</string>
+    <string name="prov_enable">تفعيل</string>
+    <string name="prov_revalidate">إعادة التحقق</string>
+
+    <!-- —— Screen: credential dialog —— -->
+    <string name="prov_credential_title">مفتاح API — %1$s</string>
+    <string name="prov_credential_body">يُحفظ المفتاح مشفراً في قبو الاعتمادات ثم يُختبر الاتصال فوراً.</string>
+    <string name="prov_credential_body_alias">يُحفظ المفتاح مشفراً في قبو الاعتمادات (المعرّف: %1$s) ثم يُختبر الاتصال فوراً.</string>
+    <string name="prov_credential_save">حفظ واختبار</string>
+
+    <!-- —— Screen: connect wizard chrome —— -->
+    <string name="prov_wizard_connecting">جاري الربط…</string>
+    <string name="prov_wizard_pick">اختر المزوّد</string>
+    <string name="prov_wizard_setup">إعداد %1$s</string>
+    <string name="prov_wizard_pick_hint">اختر خدمة الذكاء التي تريد ربطها. كل مزوّد يحتاج مفتاحاً واحداً فقط، وسيُفعّل تلقائياً بعد التحقق الفعلي من الاتصال.</string>
+    <string name="prov_chip_local">محلي</string>
+    <string name="prov_context_window">سياق %1$dk</string>
+    <string name="prov_wizard_field_name">الاسم الظاهر</string>
+    <string name="prov_wizard_field_endpoint">عنوان الخدمة (Endpoint)</string>
+    <string name="prov_wizard_probe_button">اكتشف النماذج المتاحة الآن</string>
+    <string name="prov_wizard_probed_title">النماذج المتاحة لدى هذا العنوان (%1$d) — اضغط لاختيار أحدها:</string>
+    <string name="prov_wizard_probed_more">…و%1$d نموذجاً آخر — اكتب اسم أي منها يدوياً</string>
+    <string name="prov_wizard_field_optional">%1$s (اختياري)</string>
+    <string name="prov_wizard_model_placeholder">اتركه فارغاً ليكتشف النظام النموذج تلقائياً</string>
+    <string name="prov_wizard_suggested">نماذج مقترحة:</string>
+    <string name="prov_wizard_autodiscover_title">الاكتشاف التلقائي عند الربط</string>
+    <string name="prov_wizard_autodiscover_hint">عند ترك اسم النموذج فارغاً: يستعلم النظام عن نماذج المزوّد الفعلية ويفعّل الافتراضي منها</string>
+    <string name="prov_wizard_key_required">مفتاح API (مطلوب)</string>
+    <string name="prov_wizard_key_optional">مفتاح API (اختياري)</string>
+    <string name="prov_wizard_back">رجوع</string>
+    <string name="prov_wizard_connect">اربط وفعّل</string>
+    <!-- The static progress list (the honest 6-step chain) -->
+    <string name="prov_wizard_step_1">إنشاء المزوّد</string>
+    <string name="prov_wizard_step_2">تسجيل الخدمة</string>
+    <string name="prov_wizard_step_3">حفظ الإعدادات والمفتاح</string>
+    <string name="prov_wizard_step_4">تسجيل النموذج</string>
+    <string name="prov_wizard_step_5">تهيئة المورد</string>
+    <string name="prov_wizard_step_6">التحقق الفعلي من الاتصال</string>
+    <string name="prov_wizard_result_retry">مزوّد آخر</string>
+    <string name="prov_wizard_result_done">تم</string>
+
+    <!-- —— Messages: ProvidersViewModel (the UiText channel) —— -->
+    <string name="prov_msg_probe_empty">لم يُرجع هذا العنوان أي نماذج — أدخل الاسم يدوياً أو تحقق من العنوان والمفتاح.</string>
+    <string name="prov_msg_probe_found">اكتُشف %1$d نموذجاً متاحاً — اختر واحداً أو اترك الحقل فارغاً ليختار النظام تلقائياً.</string>
+    <string name="prov_msg_probe_failed">فشل الاكتشاف: %1$s</string>
+    <string name="prov_msg_enabled_banner">تم تفعيل %1$s بنجاح</string>
+    <string name="prov_msg_key_saved">تم حفظ المفتاح بنجاح. جاري التحقق من الاتصال...</string>
+
+    <!-- —— Messages: ConnectProviderUseCase (the wizard channel,
+              R-L2 service envelopes — step labels + terminal results) —— -->
+    <string name="prov_wz_reject_key_required">هذا المزوّد يتطلب مفتاح API — أدخل المفتاح ثم أعد المحاولة</string>
+    <string name="prov_wz_reject_model_or_discovery">أدخل اسم النموذج أو فعّل الاكتشاف التلقائي ليختار النظام نموذجاً متاحاً</string>
+    <string name="prov_wz_reject_discovery_unavailable">الاكتشاف التلقائي غير متاح لهذا النوع من الخدمات — أدخل الاسم/النقطة يدوياً</string>
+    <string name="prov_wz_step_1">إنشاء المزوّد…</string>
+    <string name="prov_wz_step_2">تسجيل الخدمة (%1$s)…</string>
+    <string name="prov_wz_step_3">حفظ الإعدادات و المفتاح…</string>
+    <string name="prov_wz_step_4_discover">اكتشاف النماذج المتاحة من المزوّد… (طلب شبكة واحد)</string>
+    <string name="prov_wz_step_4_register">تسجيل النموذج/النقطة…</string>
+    <string name="prov_wz_step_5">تهيئة المورد التشغيلي…</string>
+    <string name="prov_wz_step_6">التحقق الفعلي من الاتصال بمفتاحك… (طلب شبكة واحد)</string>
+    <string name="prov_wz_fail_1">تعذر إنشاء المزوّد: %1$s</string>
+    <string name="prov_wz_fail_2">تعذر تسجيل الخدمة: %1$s</string>
+    <string name="prov_wz_fail_3_config">تعذر حفظ الإعدادات: %1$s</string>
+    <string name="prov_wz_fail_3_vault">تعذر حفظ المفتاح في القبو المشفّر: %1$s</string>
+    <string name="prov_wz_fail_4_degraded">فشل اكتشاف النماذج: %1$s — أدخل اسم النموذج يدوياً وأعد المحاولة.</string>
+    <string name="prov_wz_fail_4_error">فشل اكتشاف النماذج: %1$s — تأكد من العنوان والمفتاح، أو أدخل اسم النموذج يدوياً.</string>
+    <string name="prov_wz_fail_4_no_models">لم يكتشف النظام أي نموذج من هذا العنوان — قد لا يدعم المزوّد الاكتشاف التلقائي. أدخل اسم النموذج يدوياً وأعد المحاولة.</string>
+    <string name="prov_wz_fail_4_pin">تعذّر تثبيت النموذج المكتشف (%1$s) في الإعدادات: %2$s</string>
+    <string name="prov_wz_fail_4_register">تعذر تسجيل النموذج: %1$s</string>
+    <string name="prov_wz_fail_5">تعذر تهيئة المورد: %1$s</string>
+    <string name="prov_wz_fail_6">فشل التحقق: %1$s</string>
+    <!-- The connected composition: base + optional auto-discovered suffix
+         (a nested envelope arg) + the validation message + optional
+         capability-upgrade-failure note (a nested envelope arg). -->
+    <string name="prov_wz_connected">تم ربط «%1$s» بنجاح — المورد مُفعّل وجاهز للاستخدام%2$s (%3$s)%4$s</string>
+    <string name="prov_wz_auto_discovered"> (النموذج المكتشف تلقائياً)</string>
+    <string name="prov_wz_capfail"> (تعذّر تحديث إعلانات القدرات: %1$s)</string>
+    <string name="prov_wz_saved_unverified">تم الحفظ لكن التحقق فشل: %1$s
+راجع المفتاح/العنوان ثم اضغط «إعادة التحقق» في بطاقة المورد.</string>
+
+    <!-- —— Messages: ProviderControlPlaneService (the probe channel) —— -->
+    <string name="prov_cp_blank_endpoint">أدخل عنوان الخدمة (Endpoint) قبل الاكتشاف</string>
+    <string name="prov_cp_probe_exception">فشل الاستكشاف: %1$s</string>
+
+    <!-- —— Messages: ResourceValidators (the connection-test channel) —— -->
+    <string name="prov_val_gemini_key_missing">لا يوجد مفتاح Gemini مخزّن — أضف المفتاح ثم أعد التحقق</string>
+    <string name="prov_val_embedding_ok">تضمين محلي يعمل (البُعد %1$d)</string>
+    <string name="prov_val_search_ready">محرّك البحث المُركّب جاهز (in-process)</string>
+    <string name="prov_val_tavily_missing">مفتاح Tavily غير مخزّن</string>
+    <string name="prov_toggle_provider_cd">تمكين أو تعطيل المزوّد %1$s</string>
+    <string name="prov_wizard_autodiscover_cd">الاكتشاف التلقائي للنماذج</string>
+</resources>

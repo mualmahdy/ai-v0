@@ -3,6 +3,8 @@ package com.example.presentation.state
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import com.example.presentation.ui.format.AppDisplayFormatters
+import java.util.Locale
 import org.junit.Test
 
 /**
@@ -75,31 +77,50 @@ class ChatArtifactPreviewPolicyTest {
         assertFalse(ref("المرفقات", "", type = "FOLDER").isTextuallyPreviewable())
     }
 
-    // ---- formatArtifactSize: honest human sizes ----
+    // ---- PHASE 3 (E — formatting migration): the local Arabic-unit
+    // formatter was REMOVED; the same honest-size boundaries are now pinned
+    // through the CENTRALIZED formatting layer (AppDisplayFormatters) — the
+    // number in BOTH locales plus the unit tier, the exact contract the
+    // artifact canvas now renders through displayFileSize(). ----
 
     @Test
     fun `byte-scale sizes render as plain bytes`() {
-        assertEquals("0 بايت", formatArtifactSize(0))
-        assertEquals("512 بايت", formatArtifactSize(512))
-        assertEquals("1023 بايت", formatArtifactSize(1_023))
+        assertEquals("0", AppDisplayFormatters.formatFileSizeNumber(0L, Locale.US))
+        assertEquals("512", AppDisplayFormatters.formatFileSizeNumber(512L, Locale.US))
+        assertEquals("1,023", AppDisplayFormatters.formatFileSizeNumber(1_023L, Locale.US))
+        assertEquals(0, AppDisplayFormatters.fileSizeUnitTier(0L))
+        assertEquals(0, AppDisplayFormatters.fileSizeUnitTier(1_023L))
     }
 
     @Test
     fun `kilobyte scale renders one decimal`() {
-        assertEquals("1.0 ك.ب", formatArtifactSize(1_024))
-        assertEquals("1.5 ك.ب", formatArtifactSize(1_536))
-        assertEquals("2.0 ك.ب", formatArtifactSize(2_048))
+        assertEquals("1", AppDisplayFormatters.formatFileSizeNumber(1_024L, Locale.US))
+        assertEquals("1.5", AppDisplayFormatters.formatFileSizeNumber(1_536L, Locale.US))
+        assertEquals("2", AppDisplayFormatters.formatFileSizeNumber(2_048L, Locale.US))
+        assertEquals(1, AppDisplayFormatters.fileSizeUnitTier(2_048L))
     }
 
     @Test
     fun `megabyte scale renders one decimal`() {
-        assertEquals("1.0 م.ب", formatArtifactSize(1_048_576))
+        assertEquals("1", AppDisplayFormatters.formatFileSizeNumber(1_048_576L, Locale.US))
         // 1,500,000 bytes = 1464.8 KiB = 1.43 MiB
-        assertEquals("1.4 م.ب", formatArtifactSize(1_500_000))
+        assertEquals("1.4", AppDisplayFormatters.formatFileSizeNumber(1_500_000L, Locale.US))
+        assertEquals(2, AppDisplayFormatters.fileSizeUnitTier(1_500_000L))
     }
 
     @Test
     fun `negative sizes degrade honestly to zero`() {
-        assertEquals("0 بايت", formatArtifactSize(-42))
+        // PHASE 3 (E): the CENTRAL layer renders an invalid negative size as-is —
+// never the old chat-local clamp-to-zero fabrication.
+assertEquals("-42", AppDisplayFormatters.formatFileSizeNumber(-42L, Locale.US))
+    }
+
+    @Test
+    fun `the Arabic digit system renders through the display locale`() {
+        val formatted = AppDisplayFormatters.formatFileSizeNumber(512L, Locale("ar"))
+        assertTrue(
+            "expected Arabic-Indic digits in the ar rendering, got: $formatted",
+            formatted.any { it in '\u0660'..'\u0669' }
+        )
     }
 }

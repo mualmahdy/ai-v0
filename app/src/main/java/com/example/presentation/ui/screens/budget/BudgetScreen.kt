@@ -49,15 +49,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.presentation.ui.format.uiString
+import com.example.R
 import com.example.domain.core.budget.PricingEntry
 import com.example.infrastructure.persistence.dao.PeriodBalanceRow
+import com.example.presentation.ui.format.displayDateTime
+import com.example.presentation.ui.format.displayMicroCurrency
 import com.example.presentation.viewmodel.BudgetViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ============================================================================
@@ -115,12 +117,12 @@ fun BudgetScreen(
         item {
             Column(modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp)) {
                 Text(
-                    text = "الميزانية المحاسبية",
+                    text = stringResource(R.string.budget_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "سلطة الإنفاق الفعلية، فترات التخصيص، دفتر القيود، الحجوزات وتكلفة المزوّدين — من النظام المحاسبي مباشرة",
+                    text = stringResource(R.string.budget_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -148,14 +150,12 @@ fun BudgetScreen(
 
         // ---------- Period balances ----------
         item {
-            SectionTitle(text = "أرصدة فترات التخصيص (${periodBalances.size})")
+            SectionTitle(text = stringResource(R.string.budget_section_periods, periodBalances.size))
         }
         if (periodBalances.isEmpty()) {
             item {
                 HonestEmptyCard(
-                    text = "لا توجد فترات ميزانية بعد — تُنشأ الفترة المحاسبية عند تكوين سياسة ميزانية " +
-                        "حديثة من محرّر «تكوين الميزانية» أعلاه. محرر شاشة الحوكمة يعدّل التخصيص " +
-                        "القديم (legacy) فقط ولا ينشئ فترة محاسبية."
+                    text = stringResource(R.string.budget_periods_empty)
                 )
             }
         }
@@ -172,10 +172,10 @@ fun BudgetScreen(
         // ---------- Ledger (selected period) ----------
         if (state.selectedPeriodId != null) {
             item {
-                SectionTitle(text = "دفتر القيود — الفترة ${state.selectedPeriodId}")
+                SectionTitle(text = stringResource(R.string.budget_section_ledger, state.selectedPeriodId ?: ""))
             }
             if (ledgerEntries.isEmpty()) {
-                item { HonestEmptyCard(text = "لا قيود في هذه الفترة بعد — يُقيَّد الاستهلاك فعلياً عند تنفيذ الطلبات عبر بوابات الميزانية.") }
+                item { HonestEmptyCard(text = stringResource(R.string.budget_ledger_empty)) }
             } else {
                 item {
                     Card(
@@ -201,7 +201,7 @@ fun BudgetScreen(
                             if (ledgerEntries.size > 50) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "…و${ledgerEntries.size - 50} قيداً أقدم (سجل ملاحقة فقط)",
+                                    text = stringResource(R.string.budget_ledger_older, ledgerEntries.size - 50),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -213,10 +213,10 @@ fun BudgetScreen(
 
             // ---------- Holds (selected period) ----------
             item {
-                SectionTitle(text = "الحجوزات (${holds.size})")
+                SectionTitle(text = stringResource(R.string.budget_section_holds, holds.size))
             }
             if (holds.isEmpty()) {
-                item { HonestEmptyCard(text = "لا حجوزات نشطة في هذه الفترة — تُنشأ الحجوزات عند بدء تنفيذ يستهلك من الميزانية.") }
+                item { HonestEmptyCard(text = stringResource(R.string.budget_holds_empty)) }
             } else {
                 items(holds, key = { it.holdId }) { hold ->
                     HoldRow(hold = hold)
@@ -226,7 +226,7 @@ fun BudgetScreen(
 
         // ---------- STAGE 2: pricing management ----------
         item {
-            SectionTitle(text = "إدارة التسعير — أدلة مُدخلة يدوياً (${state.pricingEntries.size})")
+            SectionTitle(text = stringResource(R.string.budget_section_pricing, state.pricingEntries.size))
         }
         item {
             PricingManagementCard(
@@ -252,8 +252,7 @@ fun BudgetScreen(
         if (state.pricingEntries.isEmpty()) {
             item {
                 HonestEmptyCard(
-                    text = "لا أدلة تسعير بعد — التسعير مجهول (UNKNOWN) لكل المزوّدين: لا يُخترع سعر ولا يُفترض " +
-                        "مجاني، ولا يمكن إعمال سقف نقدي صارم قبل تسجيل تسعير موثّق."
+                    text = stringResource(R.string.budget_pricing_empty)
                 )
             }
         } else {
@@ -264,7 +263,7 @@ fun BudgetScreen(
 
         // ---------- STAGE 2C: FX rule management ----------
         item {
-            SectionTitle(text = "إدارة قواعد تحويل العملات (FX) — (${state.fxRules.size})")
+            SectionTitle(text = stringResource(R.string.budget_section_fx, state.fxRules.size))
         }
         item {
             FxManagementCard(
@@ -280,8 +279,7 @@ fun BudgetScreen(
                     modifier = Modifier.testTag("fx_empty_state")
                 ) {
                     HonestEmptyCard(
-                        text = "لا قواعد تحويل مسجّلة — التحويل بين العملات المختلفة يُرفض بأمانة " +
-                            "(لا يُفترض 1:1 أبداً)؛ سجّل قاعدة موثّقة لتمكين التحويل."
+                        text = stringResource(R.string.budget_fx_empty)
                     )
                 }
             }
@@ -293,7 +291,7 @@ fun BudgetScreen(
 
         // ---------- FIW Stage 3: entitlements management ----------
         item {
-            SectionTitle(text = "الاستحقاقات (الحصص والتجارب والأرصدة) — (${state.entitlements.size})")
+            SectionTitle(text = stringResource(R.string.budget_section_entitlements, state.entitlements.size))
         }
         item {
             EntitlementRegistrationCard(
@@ -312,8 +310,7 @@ fun BudgetScreen(
                     modifier = Modifier.testTag("entitlements_empty_state")
                 ) {
                     HonestEmptyCard(
-                        text = "لا استحقاقات مسجّلة — سجّل حصصك المجانية أو تجاربك أو أرصدتك " +
-                            "لتتبّع استهلاكها المتبقي بأمانة (كل إدخال يُوثّق بحالة تحقق «غير معروف»)."
+                        text = stringResource(R.string.budget_entitlements_empty)
                     )
                 }
             }
@@ -325,10 +322,10 @@ fun BudgetScreen(
 
         // ---------- Cost by provider ----------
         item {
-            SectionTitle(text = "التكلفة المحسوبة لكل مزوّد (${costByProvider.size})")
+            SectionTitle(text = stringResource(R.string.budget_section_cost_by_provider, costByProvider.size))
         }
         if (costByProvider.isEmpty()) {
-            item { HonestEmptyCard(text = "لا حسابات تكلفة بعد — تُحتسب التكلفة عبر سلسلة التسعير (المرحلة الثانية) عند تنفيذ طلبات فعلية.") }
+            item { HonestEmptyCard(text = stringResource(R.string.budget_cost_empty)) }
         } else {
             items(costByProvider, key = { it.providerId }) { row ->
                 ProviderCostCard(row = row)
@@ -340,32 +337,31 @@ fun BudgetScreen(
         // (dimKey, currency)-grouped, ACTUAL and ESTIMATED sums in
         // SEPARATE fields, UNKNOWN counted. Currencies never merge.
         item {
-            SectionTitle(text = "أبعاد التكلفة الفعلية (نطاق مساحة العمل)")
+            SectionTitle(text = stringResource(R.string.budget_section_cost_dims))
         }
         if (costDimensions.byModel.isEmpty() && costDimensions.byAgent.isEmpty() && costDimensions.byTask.isEmpty()) {
             item {
                 HonestEmptyCard(
-                    text = "لا قيود تكلفة فعلية معزوّة في هذه المساحة بعد — " +
-                        "تظهر الأبعاد (النموذج/الوكيل/المهمة) عند أول استخدام موثّق."
+                    text = stringResource(R.string.budget_cost_dims_empty)
                 )
             }
         } else {
             if (costDimensions.byModel.isNotEmpty()) {
-                item { DimensionSectionHeader("حسب النموذج") }
+                item { DimensionSectionHeader(stringResource(R.string.budget_dim_by_model)) }
                 items(costDimensions.byModel, key = { "m_${it.dimKey}_${it.currency}" }) { row ->
-                    CostDimensionCard(row = row, dimKind = "النموذج")
+                    CostDimensionCard(row = row, dimKind = stringResource(R.string.budget_dim_kind_model))
                 }
             }
             if (costDimensions.byAgent.isNotEmpty()) {
-                item { DimensionSectionHeader("حسب الوكيل") }
+                item { DimensionSectionHeader(stringResource(R.string.budget_dim_by_agent)) }
                 items(costDimensions.byAgent, key = { "a_${it.dimKey}_${it.currency}" }) { row ->
-                    CostDimensionCard(row = row, dimKind = "الوكيل")
+                    CostDimensionCard(row = row, dimKind = stringResource(R.string.budget_dim_kind_agent))
                 }
             }
             if (costDimensions.byTask.isNotEmpty()) {
-                item { DimensionSectionHeader("حسب المهمة") }
+                item { DimensionSectionHeader(stringResource(R.string.budget_dim_by_task)) }
                 items(costDimensions.byTask, key = { "t_${it.dimKey}_${it.currency}" }) { row ->
-                    CostDimensionCard(row = row, dimKind = "المهمة")
+                    CostDimensionCard(row = row, dimKind = stringResource(R.string.budget_dim_kind_task))
                 }
             }
         }
@@ -414,7 +410,8 @@ private fun AuthorityCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "سلطة الإنفاق الحالية" + (workspaceId?.let { " — $it" } ?: ""),
+                    text = workspaceId?.let { stringResource(R.string.budget_authority_title_ws, it) }
+                        ?: stringResource(R.string.budget_authority_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -426,13 +423,20 @@ private fun AuthorityCard(
                     val policy = authority.modernPolicy
                     val balance = authority.modernBalance
                     Text(
-                        text = "سياسة محاسبية حديثة تحكم التنفيذ: «${policy?.budgetName}» " +
-                            "(إصدار ${policy?.policyVersion}، عائلة ${policy?.policyFamilyId?.takeLast(8)})",
+                        text = stringResource(
+                            R.string.budget_authority_modern,
+                            policy?.budgetName ?: "—",
+                            policy?.policyVersion ?: "—",
+                            policy?.policyFamilyId?.takeLast(8) ?: "—"
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "الفترة: ${authority.modernPeriod?.let { formatDate(it.periodStartEpochMs) } ?: "—"} ← " +
-                            "${authority.modernPeriod?.let { formatDate(it.periodEndEpochMs) } ?: "—"}",
+                        text = stringResource(
+                            R.string.budget_authority_period,
+                            authority.modernPeriod?.let { displayDateTime(it.periodStartEpochMs) } ?: "—",
+                            authority.modernPeriod?.let { displayDateTime(it.periodEndEpochMs) } ?: "—"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -440,41 +444,39 @@ private fun AuthorityCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BalanceStat(
                             icon = Icons.Default.Savings,
-                            label = "السقف",
-                            value = microToText(balance?.limitMicroUnits ?: 0L, policy?.currency ?: "USD"),
+                            label = stringResource(R.string.budget_stat_limit),
+                            value = displayMicroCurrency(balance?.limitMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
                         BalanceStat(
                             icon = Icons.Default.Payments,
-                            label = "المرحّل",
-                            value = microToText(balance?.postedEffectsMicroUnits ?: 0L, policy?.currency ?: "USD"),
+                            label = stringResource(R.string.budget_stat_posted),
+                            value = displayMicroCurrency(balance?.postedEffectsMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
                         BalanceStat(
                             icon = Icons.Default.LockClock,
-                            label = "المحجوز",
-                            value = microToText(balance?.activeHoldRemainingMicroUnits ?: 0L, policy?.currency ?: "USD"),
+                            label = stringResource(R.string.budget_stat_holds),
+                            value = displayMicroCurrency(balance?.activeHoldRemainingMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
                         BalanceStat(
                             icon = Icons.Default.CheckCircle,
-                            label = "المتاح",
-                            value = microToText(balance?.availableMicroUnits ?: 0L, policy?.currency ?: "USD"),
+                            label = stringResource(R.string.budget_stat_available),
+                            value = displayMicroCurrency(balance?.availableMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f),
                             highlight = true
                         )
                     }
                     Text(
-                        text = "سلوك بلوغ السقف: ${policy?.overagePolicy ?: "—"}",
+                        text = stringResource(R.string.budget_authority_overage, policy?.overagePolicy ?: "—"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 com.example.application.budget.BudgetPolicyManagementService.WorkspaceBudgetAuthority.AuthorityKind.MODERN_PERIOD_ENDED -> {
                     Text(
-                        text = "انتهت الفترة المحاسبية للسياسة «${authority.modernPolicy?.budgetName}» — " +
-                            "الإنفاق مرفوض بأمان حتى فتح فترة جديدة من محرّر «تكوين الميزانية». " +
-                            "لا ارتداد صامت إلى التخصيص القديم (legacy).",
+                        text = stringResource(R.string.budget_authority_period_ended, authority.modernPolicy?.budgetName ?: "—"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -482,27 +484,28 @@ private fun AuthorityCard(
                 com.example.application.budget.BudgetPolicyManagementService.WorkspaceBudgetAuthority.AuthorityKind.LEGACY_ALLOCATION -> {
                     val alloc = authority.legacyAllocation
                     Text(
-                        text = "تخصيص قديم (legacy) يحكم التنفيذ — لم تُفعّل سياسة محاسبية حديثة بعد. " +
-                            "المخصص: ${alloc?.allocated?.amountMicro ?: "غير معروف"} micro. " +
-                            "سياسة الإنفاق: ${alloc?.policy?.primaryAction()?.name ?: "—"}.",
+                        text = stringResource(
+                            R.string.budget_authority_legacy,
+                            alloc?.allocated?.amountMicro?.toString() ?: stringResource(R.string.value_unknown),
+                            alloc?.policy?.primaryAction()?.name ?: "—"
+                        ),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "لتكوين سياسة محاسبية حديثة (فترات + حجوزات + دفتر قيود) استخدم المحرّر أدناه.",
+                        text = stringResource(R.string.budget_authority_legacy_hint),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 com.example.application.budget.BudgetPolicyManagementService.WorkspaceBudgetAuthority.AuthorityKind.NONE -> {
                     Text(
-                        text = "لا سلطة إنفاق مهيأة — التكاليف تُرصد فقط ولا يُرفض شيء. " +
-                            "هذا غياب صادق، وليس ميزانية غير محدودة ولا صفرية.",
+                        text = stringResource(R.string.budget_authority_none),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
                 null -> {
                     Text(
-                        text = "إدارة السياسات غير متاحة في هذا البناء — العرض للقراءة فقط.",
+                        text = stringResource(R.string.budget_authority_unavailable),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -510,10 +513,7 @@ private fun AuthorityCard(
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "ملاحظة أمانة (I-3): السقف النقدي يُفرض فقط عند معرفة التسعير؛ " +
-                    "التكاليف مجهولة التسعير تمضي بلا حجز وتُقيَّد فعلية عند التسوية. " +
-                    "(WS-A) وإذا كان التسعير بعملة غير عملة السياسة وجب وجود قاعدة تحويل مسجّلة — " +
-                    "بدونها لا يُنشأ حجز ولا يُفترض سعر 1:1، وتُسجّل التكلفة الفعلية كدليل غير محوّل.",
+                text = stringResource(R.string.budget_authority_honesty_note),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -542,13 +542,12 @@ private fun BudgetEditorCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "تكوين الميزانية (السياسة المحاسبية)",
+                text = stringResource(R.string.budget_editor_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "إنشاء أول سياسة، أو إصدار نسخة جديدة عند التعديل، أو فتح فترة جديدة بعد انتهاء الحالية. " +
-                    "المبلغ يُقرأ بكسور عشرية بدقة مطلقة (حتى 6 خانات) ويُحوّل إلى micro — لا قيم سالبة، ولا NaN/Infinity، ولا اقتطاع ثنائي.",
+                text = stringResource(R.string.budget_editor_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -557,8 +556,8 @@ private fun BudgetEditorCard(
                 OutlinedTextField(
                     value = amountInput,
                     onValueChange = { amountInput = it },
-                    label = { Text("سقف الفترة") },
-                    placeholder = { Text("مثال: 5.00") },
+                    label = { Text(stringResource(R.string.budget_editor_amount_label)) },
+                    placeholder = { Text(stringResource(R.string.budget_editor_amount_hint)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -567,7 +566,7 @@ private fun BudgetEditorCard(
                 OutlinedTextField(
                     value = currencyInput,
                     onValueChange = { currencyInput = it },
-                    label = { Text("العملة") },
+                    label = { Text(stringResource(R.string.budget_currency_label)) },
                     placeholder = { Text("USD") },
                     singleLine = true,
                     modifier = Modifier
@@ -577,15 +576,15 @@ private fun BudgetEditorCard(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "سلوك بلوغ السقف",
+                text = stringResource(R.string.budget_editor_overage_title),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    com.example.application.budget.BudgetLedgerService.OVERAGE_HARD_LIMIT to "حد صارم",
-                    com.example.application.budget.BudgetLedgerService.OVERAGE_SOFT_LIMIT to "حد مرن",
-                    com.example.application.budget.BudgetLedgerService.OVERAGE_REQUIRE_APPROVAL to "موافقة"
+                    com.example.application.budget.BudgetLedgerService.OVERAGE_HARD_LIMIT to stringResource(R.string.budget_overage_hard),
+                    com.example.application.budget.BudgetLedgerService.OVERAGE_SOFT_LIMIT to stringResource(R.string.budget_overage_soft),
+                    com.example.application.budget.BudgetLedgerService.OVERAGE_REQUIRE_APPROVAL to stringResource(R.string.budget_overage_approval)
                 ).forEach { (value, label) ->
                     FilterChip(
                         selected = overagePolicy == value,
@@ -599,7 +598,7 @@ private fun BudgetEditorCard(
             OutlinedTextField(
                 value = periodDaysInput,
                 onValueChange = { periodDaysInput = it },
-                label = { Text("طول الفترة (أيام)") },
+                label = { Text(stringResource(R.string.budget_editor_period_days)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -625,7 +624,7 @@ private fun BudgetEditorCard(
                 } else {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تكوين / تحديث الميزانية")
+                    Text(stringResource(R.string.budget_editor_save))
                 }
             }
             // STAGE 2B (WS-F): the editor's validation error channel —
@@ -633,7 +632,7 @@ private fun BudgetEditorCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("budget_editor_validation")
@@ -642,7 +641,8 @@ private fun BudgetEditorCard(
             state.managementMessage?.let {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = it,
+                    // PHASE 3 (closure wave): the bilingual UiText value.
+                    text = uiString(it),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -675,15 +675,12 @@ private fun PricingManagementCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "تسجيل تسعير مُدخل يدوياً (USER_CONFIG)",
+                text = stringResource(R.string.budget_pricing_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "أدخل الأسعار التي تحققت منها من نشرة أسعار مزوّدك — لكل مليون رمز. " +
-                    "الوسم USER_CONFIG يعني: مصدر بشري مُدخل يدوياً (وليس اكتشافاً من المزوّد، وليس تحققاً مستقلاً) — " +
-                    "كل تسعير يُسجَّل غير مُتحقق منه بشكل مستقل، ويُنسخ إلى فهرس الإصدارات المؤرّخ. " +
-                    "استخدم حقل «مرجع الدليل» لتوثيق ما تحققت منه (رابط/مستند).",
+                text = stringResource(R.string.budget_pricing_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -694,7 +691,7 @@ private fun PricingManagementCard(
                     providerInput = it
                     onCheck(providerInput, serviceInput, modelInput)
                 },
-                label = { Text("معرّف المزوّد") },
+                label = { Text(stringResource(R.string.budget_pricing_provider_label)) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -707,7 +704,7 @@ private fun PricingManagementCard(
                     serviceInput = it
                     onCheck(providerInput, serviceInput, modelInput)
                 },
-                label = { Text("معرّف الخدمة (مطلوب لتسعير نموذج)") },
+                label = { Text(stringResource(R.string.budget_pricing_service_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -718,7 +715,7 @@ private fun PricingManagementCard(
                     modelInput = it
                     onCheck(providerInput, serviceInput, modelInput)
                 },
-                label = { Text("معرّف النموذج (اختياري — يوسّع نطاق التسعير)") },
+                label = { Text(stringResource(R.string.budget_pricing_model_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -727,10 +724,13 @@ private fun PricingManagementCard(
             if (providerInput.isNotBlank()) {
                 Text(
                     text = when {
-                        resolution == null -> "التسعير الحالي: مجهول (UNKNOWN) — لا سعر معروف لهذه الهوية."
-                        resolution.isUnknown -> "التسعير الحالي: مجهول (UNKNOWN) — لا سعر معروف لهذه الهوية."
-                        else -> "التسعير الحالي: معروف من نطاق ${resolution.matchedScope}" +
-                            " (المصدر: ${resolution.resolvedEntry?.provenance ?: "—"})"
+                        resolution == null -> stringResource(R.string.budget_pricing_unknown)
+                        resolution.isUnknown -> stringResource(R.string.budget_pricing_unknown)
+                        else -> stringResource(
+                            R.string.budget_pricing_known,
+                            resolution.matchedScope ?: "—",
+                            resolution.resolvedEntry?.provenance ?: "—"
+                        )
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = when {
@@ -745,7 +745,7 @@ private fun PricingManagementCard(
                 OutlinedTextField(
                     value = inputPriceInput,
                     onValueChange = { inputPriceInput = it },
-                    label = { Text("دخل/مليون") },
+                    label = { Text(stringResource(R.string.budget_pricing_input_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -754,7 +754,7 @@ private fun PricingManagementCard(
                 OutlinedTextField(
                     value = outputPriceInput,
                     onValueChange = { outputPriceInput = it },
-                    label = { Text("خرج/مليون") },
+                    label = { Text(stringResource(R.string.budget_pricing_output_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -763,7 +763,7 @@ private fun PricingManagementCard(
                 OutlinedTextField(
                     value = currencyInput,
                     onValueChange = { currencyInput = it },
-                    label = { Text("العملة") },
+                    label = { Text(stringResource(R.string.budget_currency_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .width(88.dp)
@@ -774,7 +774,7 @@ private fun PricingManagementCard(
             OutlinedTextField(
                 value = evidenceInput,
                 onValueChange = { evidenceInput = it },
-                label = { Text("مرجع الدليل (اختياري — رابط نشرة الأسعار/مستند)") },
+                label = { Text(stringResource(R.string.budget_pricing_evidence_label)) },
                 placeholder = { Text("https://provider.example.com/pricing") },
                 singleLine = true,
                 modifier = Modifier
@@ -786,16 +786,19 @@ private fun PricingManagementCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("pricing_form_validation")
                 )
             }
-            if (state.managementMessage?.contains("إعادة مزامنة") == true) {
+            // PHASE 3 (closure wave): the recovery hint is keyed by MESSAGE
+            // IDENTITY (the Res key), never by matching localized text —
+            // the Arabic substring match could not survive translation.
+            if (state.managementMessage carriesResKey "budget_vm_pricing_registered_sync_failed") {
                 Spacer(modifier = Modifier.height(6.dp))
                 TextButton(onClick = onResync, modifier = Modifier.testTag("pricing_form_resync")) {
-                    Text("إعادة مزامنة الفهرس")
+                    Text(stringResource(R.string.budget_pricing_resync))
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -829,7 +832,7 @@ private fun PricingManagementCard(
                 } else {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تسجيل التسعير")
+                    Text(stringResource(R.string.budget_pricing_save))
                 }
             }
         }
@@ -870,18 +873,19 @@ private fun PricingEntryCard(entry: com.example.domain.core.budget.PricingEntry)
                 Text(
                     text = buildString {
                         entry.inputPricePerMillion?.let { price ->
-                            append("دخل ").append(microToText(price.amountMicro ?: 0L, price.currency)).append("/مليون • ")
+                            append(stringResource(R.string.budget_pricing_input_price_line, displayMicroCurrency(price.amountMicro, price.currency)))
                         }
                         entry.outputPricePerMillion?.let { price ->
-                            append("خرج ").append(microToText(price.amountMicro ?: 0L, price.currency)).append("/مليون")
+                            append(stringResource(R.string.budget_pricing_output_price_line, displayMicroCurrency(price.amountMicro, price.currency)))
                         }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "المصدر: ${entry.provenance} • من ${formatDate(entry.effectiveFromEpochMs)}" +
-                        (entry.effectiveToEpochMs?.let { " حتى ${formatDate(it)}" } ?: " (بلا نهاية)"),
+                    text = stringResource(R.string.budget_pricing_source_line, entry.provenance, displayDateTime(entry.effectiveFromEpochMs)) +
+                        (entry.effectiveToEpochMs?.let { stringResource(R.string.budget_until, displayDateTime(it)) }
+                            ?: stringResource(R.string.budget_no_end)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -899,7 +903,7 @@ private fun PricingEntryCard(entry: com.example.domain.core.budget.PricingEntry)
                 // the evidence reference (if recorded) is shown beneath it.
                 Text(
                     text = if (entry.provenance.startsWith("USER_CONFIG")) {
-                        "مُدخل يدوياً — غير مُتحقق بشكل مستقل"
+                        stringResource(R.string.budget_pricing_user_config_badge)
                     } else entry.provenance,
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
@@ -909,7 +913,7 @@ private fun PricingEntryCard(entry: com.example.domain.core.budget.PricingEntry)
     }
     if (entry.provenance.startsWith("USER_CONFIG") && entry.provenance.contains("|ref=")) {
         Text(
-            text = "مرجع الدليل: ${entry.provenance.substringAfter("|ref=")}",
+            text = stringResource(R.string.budget_pricing_evidence_ref, entry.provenance.substringAfter("|ref=")),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 28.dp)
@@ -944,16 +948,12 @@ private fun FxManagementCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "تسجيل قاعدة تحويل عملات (دليل تشغيلي)",
+                text = stringResource(R.string.budget_fx_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "المعدل يعني وحدات العملة الهدف لكل وحدة من عملة المصدر " +
-                    "(TARGET_UNITS_PER_SOURCE_UNIT) — القاعدة اتجاهية ولا تُستخدم عكسياً. " +
-                    "هذا تسجيل دليل تشغيلي يدوي وليس سعر صرف مُتحققاً بشكل مستقل، " +
-                    "والقواعد غير قابلة للتعديل بعد التسجيل: التصحيح قاعدة جديدة بنافذة سارية موثّقة. " +
-                    "بدون قاعدة سارية لا يُفترض 1:1 أبداً — التحويل يُرفض بأمانة.",
+                text = stringResource(R.string.budget_fx_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("fx_form_honesty_note")
@@ -963,7 +963,7 @@ private fun FxManagementCard(
                 OutlinedTextField(
                     value = fromInput,
                     onValueChange = { fromInput = it },
-                    label = { Text("من عملة") },
+                    label = { Text(stringResource(R.string.budget_fx_from_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -972,7 +972,7 @@ private fun FxManagementCard(
                 OutlinedTextField(
                     value = toInput,
                     onValueChange = { toInput = it },
-                    label = { Text("إلى عملة") },
+                    label = { Text(stringResource(R.string.budget_fx_to_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -981,7 +981,7 @@ private fun FxManagementCard(
                 OutlinedTextField(
                     value = rateInput,
                     onValueChange = { rateInput = it },
-                    label = { Text("المعدل") },
+                    label = { Text(stringResource(R.string.budget_fx_rate_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -993,7 +993,7 @@ private fun FxManagementCard(
                 OutlinedTextField(
                     value = fromEpochInput,
                     onValueChange = { fromEpochInput = it },
-                    label = { Text("يبدأ (Unix ms — فارغ = الآن)") },
+                    label = { Text(stringResource(R.string.budget_fx_from_epoch_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -1002,7 +1002,7 @@ private fun FxManagementCard(
                 OutlinedTextField(
                     value = untilEpochInput,
                     onValueChange = { untilEpochInput = it },
-                    label = { Text("ينتهي (فارغ = مفتوح)") },
+                    label = { Text(stringResource(R.string.budget_fx_until_epoch_label)) },
                     singleLine = true,
                     modifier = Modifier
                         .weight(1f)
@@ -1013,7 +1013,7 @@ private fun FxManagementCard(
             OutlinedTextField(
                 value = authorityInput,
                 onValueChange = { authorityInput = it },
-                label = { Text("مصدر الدليل (مثال: operator أو رابط نشرة رسمية)") },
+                label = { Text(stringResource(R.string.budget_fx_authority_label)) },
                 placeholder = { Text("operator") },
                 singleLine = true,
                 modifier = Modifier
@@ -1023,17 +1023,22 @@ private fun FxManagementCard(
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("fx_form_validation")
                 )
             }
             state.managementMessage?.let { message ->
-                if (message.contains("قاعدة تحويل")) {
+                // PHASE 3 (closure wave): the FX-rule outcome card keys on
+                // MESSAGE IDENTITY (the Res keys), never localized text.
+                val isFxOutcome = message carriesResKey "budget_vm_fx_registered" ||
+                    message carriesResKey "budget_vm_fx_replayed" ||
+                    message carriesResKey "budget_vm_fx_rejected"
+                if (isFxOutcome) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = message,
+                        text = uiString(message),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.testTag("fx_form_message")
@@ -1067,7 +1072,7 @@ private fun FxManagementCard(
                 } else {
                     Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("تسجيل القاعدة")
+                    Text(stringResource(R.string.budget_fx_save))
                 }
             }
         }
@@ -1104,13 +1109,14 @@ private fun FxRuleCard(rule: com.example.application.budget.FxRuleManagementServ
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "سارية من ${formatDate(rule.effectiveFromEpochMs)}" +
-                        (rule.effectiveUntilEpochMs?.let { " حتى ${formatDate(it)}" } ?: " (مفتوحة)"),
+                    text = stringResource(R.string.budget_fx_effective_from, displayDateTime(rule.effectiveFromEpochMs)) +
+                        (rule.effectiveUntilEpochMs?.let { stringResource(R.string.budget_until, displayDateTime(it)) }
+                            ?: stringResource(R.string.budget_fx_open_ended_suffix)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "الدليل: ${rule.sourceAuthority} • ${rule.rateDirection} • ${rule.roundingPolicy}",
+                    text = stringResource(R.string.budget_fx_evidence_line, rule.sourceAuthority, rule.rateDirection, rule.roundingPolicy),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1126,10 +1132,10 @@ private fun FxRuleCard(rule: com.example.application.budget.FxRuleManagementServ
             ) {
                 Text(
                     text = when (rule.applicability) {
-                        com.example.application.budget.FxRuleManagementService.RuleApplicability.ACTIVE_NOW -> "سارية الآن"
-                        com.example.application.budget.FxRuleManagementService.RuleApplicability.OPEN_ENDED_ACTIVE -> "سارية (مفتوحة)"
-                        com.example.application.budget.FxRuleManagementService.RuleApplicability.NOT_YET_EFFECTIVE -> "لم تبدأ بعد"
-                        com.example.application.budget.FxRuleManagementService.RuleApplicability.EXPIRED -> "منتهية"
+                        com.example.application.budget.FxRuleManagementService.RuleApplicability.ACTIVE_NOW -> stringResource(R.string.budget_fx_applicability_active)
+                        com.example.application.budget.FxRuleManagementService.RuleApplicability.OPEN_ENDED_ACTIVE -> stringResource(R.string.budget_fx_applicability_open)
+                        com.example.application.budget.FxRuleManagementService.RuleApplicability.NOT_YET_EFFECTIVE -> stringResource(R.string.budget_fx_applicability_not_yet)
+                        com.example.application.budget.FxRuleManagementService.RuleApplicability.EXPIRED -> stringResource(R.string.budget_fx_applicability_expired)
                     },
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier
@@ -1172,16 +1178,6 @@ private fun HonestEmptyCard(text: String) {
         )
     }
 }
-
-/** Micro units (the ledger's fixed-point domain) → a readable money string. */
-private fun microToText(micro: Long, currency: String): String {
-    val whole = micro / 1_000_000
-    val fraction = ((micro % 1_000_000).toDouble().let { if (it < 0) -it else it } / 10_000).toInt()
-    return "%s %d.%02d".format(currency, whole, fraction)
-}
-
-private fun formatDate(epochMs: Long): String =
-    SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(Date(epochMs))
 
 @Composable
 private fun PeriodBalanceCard(
@@ -1230,7 +1226,7 @@ private fun PeriodBalanceCard(
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
                     ) {
                         Text(
-                            text = "المعروضة",
+                            text = stringResource(R.string.budget_period_selected_badge),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1240,10 +1236,10 @@ private fun PeriodBalanceCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "الفترة: ${formatDate(row.periodStartEpochMs)} ← ${formatDate(row.periodEndEpochMs)}" +
+                text = stringResource(R.string.budget_period_window, displayDateTime(row.periodStartEpochMs), displayDateTime(row.periodEndEpochMs)) +
                     // STAGE 2B (WS-E): the scope of every displayed period is
                     // distinguishable (workspace id when the row carries it).
-                    (row.scopePlatformObjectId?.let { " • نطاق: $it" } ?: ""),
+                    (row.scopePlatformObjectId?.let { stringResource(R.string.budget_period_scope, it) } ?: ""),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1251,26 +1247,26 @@ private fun PeriodBalanceCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BalanceStat(
                     icon = Icons.Default.Savings,
-                    label = "السقف",
-                    value = microToText(row.limitMicroUnits, "و.ن"),
+                    label = stringResource(R.string.budget_stat_limit),
+                    value = displayMicroCurrency(row.limitMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
                 BalanceStat(
                     icon = Icons.Default.Payments,
-                    label = "المرحّل",
-                    value = microToText(row.postedEffectsMicroUnits, "و.ن"),
+                    label = stringResource(R.string.budget_stat_posted),
+                    value = displayMicroCurrency(row.postedEffectsMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
                 BalanceStat(
                     icon = Icons.Default.LockClock,
-                    label = "المحجوز",
-                    value = microToText(row.remainingHoldMicroUnits, "و.ن"),
+                    label = stringResource(R.string.budget_stat_holds),
+                    value = displayMicroCurrency(row.remainingHoldMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
                 BalanceStat(
                     icon = Icons.Default.CheckCircle,
-                    label = "المتاح",
-                    value = microToText(row.availableMicroUnits(), "و.ن"),
+                    label = stringResource(R.string.budget_stat_available),
+                    value = displayMicroCurrency(row.availableMicroUnits(), stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f),
                     highlight = true
                 )
@@ -1293,17 +1289,17 @@ private fun PeriodLifecycleBadge(
 ) {
     val (label, color) = when (lifecycle) {
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.ACTIVE ->
-            "نشطة" to MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            stringResource(R.string.budget_lifecycle_active) to MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.ENDED ->
-            "منتهية" to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            stringResource(R.string.budget_lifecycle_ended) to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.ENDED_WITH_OUTSTANDING_HOLDS ->
-            "منتهية — حجوزات قائمة" to MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+            stringResource(R.string.budget_lifecycle_ended_with_holds) to MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.SUPERSEDED ->
-            "مُستبدلة بإصدار أحدث" to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            stringResource(R.string.budget_lifecycle_superseded) to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.SUPERSEDED_WITH_OUTSTANDING_HOLDS ->
-            "مُستبدلة — حجوزات قائمة" to MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+            stringResource(R.string.budget_lifecycle_superseded_with_holds) to MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
         com.example.application.budget.BudgetDashboardService.PeriodLifecycle.CLOSED ->
-            "مغلقة" to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            stringResource(R.string.budget_lifecycle_closed) to MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
     }
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -1323,13 +1319,13 @@ private fun UtilizationLine(postedToLimit: Float, holdsToLimit: Float) {
     val postedPct = if (postedToLimit.isNaN()) null else (postedToLimit * 100).toInt()
     val holdsPct = if (holdsToLimit.isNaN()) null else (holdsToLimit * 100).toInt()
     val text = when {
-        postedPct == null && holdsPct == null -> "استخدام: مراقبة بلا سقف"
+        postedPct == null && holdsPct == null -> stringResource(R.string.budget_utilization_no_limit)
         else -> buildString {
-            append("استخدام: ")
+            append(stringResource(R.string.budget_utilization_prefix))
             append(postedPct?.let { "$it%" } ?: "—")
-            append(" مرحّل • ")
+            append(stringResource(R.string.budget_utilization_posted))
             append(holdsPct?.let { "$it%" } ?: "—")
-            append(" محجوز")
+            append(stringResource(R.string.budget_utilization_holds))
         }
     }
     val warning = (postedPct ?: 0) >= 80 || (holdsPct ?: 0) >= 80
@@ -1386,11 +1382,11 @@ private fun BalanceStat(
 @Composable
 private fun LedgerEntryRow(entry: com.example.infrastructure.persistence.entities.BudgetLedgerEntryEntity) {
     val (typeLabel, typeColor) = when (entry.entryType) {
-        "SETTLE" -> "تسوية" to MaterialTheme.colorScheme.primary
-        "RELEASE" -> "تحرير" to MaterialTheme.colorScheme.tertiary
-        "CONSUMPTION" -> "استهلاك" to MaterialTheme.colorScheme.secondary
-        "REVERSAL" -> "قيد عكسي" to MaterialTheme.colorScheme.error
-        "ADJUSTMENT" -> "تسوية يدوية" to Color(0xFFF59E0B)
+        "SETTLE" -> stringResource(R.string.budget_entry_settle) to MaterialTheme.colorScheme.primary
+        "RELEASE" -> stringResource(R.string.budget_entry_release) to MaterialTheme.colorScheme.tertiary
+        "CONSUMPTION" -> stringResource(R.string.budget_entry_consumption) to MaterialTheme.colorScheme.secondary
+        "REVERSAL" -> stringResource(R.string.budget_entry_reversal) to MaterialTheme.colorScheme.error
+        "ADJUSTMENT" -> stringResource(R.string.budget_entry_adjustment) to Color(0xFFF59E0B)
         else -> entry.entryType to MaterialTheme.colorScheme.outline
     }
     Row(
@@ -1408,13 +1404,13 @@ private fun LedgerEntryRow(entry: com.example.infrastructure.persistence.entitie
                 color = typeColor
             )
             Text(
-                text = "${formatDate(entry.entryTimestampEpochMs)} • الأساس: ${entry.entryBasis} • ${entry.currency}",
+                text = stringResource(R.string.budget_entry_meta, displayDateTime(entry.entryTimestampEpochMs), entry.entryBasis, entry.currency),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
         Text(
-            text = microToText(entry.availableEffectMicroUnits, entry.currency),
+            text = displayMicroCurrency(entry.availableEffectMicroUnits, entry.currency),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = if (entry.availableEffectMicroUnits >= 0) MaterialTheme.colorScheme.onSurface
@@ -1426,11 +1422,11 @@ private fun LedgerEntryRow(entry: com.example.infrastructure.persistence.entitie
 @Composable
 private fun HoldRow(hold: com.example.infrastructure.persistence.entities.BudgetHoldEntity) {
     val (statusLabel, statusColor) = when (hold.status) {
-        "ACTIVE" -> "نشط" to MaterialTheme.colorScheme.primary
-        "SETTLED" -> "مُسوّى" to MaterialTheme.colorScheme.tertiary
-        "PARTIALLY_SETTLED" -> "مُسوّى جزئياً" to Color(0xFFF59E0B)
-        "RELEASED" -> "محرَّر" to MaterialTheme.colorScheme.outline
-        "EXPIRED" -> "منتهٍ" to MaterialTheme.colorScheme.outline
+        "ACTIVE" -> stringResource(R.string.budget_hold_active) to MaterialTheme.colorScheme.primary
+        "SETTLED" -> stringResource(R.string.budget_hold_settled) to MaterialTheme.colorScheme.tertiary
+        "PARTIALLY_SETTLED" -> stringResource(R.string.budget_hold_partially_settled) to Color(0xFFF59E0B)
+        "RELEASED" -> stringResource(R.string.budget_hold_released) to MaterialTheme.colorScheme.outline
+        "EXPIRED" -> stringResource(R.string.budget_hold_expired) to MaterialTheme.colorScheme.outline
         else -> hold.status to MaterialTheme.colorScheme.outline
     }
     Card(
@@ -1456,15 +1452,15 @@ private fun HoldRow(hold: com.example.infrastructure.persistence.entities.Budget
             Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = hold.reason ?: "حجز ${hold.holdId.takeLast(8)}",
+                    text = hold.reason ?: stringResource(R.string.budget_hold_default_reason, hold.holdId.takeLast(8)),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
                 Text(
                     text = buildString {
-                        append(formatDate(hold.createdAtEpochMs))
-                        hold.expiresAtEpochMs?.let { append(" • ينتهي: ${formatDate(it)}") }
+                        append(displayDateTime(hold.createdAtEpochMs))
+                        hold.expiresAtEpochMs?.let { append(stringResource(R.string.budget_hold_expires, displayDateTime(it))) }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1472,7 +1468,7 @@ private fun HoldRow(hold: com.example.infrastructure.persistence.entities.Budget
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = microToText(hold.holdAmountMicroUnits, hold.currency),
+                    text = displayMicroCurrency(hold.holdAmountMicroUnits, hold.currency),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -1533,7 +1529,7 @@ private fun CostDimensionCard(
                 // The currency label rides the amount — currencies never
                 // merge across rows (each row is ONE currency's aggregate).
                 Text(
-                    text = microToText(row.knownCostMicro, row.currency),
+                    text = displayMicroCurrency(row.knownCostMicro, row.currency),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -1541,21 +1537,24 @@ private fun CostDimensionCard(
             }
             if (row.estimatedCostMicro > 0) {
                 Text(
-                    text = "تقديري منفصل: ${microToText(row.estimatedCostMicro, row.currency)} " +
-                        "(${row.estimatedEntries} قيداً تقديرياً) — غير مُدمج في الرقم الفعلي أعلاه.",
+                    text = stringResource(
+                        R.string.budget_dim_estimated,
+                        displayMicroCurrency(row.estimatedCostMicro, row.currency),
+                        row.estimatedEntries
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary
                 )
             }
             if (row.unknownEntries > 0) {
                 Text(
-                    text = "${row.unknownEntries} قيداً بتكلفة غير معروفة — غير محسوبة لأنها غير مسجلة فعلياً.",
+                    text = stringResource(R.string.budget_dim_unknown, row.unknownEntries),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Text(
-                text = "${row.entries} قيداً · ${row.tokens} رمزاً",
+                text = stringResource(R.string.budget_dim_counts, row.entries, row.tokens),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1593,13 +1592,13 @@ private fun ProviderCostCard(row: com.example.infrastructure.persistence.dao.Pro
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${row.calculationCount} عملية احتساب عبر سلسلة التسعير",
+                    text = stringResource(R.string.budget_provider_calc_count, row.calculationCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             Text(
-                text = microToText(row.calculatedCostMicroUnits, "و.ن"),
+                text = displayMicroCurrency(row.calculatedCostMicroUnits, stringResource(R.string.budget_micro_unit)),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -1649,14 +1648,12 @@ private fun EntitlementRegistrationCard(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
-                text = "تسجيل استحقاق (حصة/تجربة/رصيد)",
+                text = stringResource(R.string.budget_entitlement_title),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "هذا تسجيل تشغيلي يدوي لحالة التحقق «غير معروف» — ليس دليلاً من المزود. " +
-                    "الاستهلاك الفعلي يُحتسب من سجلات الاستخدام المسجلة فقط؛ المتبقي المعروض هو " +
-                    "الحد ناقص كل الاستهلاك المسجّل (الحد المحافظ). لا يُستهلك شيء تلقائياً من مجرد التسجيل.",
+                text = stringResource(R.string.budget_entitlement_hint),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("entitlement_form_honesty_note")
@@ -1666,14 +1663,14 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = providerInput,
                     onValueChange = { providerInput = it },
-                    label = { Text("معرّف المزود *") },
+                    label = { Text(stringResource(R.string.budget_entitlement_provider_label)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("entitlement_provider_input")
                 )
                 OutlinedTextField(
                     value = scopeInput,
                     onValueChange = { scopeInput = it },
-                    label = { Text("نطاق التطبيق (معرّف النموذج) *") },
+                    label = { Text(stringResource(R.string.budget_entitlement_scope_label)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("entitlement_scope_input")
                 )
@@ -1696,7 +1693,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = quantityInput,
                     onValueChange = { quantityInput = it },
-                    label = { Text("حد الكمية (QUANTITY_LIMIT)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_quantity_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_QUANTITY_LIMIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_quantity_input")
@@ -1704,7 +1701,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = unitInput,
                     onValueChange = { unitInput = it },
-                    label = { Text("الوحدة (مثال: tokens)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_unit_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_QUANTITY_LIMIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_unit_input")
@@ -1715,7 +1712,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = monetaryInput,
                     onValueChange = { monetaryInput = it },
-                    label = { Text("الحد المالي (MONETARY_CREDIT)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_monetary_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_MONETARY_CREDIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_monetary_input")
@@ -1723,7 +1720,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = currencyInput,
                     onValueChange = { currencyInput = it },
-                    label = { Text("العملة (USD)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_currency_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_MONETARY_CREDIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_currency_input")
@@ -1734,7 +1731,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = creditInput,
                     onValueChange = { creditInput = it },
-                    label = { Text("حد الرصيد (PROVIDER_CREDIT)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_credit_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_PROVIDER_CREDIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_credit_input")
@@ -1742,7 +1739,7 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = creditUnitInput,
                     onValueChange = { creditUnitInput = it },
-                    label = { Text("وحدة الرصيد") },
+                    label = { Text(stringResource(R.string.budget_entitlement_credit_unit_label)) },
                     singleLine = true,
                     enabled = valueKindInput == com.example.application.budget.EntitlementService.VALUE_PROVIDER_CREDIT,
                     modifier = Modifier.weight(1f).testTag("entitlement_credit_unit_input")
@@ -1753,14 +1750,14 @@ private fun EntitlementRegistrationCard(
                 OutlinedTextField(
                     value = startsAtInput,
                     onValueChange = { startsAtInput = it },
-                    label = { Text("بداية السريان (Unix ms)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_starts_label)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("entitlement_starts_input")
                 )
                 OutlinedTextField(
                     value = expiresAtInput,
                     onValueChange = { expiresAtInput = it },
-                    label = { Text("الانتهاء (Unix ms — فارغ = مفتوح)") },
+                    label = { Text(stringResource(R.string.budget_entitlement_expires_label)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f).testTag("entitlement_expires_input")
                 )
@@ -1769,14 +1766,14 @@ private fun EntitlementRegistrationCard(
             OutlinedTextField(
                 value = resetPolicyInput,
                 onValueChange = { resetPolicyInput = it },
-                label = { Text("سياسة إعادة التعيين (مثال: MONTHLY/DAILY — توثيقية)") },
+                label = { Text(stringResource(R.string.budget_entitlement_reset_label)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("entitlement_reset_input")
             )
             state.inputError?.let { error ->
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = error,
+                    text = uiString(error),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.testTag("entitlement_input_error")
@@ -1795,24 +1792,41 @@ private fun EntitlementRegistrationCard(
                 enabled = !state.isSavingEntitlement && providerInput.isNotBlank() && scopeInput.isNotBlank(),
                 modifier = Modifier.testTag("entitlement_register_button")
             ) {
-                Text(if (state.isSavingEntitlement) "جارٍ التسجيل…" else "تسجيل الاستحقاق")
+                Text(if (state.isSavingEntitlement) stringResource(R.string.budget_entitlement_saving) else stringResource(R.string.budget_entitlement_save))
             }
         }
     }
+}
+
+/**
+ * The entitlement-type label map — the KNOWN protocol codes resolve through
+ * the wave-3 resources (AR/EN); an UNRECOGNIZED code passes through honestly
+ * (D-16: unknown protocol values are never masked behind a generic label).
+ */
+@Composable
+private fun entitlementTypeLabel(type: String): String = when (type) {
+    "FREE_QUOTA" -> stringResource(R.string.budget_ent_type_free_quota)
+    "TRIAL" -> stringResource(R.string.budget_ent_type_trial)
+    "PROMOTIONAL_CREDIT" -> stringResource(R.string.budget_ent_type_promo_credit)
+    "INCLUDED_SUBSCRIPTION_USAGE" -> stringResource(R.string.budget_ent_type_included)
+    "PROVIDER_CREDIT" -> stringResource(R.string.budget_ent_type_provider_credit)
+    "LOCAL_USAGE" -> stringResource(R.string.budget_ent_type_local)
+    "PAID_USAGE" -> stringResource(R.string.budget_ent_type_paid)
+    "UNKNOWN" -> stringResource(R.string.budget_ent_type_unknown)
+    else -> type
 }
 
 @Composable
 private fun EntitlementTypeDropdown(selected: String, onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val types = com.example.application.budget.EntitlementManagementService.ENTITLEMENT_TYPES
-    val label = types.firstOrNull { it.first == selected }?.second ?: selected
     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.testTag("entitlement_type_dropdown")) {
-        Text("النوع: $label")
+        Text(stringResource(R.string.budget_entitlement_type, entitlementTypeLabel(selected)))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        types.forEach { (value, name) ->
+        types.forEach { (value, _) ->
             DropdownMenuItem(
-                text = { Text(name) },
+                text = { Text(entitlementTypeLabel(value)) },
                 onClick = {
                     onSelect(value)
                     expanded = false
@@ -1827,7 +1841,7 @@ private fun EntitlementValueKindDropdown(selected: String, onSelect: (String) ->
     var expanded by remember { mutableStateOf(false) }
     val kinds = com.example.application.budget.EntitlementManagementService.VALUE_KINDS
     OutlinedButton(onClick = { expanded = true }, modifier = Modifier.testTag("entitlement_valuekind_dropdown")) {
-        Text("شكل القيمة: $selected")
+        Text(stringResource(R.string.budget_entitlement_value_kind, selected))
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         kinds.forEach { value ->
@@ -1846,9 +1860,7 @@ private fun EntitlementValueKindDropdown(selected: String, onSelect: (String) ->
 private fun EntitlementCard(
     entitlement: com.example.application.budget.EntitlementManagementService.EntitlementView
 ) {
-    val types = com.example.application.budget.EntitlementManagementService.ENTITLEMENT_TYPES
-    val typeLabel = types.firstOrNull { it.first == entitlement.entitlementType }?.second
-        ?: entitlement.entitlementType
+    val typeLabel = entitlementTypeLabel(entitlement.entitlementType)
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1872,7 +1884,7 @@ private fun EntitlementCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "النطاق: ${entitlement.applicabilityScopeId}",
+                        text = stringResource(R.string.budget_entitlement_scope, entitlement.applicabilityScopeId),
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1880,7 +1892,7 @@ private fun EntitlementCard(
                     )
                 }
                 Text(
-                    text = if (entitlement.isWindowActive) "ساري" else "خارج النافذة",
+                    text = if (entitlement.isWindowActive) stringResource(R.string.budget_entitlement_active) else stringResource(R.string.budget_entitlement_out_of_window),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (entitlement.isWindowActive) MaterialTheme.colorScheme.primary
@@ -1890,15 +1902,15 @@ private fun EntitlementCard(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = buildString {
-                    append("المتبقي: ${entitlement.remainingLabel}")
-                    append("  •  الاستهلاك المسجّل: ${entitlement.consumptionCount}")
+                    append(stringResource(R.string.budget_entitlement_remaining, entitlement.remainingLabel))
+                    append(stringResource(R.string.budget_entitlement_consumption, entitlement.consumptionCount))
                 },
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
                 text = buildString {
-                    append("شكل القيمة: ${entitlement.valueKind}")
-                    entitlement.resetPolicy?.let { append("  •  إعادة التعيين: $it") }
+                    append(stringResource(R.string.budget_entitlement_value_kind, entitlement.valueKind))
+                    entitlement.resetPolicy?.let { append(stringResource(R.string.budget_entitlement_reset, it)) }
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1906,8 +1918,11 @@ private fun EntitlementCard(
             // The honest verification line — a user-registered record is
             // NEVER provider evidence.
             Text(
-                text = "التحقق: ${if (entitlement.verificationStatus == "VERIFIED") "مُتحقق" else "غير معروف (إدخال تشغيلي)"}" +
-                    if (!entitlement.isWindowActive) " — انتهت نافذة السريان" else "",
+                text = stringResource(
+                    R.string.budget_entitlement_verification,
+                    if (entitlement.verificationStatus == "VERIFIED") stringResource(R.string.budget_entitlement_verified)
+                    else stringResource(R.string.budget_entitlement_unverified)
+                ) + if (!entitlement.isWindowActive) stringResource(R.string.budget_entitlement_window_ended_suffix) else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (entitlement.isWindowActive) MaterialTheme.colorScheme.onSurfaceVariant
                 else MaterialTheme.colorScheme.error,
@@ -1916,3 +1931,16 @@ private fun EntitlementCard(
         }
     }
 }
+
+/**
+ * PHASE 3 (closure wave): does this UiText carry the given Res key at its
+ * top level or inside a Joined composition? (The recovery hint's identity
+ * check — replaces the old Arabic substring match.)
+ */
+private infix fun com.example.presentation.state.UiText?.carriesResKey(key: String): Boolean =
+    when (this) {
+        is com.example.presentation.state.UiText.Res -> this.key == key
+        is com.example.presentation.state.UiText.Joined ->
+            this.parts.any { it carriesResKey key }
+        else -> false
+    }

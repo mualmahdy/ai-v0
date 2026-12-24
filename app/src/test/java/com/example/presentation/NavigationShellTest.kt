@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.example.R
 import com.example.presentation.di.ActivityViewModelFactory
 import com.example.presentation.di.AgentsViewModelFactory
 import com.example.presentation.di.AppContainer
@@ -159,7 +160,21 @@ class NavigationShellTest {
 
     @After
     fun tearDown() {
-        createdViewModels.forEach { it.viewModelScope.cancel() }
+        // VM-scope JOIN hardening (the NAV-01 UncaughtExceptionsBeforeTest
+        // closure): cancelling a VM scope is ASYNCHRONOUS — an in-flight
+        // ActivityViewModel Room observer on the query executor can complete
+        // AFTER the DB close with a NON-cancellation exception (the closed
+        // connection pool), surfacing uncaught and getting re-attributed by
+        // kotlinx-coroutines-test to whichever test runs next (CI's
+        // NavigationShellTest > NAV-01 case). Joining every VM scope's Job
+        // BEFORE the container/DB teardown makes that window deterministic —
+        // the same join-the-scope-before-close discipline the container
+        // teardown below already applies to applicationScope.
+        runCatching {
+            val vmJobs = createdViewModels.map { it.viewModelScope.coroutineContext[Job] }
+            createdViewModels.forEach { it.viewModelScope.cancel() }
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         // CROSS-TEST ISOLATION (the documented process-death pattern):
         // AppDatabase.getInstance is a JVM-level singleton that OUTLIVES each
         // Robolectric test environment. Without closing the shared DB and
@@ -760,15 +775,33 @@ class NavigationShellTest {
             composeRule.onAllNodesWithTag("btn_delete_doc_$docId").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("btn_delete_doc_$docId").performScrollTo().performClick()
+        // R-L4 (Phase 3, wave 4): the delete-document dialog's title moved
+        // from the inline Arabic literal to the know_delete_doc_title
+        // resource — which resolves ENGLISH under this suite's en-US test
+        // locale (values-en), so the test must locate the SAME real node
+        // through the SAME resource the dialog renders (the R-L4 precedent
+        // NAV-08 already applies to action_cancel below). The journey and
+        // assertion strength are unchanged: the node must exist, and after
+        // cancel it must be gone — no timeout-arithmetic or assertion
+        // weakening, only the honest resource-read of the rendered text.
+        val deleteDocTitle = composeRule.activity.getString(R.string.know_delete_doc_title)
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(deleteDocTitle).fetchSemanticsNodes().isNotEmpty()
         }
         // THE CONTRACT (degree 1 of the back ladder): the layer's own
-        // dismiss affordance («إلغاء") closes the DIALOG alone — the
-        // underlying destination is not popped and not replaced.
-        composeRule.onNodeWithText("إلغاء").performClick()
+        // dismiss affordance (the localized action_cancel — «إلغاء» /
+        // «Cancel») closes the DIALOG alone — the underlying destination
+        // is not popped and not replaced. R-L4 (Phase 3, wave 1): the
+        // shared ConfirmDialog's cancel label moved from the inline
+        // literal to the action_cancel resource, so the test locates the
+        // SAME real affordance through the SAME resource the dialog
+        // renders — no assertion weakened (the node must still exist
+        // and clicking it must still close the dialog).
+        composeRule.onNodeWithText(
+            composeRule.activity.getString(R.string.action_cancel)
+        ).performClick()
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("حذف المستند").fetchSemanticsNodes().isEmpty()
+            composeRule.onAllNodesWithText(deleteDocTitle).fetchSemanticsNodes().isEmpty()
         }
         awaitScreen("screen_knowledge_rag")
         assertScreenAbsent("home_screen")

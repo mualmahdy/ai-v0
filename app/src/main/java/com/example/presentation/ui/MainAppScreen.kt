@@ -75,6 +75,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.domain.core.resource.ResourceLifecycleState
 import com.example.domain.core.ui.NavigationMode
 import com.example.domain.core.ui.NavigationSettings
+import com.example.presentation.ui.format.uiString
+import com.example.presentation.ui.format.uiStringDecoded
 import com.example.presentation.ui.components.DiagnosticBanner
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -126,6 +128,12 @@ import com.example.presentation.viewmodel.MainViewModel
  *     surface;
  *   - Global diagnostic banner + snackbar error surfaces in ONE place,
  *     each fed from its owning feature's own channel.
+ *
+ * PHASE 3 (D-12/D-16, wave 1): every shell-owned literal reads from the
+ * resources now (strings_phase3 — full AR/EN parity) so the shell renders
+ * completely in the effective UI language; string-bearing state that
+ * OTHER features own (error/banners messages) stays with its owner and
+ * extracts in its own wave.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -222,6 +230,17 @@ fun MainAppScreen(
      */
     navigationSettings: NavigationSettings = NavigationSettings.DEFAULT,
     onNavigationSettingsChange: (NavigationSettings) -> Unit = {},
+    /**
+     * PHASE 3 (D-16 / OD-05): the app language POLICY (value + lambda —
+     * the exact value+lambda ownership split of themeMode and the
+     * navigation policy: the Activity owns the process-owned store AND
+     * the per-API application controller; the Settings language category
+     * reads and writes the policy only). Defaults keep every pre-existing
+     * caller compiling (SYSTEM is the honest default policy).
+     */
+    appLanguagePreference: com.example.domain.core.ui.AppLanguagePreference =
+        com.example.domain.core.ui.AppLanguagePreference.SYSTEM,
+    onAppLanguagePreference: (com.example.domain.core.ui.AppLanguagePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -283,9 +302,13 @@ fun MainAppScreen(
     // ADR-6 SLICE 2: the studio feature's honest error channel (agent-mode
     // gating, session create/open failures, execution errors) — surfaced
     // with the same global snackbar, dismissed from its own state.
+    // PHASE 3 (D-16, Wave 2): the studio feature's messages are resource-
+    // keyed [UiText] — resolved at DISPLAY against the effective locale
+    // (the VM never resolves; the snackbar reads the app context).
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(studioState.errorMessage) {
         studioState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             studioViewModel.dismissError()
         }
     }
@@ -303,16 +326,26 @@ fun MainAppScreen(
     // same global snackbar surface, its own source of truth.
     LaunchedEffect(governanceState.errorMessage) {
         governanceState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            // PHASE 3 (closure wave): the channel is now the bilingual
+            // UiText value — resolved at the display boundary.
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             governanceViewModel.clearErrorMessage()
         }
     }
 
     // ADR-6 SLICE 5: the providers feature's honest error channel — the
     // same global snackbar surface, its own source of truth.
+    // PHASE 3 (R-L2 batch 2 → FINAL COMPLETION WAVE): the channel is now the
+    // bilingual UiText value — the VM's own literals are Res keys and the
+    // service-layer messages (EncryptedSecretStorageAdapter's durable
+    // envelopes, the validators' connection tests, the control plane's
+    // probe errors) flow through as Raw. uiString resolves BOTH: a Res
+    // against the display locale, and an envelope-carrying Raw through the
+    // decode seam; a plain legacy Raw renders verbatim (the codec's
+    // collision guard decides, never the seam).
     LaunchedEffect(providersState.errorMessage) {
         providersState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             providersViewModel.clearErrorMessage()
         }
     }
@@ -339,7 +372,8 @@ fun MainAppScreen(
     // load / execution failures) — same global snackbar.
     LaunchedEffect(workflowsState.errorMessage) {
         workflowsState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            // PHASE 3 (closure wave): the bilingual UiText value.
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             workflowsViewModel.clearErrorMessage()
         }
     }
@@ -348,7 +382,8 @@ fun MainAppScreen(
     // unavailable, create failures) — same global snackbar.
     LaunchedEffect(agentsState.errorMessage) {
         agentsState.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+            // PHASE 3 (closure wave): the bilingual UiText value.
+            snackbarHostState.showSnackbar(uiString(appContext, error))
             agentsViewModel.clearErrorMessage()
         }
     }
@@ -624,7 +659,7 @@ fun MainAppScreen(
                 // dismiss (no shared mutable UiState between the VMs).
                 studioState.diagnosticBanner?.let { banner ->
                     DismissibleInfoBanner(
-                        message = banner,
+                        message = uiString(banner),
                         isDegraded = studioState.isDegraded,
                         onDismiss = { studioViewModel.dismissBanner() }
                     )
@@ -633,9 +668,12 @@ fun MainAppScreen(
                 // ADR-6 SLICE 5: the PROVIDERS feature's own diagnostic
                 // banner (connection-test results, validation outcomes) —
                 // same global surface, own state + own dismiss.
+                // PHASE 3 (FINAL COMPLETION WAVE): the banner is the
+                // bilingual UiText value (VM Res keys + Raw service
+                // envelopes) — resolved at display.
                 providersState.diagnosticBanner?.let { banner ->
                     DismissibleInfoBanner(
-                        message = banner,
+                        message = uiString(banner),
                         isDegraded = false,
                         onDismiss = { providersViewModel.dismissDiagnosticBanner() }
                     )
@@ -678,6 +716,10 @@ fun MainAppScreen(
                     // Settings surface (value + lambda, the theme pattern).
                     navigationSettings = navigationSettings,
                     onNavigationSettingsChange = onNavigationSettingsChange,
+                    // PHASE 3 (D-16/OD-05): the language policy — threaded to
+                    // the Settings surface (value + lambda, the theme pattern).
+                    appLanguagePreference = appLanguagePreference,
+                    onAppLanguagePreference = onAppLanguagePreference,
                     modifier = Modifier.weight(1f)
                 )
                 }
@@ -729,9 +771,11 @@ fun MainAppScreen(
  * GAP-23 (Design Closure 2026) — full-screen honest bootstrap-failure gate.
  * Rendered INSTEAD of the app shell when the startup state machine ended in
  * `Failed`: the phase label, the machine-readable failure message (with its
- * actionable Arabic guidance), and an idempotent retry. No navigation, no
+ * actionable guidance), and an idempotent retry. No navigation, no
  * workspace switcher — the app does not offer functionality its substrate
- * could not guarantee.
+ * could not guarantee. (Phase 3 / D-16: the gate's own chrome reads from
+ * strings_phase3 — the failure MESSAGE itself stays with its owning
+ * bootstrap state machine until its wave.)
  */
 @Composable
 private fun BootstrapFailureGate(
@@ -755,14 +799,14 @@ private fun BootstrapFailureGate(
         )
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "فشل تجهيز التطبيق",
+            text = stringResource(com.example.R.string.shell_bootstrap_failed),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.error
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "الحالة: $phaseLabel",
+            text = stringResource(com.example.R.string.shell_bootstrap_phase, phaseLabel),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -780,11 +824,11 @@ private fun BootstrapFailureGate(
         ) {
             Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("إعادة محاولة التجهيز")
+            Text(stringResource(com.example.R.string.shell_bootstrap_retry))
         }
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedButton(onClick = onRetry) {
-            Text("أو أعد تشغيل التطبيق ثم جرّب مجدداً")
+            Text(stringResource(com.example.R.string.shell_bootstrap_restart_hint))
         }
     }
 }
@@ -842,6 +886,10 @@ private fun WorkspaceNavHost(
     /** STEP 2: the navigation policy (value + lambda — the theme pattern). */
     navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
     onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
+    /** PHASE 3 (D-16/OD-05): the language policy pair (the theme pattern). */
+    appLanguagePreference: com.example.domain.core.ui.AppLanguagePreference =
+        com.example.domain.core.ui.AppLanguagePreference.SYSTEM,
+    onAppLanguagePreference: (com.example.domain.core.ui.AppLanguagePreference) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val navigate: (String) -> Unit = { route ->
@@ -1058,6 +1106,11 @@ private fun WorkspaceNavHost(
                 // STEP 2: the navigation settings (the modes category).
                 navigationSettings = navigationSettings,
                 onNavigationSettingsChange = onNavigationSettingsChange,
+                // PHASE 3 (D-16/OD-05): the language policy — the REAL
+                // three-option picker (the Activity owns the store AND the
+                // controller; this surface reads and writes the policy only).
+                appLanguagePreference = appLanguagePreference,
+                onAppLanguagePreference = onAppLanguagePreference,
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1203,7 +1256,7 @@ private fun WorkspaceTopBar(
                         )
                         Icon(
                             Icons.Default.ArrowDropDown,
-                            contentDescription = "تبديل مساحة العمل",
+                            contentDescription = stringResource(com.example.R.string.shell_workspace_switcher_cd),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1254,7 +1307,10 @@ private fun WorkspaceTopBar(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إنشاء مساحة عمل جديدة", color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = stringResource(com.example.R.string.shell_create_workspace),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         },
                         onClick = {
@@ -1281,7 +1337,7 @@ private fun WorkspaceTopBar(
             ) {
                 Icon(
                     Icons.Default.Settings,
-                    contentDescription = "الإعدادات",
+                    contentDescription = stringResource(com.example.R.string.shell_settings_cd),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -1309,10 +1365,14 @@ private fun DismissibleInfoBanner(
             modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 0.dp, bottom = 0.dp)
         ) {
             Box(modifier = Modifier.weight(1f)) {
-                DiagnosticBanner(title = "تنبيه", message = message, isDegraded = isDegraded)
+                DiagnosticBanner(
+                    title = stringResource(com.example.R.string.shell_banner_title),
+                    message = message,
+                    isDegraded = isDegraded
+                )
             }
             TextButton(onClick = onDismiss, modifier = Modifier.testTag("btn_dismiss_banner")) {
-                Text("إخفاء")
+                Text(stringResource(com.example.R.string.shell_banner_dismiss))
             }
         }
     }
@@ -1375,24 +1435,29 @@ private fun CreateWorkspaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إنشاء مساحة عمل جديدة", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                text = stringResource(com.example.R.string.shell_create_workspace),
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("اسم مساحة العمل") },
+                    label = { Text(stringResource(com.example.R.string.shell_dialog_workspace_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("new_workspace_name")
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("الوصف (اختياري)") },
+                    label = { Text(stringResource(com.example.R.string.shell_dialog_workspace_desc_label)) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "تنشئ مساحة عمل بملعب (Sandbox) وملفات وقاعدة معرفة وذاكرة وميزانية مستقلة.",
+                    text = stringResource(com.example.R.string.shell_dialog_create_workspace_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1403,10 +1468,17 @@ private fun CreateWorkspaceDialog(
                 onClick = { onConfirm(name.trim(), description.trim()) },
                 enabled = name.isNotBlank()
             ) {
-                Text("إنشاء", fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(com.example.R.string.action_create),
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } }
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(com.example.R.string.action_cancel))
+            }
+        }
     )
 }
 

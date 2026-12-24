@@ -80,7 +80,14 @@ import org.robolectric.annotation.GraphicsMode
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = RobolectricDeviceQualifiers.Pixel8, sdk = [36])
+// Wave-4 extraction note: the slice-6 screens' Arabic text moved into
+    // resources (strings_wave4.xml), so the Arabic rendering now depends on
+    // resource RESOLUTION, not hardcoded literals. The matrix pins the AR
+    // qualifier (values/ IS the Arabic default table) so the captures stay
+    // representative of the production Arabic-first rendering and the
+    // recorded baselines remain valid; the EN/LTR matrix pass is the
+    // scheduled TL-09 follow-up.
+    @Config(qualifiers = "ar-" + RobolectricDeviceQualifiers.Pixel8, sdk = [36])
 class Slice6ScreensRoborazziMatrixTest {
 
     @get:Rule

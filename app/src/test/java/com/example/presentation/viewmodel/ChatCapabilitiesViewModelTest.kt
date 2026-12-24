@@ -32,6 +32,7 @@ import com.example.infrastructure.memory.LocalDeterministicEmbeddingAdapter
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.infrastructure.storage.SandboxProjectFileStore
 import com.example.presentation.state.CapabilityKind
+import com.example.presentation.state.UiText
 import com.example.presentation.state.ChatCapabilityKey
 import com.example.presentation.state.ChatCapabilityStatus
 import com.example.presentation.state.ChatEntry
@@ -339,7 +340,7 @@ class ChatCapabilitiesViewModelTest {
 
         assertTrue(
             "the honest import failure is shown",
-            viewModel.state.value.attachmentError?.contains("تعذر فتح الملف") == true
+            (viewModel.state.value.attachmentError as? UiText.Raw)?.text?.contains("تعذر فتح الملف") == true
         )
         assertTrue("no phantom draft is staged", viewModel.state.value.attachmentDrafts.isEmpty())
     }
@@ -366,7 +367,7 @@ class ChatCapabilitiesViewModelTest {
         awaitUntil { results.isNotEmpty() }
         val block = results.single()
         assertEquals(CapabilityKind.TOOL, block.kind)
-        assertEquals("tool_test_echo", block.title)
+        assertEquals(UiText.Raw("tool_test_echo"), block.title)
         assertTrue(block.isSuccessful)
         assertEquals("أداة ردت: مرحبا", block.detail)
     }
@@ -456,9 +457,13 @@ class ChatCapabilitiesViewModelTest {
         val block = results.single()
         assertEquals(CapabilityKind.MCP, block.kind)
         assertFalse("sensitive MCP tools require recorded consent", block.isSuccessful)
+        // PHASE 3 (Wave 2): the summary is resource-keyed — the honest
+        // governance reason rides as the failure message argument.
+        val resolvedSummary = block.summary as UiText.Res
         assertTrue(
             "the honest governance reason surfaces",
-            block.summary.contains("حساسة") || block.detail.orEmpty().contains("إذن")
+            resolvedSummary.args.any { it.toString().contains("حساسة") } ||
+                block.detail.orEmpty().contains("إذن")
         )
     }
 
@@ -480,7 +485,9 @@ class ChatCapabilitiesViewModelTest {
         val block = results.single()
         assertEquals(CapabilityKind.SEARCH, block.kind)
         assertTrue(block.isSuccessful)
-        assertTrue(block.summary.contains("2"))
+        // PHASE 3 (Wave 2): the summary carries its count as a format arg.
+        assertEquals("chat_capres_search_found", (block.summary as UiText.Res).key)
+        assertTrue(block.summary.args.contains(2))
         // The REAL citation chains became collapsible sources.
         val urls = block.sources.map { it.url }
         assertTrue(urls.contains("https://example.com/1"))
@@ -497,7 +504,7 @@ class ChatCapabilitiesViewModelTest {
         awaitUntil { results.isNotEmpty() }
         val block = results.single()
         assertTrue(block.isSuccessful)
-        assertTrue(block.summary.contains("لا نتائج"))
+        assertEquals("chat_capres_search_no_results", (block.summary as UiText.Res).key)
         assertTrue(block.sources.isEmpty())
     }
 
@@ -514,7 +521,7 @@ class ChatCapabilitiesViewModelTest {
         val block = results.single()
         assertEquals(CapabilityKind.KNOWLEDGE_RETRIEVAL, block.kind)
         assertTrue(block.isSuccessful)
-        assertTrue(block.summary.contains("لا توجد مقاطع"))
+        assertEquals("chat_capres_knowledge_no_chunks", (block.summary as UiText.Res).key)
     }
 
     @Test
@@ -541,7 +548,7 @@ class ChatCapabilitiesViewModelTest {
         awaitUntil { results.isNotEmpty() }
         val block = results.single()
         assertTrue(block.isSuccessful)
-        assertTrue(block.summary.contains("تم استرجاع"))
+        assertEquals("chat_capres_knowledge_retrieved", (block.summary as UiText.Res).key)
         assertTrue(block.detail!!.contains("وثيقة المعرفة"))
     }
 

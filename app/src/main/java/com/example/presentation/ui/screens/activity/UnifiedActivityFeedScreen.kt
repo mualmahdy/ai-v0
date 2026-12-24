@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.WarningAmber
+import com.example.R
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -54,9 +56,6 @@ import com.example.presentation.ui.components.SectionHeader
 import com.example.presentation.ui.components.StatusBadge
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.viewmodel.ActivityViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * ============================================================================
@@ -88,21 +87,34 @@ fun UnifiedActivityFeedScreen(
     val activeExecutionTaskId by viewModel.activeExecutionTaskId.collectAsState()
     var filterIndex by rememberSaveable { mutableIntStateOf(0) }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.ENGLISH) }
+    // TL-05 (Phase 3): the trace-row timestamp goes through the ONE central
+    // display-formatting layer (AppDisplayFormatters.formatTimeWithSeconds —
+    // displayDate/displayDateTime's own core) so it follows the EFFECTIVE
+    // DISPLAY LOCALE (locale digits + the device 12/24 convention) instead
+    // of a hard-coded SimpleDateFormat("HH:mm:ss", Locale.ENGLISH).
+    // Display formatting ONLY: no persistent identifier consumes this text
+    // (the trace rows render from epoch millis — nothing is re-serialized).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val displayLocale = com.example.presentation.ui.format.appDisplayLocale()
+    val use24Hour = android.text.format.DateFormat.is24HourFormat(context)
 
     Column(modifier = modifier.testTag("screen_unified_activity")) {
         // ---- Filters ----
+        // (D-16) the filter chips resolve ONCE here at composition time —
+        // the LazyRow's content lambda is a LazyListScope (NOT a composable
+        // scope), so the resources resolve in the composable scope above it
+        // and the list below reads the already-resolved values.
+        val filters = listOf(
+            stringResource(R.string.act_tab_all, executionTrace.size + auditEvents.size),
+            stringResource(R.string.act_tab_executions, executionTrace.size),
+            stringResource(R.string.act_tab_audit, auditEvents.size)
+        )
         LazyRow(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = 16.dp, vertical = 6.dp
             ),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val filters = listOf(
-                "الكل (${executionTrace.size + auditEvents.size})",
-                "التنفيذ (${executionTrace.size})",
-                "التدقيق (${auditEvents.size})"
-            )
             items(filters.size) { index ->
                 FilterChip(
                     selected = filterIndex == index,
@@ -121,8 +133,8 @@ fun UnifiedActivityFeedScreen(
                 item {
                     EmptyState(
                         icon = Icons.Default.NotificationsActive,
-                        title = "لا نشاط في مساحة العمل بعد",
-                        hint = "يظهر هنا: آثار التنفيذ الحي وأحداث التدقيق الأمني.",
+                        title = stringResource(R.string.act_empty_title),
+                        hint = stringResource(R.string.act_empty_hint),
                         modifier = Modifier.padding(top = 24.dp)
                     )
                 }
@@ -134,8 +146,8 @@ fun UnifiedActivityFeedScreen(
                     item {
                         SectionHeader(
                             icon = Icons.Default.Timeline,
-                            title = "آثار التنفيذ (Execution Trace)",
-                            subtitle = "خطوات حقيقية من جدول التتبع الدائم",
+                            title = stringResource(R.string.act_trace_title),
+                            subtitle = stringResource(R.string.act_trace_subtitle),
                             // D-FIW-8: the trace section opens the unified
                             // execution center for the execution it shows —
                             // only when the owning task id is REALLY known.
@@ -156,7 +168,7 @@ fun UnifiedActivityFeedScreen(
                                             modifier = Modifier.size(14.dp)
                                         )
                                         androidx.compose.material3.Text(
-                                            "مركز التنفيذ",
+                                            stringResource(R.string.act_open_execution_center),
                                             style = MaterialTheme.typography.labelMedium
                                         )
                                     }
@@ -205,7 +217,11 @@ fun UnifiedActivityFeedScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = "خطوة ${node.stepIndex + 1}: ${node.actionType}",
+                                            text = stringResource(
+                                                R.string.act_trace_step,
+                                                node.stepIndex + 1,
+                                                node.actionType
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -245,8 +261,8 @@ fun UnifiedActivityFeedScreen(
                     item {
                         SectionHeader(
                             icon = Icons.Default.Gavel,
-                            title = "أحداث التدقيق (آخر ${auditEvents.size})",
-                            subtitle = "قرارات ALLOW / DENY من حراس الأمن والسياسات"
+                            title = stringResource(R.string.act_audit_title, auditEvents.size),
+                            subtitle = stringResource(R.string.act_audit_subtitle)
                         )
                     }
                     items(auditEvents, key = { it.id }) { event ->
@@ -303,7 +319,10 @@ fun UnifiedActivityFeedScreen(
                                         )
                                     }
                                     Text(
-                                        text = timeFormat.format(Date(event.occurredAtEpochMs)) +
+                                        text = (com.example.presentation.ui.format
+                                            .AppDisplayFormatters.formatTimeWithSeconds(
+                                                event.occurredAtEpochMs, displayLocale, use24Hour
+                                            ) ?: "—") +
                                             " • ${event.actor}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.outline

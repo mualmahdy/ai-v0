@@ -134,13 +134,13 @@ class ChatCapabilityPolicyTest {
             }
         )
         val expectedReasons = mapOf(
-            ChatCapabilityKey.ATTACH_FILE to "مشروعاً نشطاً",
-            ChatCapabilityKey.ATTACH_FOLDER to "مشروعاً نشطاً",
-            ChatCapabilityKey.KNOWLEDGE_RETRIEVAL to "لا توجد مستندات مفهرسة",
-            ChatCapabilityKey.SEARCH_INTELLIGENCE to "مزود بحث",
-            ChatCapabilityKey.SKILLS to "لا توجد مهارات",
-            ChatCapabilityKey.TOOLS to "لا توجد أدوات",
-            ChatCapabilityKey.MCP_SERVERS to "لا توجد خوادم MCP"
+            ChatCapabilityKey.ATTACH_FILE to "chat_cap_reason_attach_no_project",
+            ChatCapabilityKey.ATTACH_FOLDER to "chat_cap_reason_attach_no_project",
+            ChatCapabilityKey.KNOWLEDGE_RETRIEVAL to "chat_cap_reason_knowledge_empty",
+            ChatCapabilityKey.SEARCH_INTELLIGENCE to "chat_cap_reason_search_no_provider",
+            ChatCapabilityKey.SKILLS to "chat_cap_reason_skills_none",
+            ChatCapabilityKey.TOOLS to "chat_cap_reason_tools_none",
+            ChatCapabilityKey.MCP_SERVERS to "chat_cap_reason_mcp_none"
         )
         expectedReasons.forEach { (key, reasonFragment) ->
             val item = resolved.first { it.key == key }
@@ -150,9 +150,14 @@ class ChatCapabilityPolicyTest {
                 item.status
             )
             assertNotNull("$key must carry a reason", item.reason)
-            assertTrue(
+            // PHASE 3 (Wave 2): the reason is a resource-keyed UiText — the
+            // honest-content assertions now live in the bilingual suite
+            // (Phase3Wave2MessagesTest) which resolves BOTH locales; here
+            // the identity of the message itself is pinned.
+            assertEquals(
                 "$key reason must be the real one (got: ${item.reason})",
-                item.reason!!.contains(reasonFragment)
+                reasonFragment,
+                (item.reason as UiText.Res).key
             )
             assertFalse("UNAVAILABLE rows are never clickable", ChatCapabilityPolicy.isClickable(item))
         }
@@ -167,7 +172,7 @@ class ChatCapabilityPolicyTest {
         )
         val folder = resolved.first { it.key == ChatCapabilityKey.ATTACH_FOLDER }
         assertEquals(ChatCapabilityStatus.UNAVAILABLE, folder.status)
-        assertTrue(folder.reason!!.contains("مسار استيراد للمجلدات"))
+        assertEquals("chat_cap_reason_folder_import_missing", (folder.reason as UiText.Res).key)
         // The FILE attach stays available — one real gap never blocks the other.
         val file = resolved.first { it.key == ChatCapabilityKey.ATTACH_FILE }
         assertEquals(ChatCapabilityStatus.AVAILABLE, file.status)
@@ -195,7 +200,7 @@ class ChatCapabilityPolicyTest {
         val vision = resolved.first { it.key == ChatCapabilityKey.VISION_ANALYSIS }
         assertEquals(ChatCapabilityStatus.PLANNED, vision.status)
         assertFalse("PLANNED rows are never clickable", ChatCapabilityPolicy.isClickable(vision))
-        assertEquals("قدرة مخططة فقط (لا تنفيذ)", vision.reason)
+        assertEquals(UiText.Raw("قدرة مخططة فقط (لا تنفيذ)"), vision.reason)
 
         // Even a fully provisioned workspace NEVER promotes Vision.
         val provisioned = ChatCapabilityPolicy.resolve(
@@ -224,7 +229,7 @@ class ChatCapabilityPolicyTest {
         val vision = resolved.first { it.key == ChatCapabilityKey.VISION_ANALYSIS }
         assertEquals(ChatCapabilityStatus.PLANNED, vision.status)
         assertNotNull(vision.reason)
-        assertTrue(vision.reason!!.contains("لا تنفيذ"))
+        assertEquals("chat_cap_reason_vision_planned", (vision.reason as UiText.Res).key)
     }
 
     // ------------------------------------------------------------------
@@ -422,10 +427,11 @@ class ChatCapabilityPolicyTest {
 
     @Test
     fun `the creation prefill templates are real drafts - a trailing prompt for the user`() {
-        assertTrue(ChatCapabilityTemplates.DOCUMENT.endsWith(": "))
-        assertTrue(ChatCapabilityTemplates.CODE.endsWith(": "))
-        assertTrue(ChatCapabilityTemplates.DOCUMENT.isNotBlank())
-        assertTrue(ChatCapabilityTemplates.CODE.isNotBlank())
+        // PHASE 3 (Wave 2): the templates are resource-keyed [UiText] —
+        // both resolve in BOTH locales with their trailing-prompt contract
+        // (pinned by the bilingual suite); identity pinned here.
+        assertTrue(ChatCapabilityTemplates.DOCUMENT is UiText.Res)
+        assertTrue(ChatCapabilityTemplates.CODE is UiText.Res)
     }
 
     // ------------------------------------------------------------------
@@ -505,7 +511,7 @@ class ChatCapabilityPolicyTest {
                 ChatCapabilityStatus.UNAVAILABLE,
                 vision.status
             )
-            assertEquals("the RADAR's rationale is surfaced ($state)", "سبب الرادار الحقيقي لـ $state", vision.reason)
+            assertEquals("the RADAR's rationale is surfaced ($state)", UiText.Raw("سبب الرادار الحقيقي لـ $state"), vision.reason)
             assertFalse(vision.isDegraded)
             assertFalse(ChatCapabilityPolicy.isClickable(vision))
         }
@@ -517,9 +523,12 @@ class ChatCapabilityPolicyTest {
         val search = resolved.first { it.key == ChatCapabilityKey.SEARCH_INTELLIGENCE }
         // §9: the row presents the SEARCH INTELLIGENCE pipeline; it never
         // borrows "Deep Research" framing no independent workflow backs.
-        assertFalse(search.subtitle.contains("عميق"))
-        assertTrue(search.subtitle.contains("متعدد المصادر"))
-        assertEquals("بحث ذكي", search.title)
+        // PHASE 3 (Wave 2): subtitle/title are resource-keyed — identity
+        // pinned here; the deep-research honesty assertion (no borrowed
+        // bigger feature name) is preserved on the RESOLVED text through
+        // the AR default table in the bilingual suite.
+        assertEquals("chat_cap_title_search_intelligence", (search.title as UiText.Res).key)
+        assertEquals("chat_cap_subtitle_search_intelligence", (search.subtitle as UiText.Res).key)
     }
 
     // ------------------------------------------------------------------

@@ -1,6 +1,7 @@
 package com.example.workspace
 
 import android.content.Context
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.example.application.bootstrap.WorkspaceBootstrapOrchestrator
 import com.example.domain.core.network.NetworkPolicy
@@ -10,6 +11,7 @@ import com.example.presentation.viewmodel.SettingsViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -72,13 +74,48 @@ class WorkspaceStartupMutationRaceTest {
     private lateinit var baseDir: File
     private var serviceScope: CoroutineScope? = null
     private lateinit var service: com.example.application.workspace.WorkspaceRuntimeService
+    private lateinit var vm: SettingsViewModel
 
+    /**
+     * TEST-side lifecycle hardening (the db6efdd CI cycle's
+     * "Dispatchers.Main is used concurrently with setting it" failures —
+     * the same class the ProvidersViewModelTest b313e72 join hardening
+     * closes, extended to the service scope this suite owns).
+     *
+     * The race this closes: every suspend-resume of a Main-context
+     * coroutine (the VM's mutation launch, resumed on a Room query-executor
+     * or the DefaultExecutor timer thread) READS the TestMainDispatcher
+     * delegate. Calling [Dispatchers.resetMain] (or the NEXT test's
+     * [Dispatchers.setMain]) while such a read is in flight throws exactly
+     * the observed IllegalStateException — and the old tearDown ran
+     * resetMain FIRST, before cancelling anything, with no join at all, so
+     * an in-flight observer could still be unwinding on Main when the next
+     * test began. `cancel()` alone is NOT completion (the documented
+     * lesson: cancelling a VM scope is asynchronous).
+     *
+     * The order below is the contract: cancel BOTH test-owned scopes, JOIN
+     * their jobs (bounded — a hung bootstrap must not hang the build), only
+     * THEN close Room (no observer can race the pool close), and resetMain
+     * LAST (no coroutine is left to dispatch on Main, so no reader can
+     * overlap the write). The whole shutdown is guarded so a failure in one
+     * step still attempts the remaining cleanup.
+     */
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        serviceScope?.cancel()
+        runCatching {
+            val vmJob = if (this::vm.isInitialized) vm.viewModelScope.coroutineContext[Job] else null
+            val serviceJob = serviceScope?.coroutineContext[Job]
+            if (this::vm.isInitialized) vm.viewModelScope.cancel()
+            serviceScope?.cancel()
+            runBlocking {
+                withTimeout(30_000) {
+                    listOfNotNull(vmJob, serviceJob).forEach { it.join() }
+                }
+            }
+        }
         if (this::db.isInitialized) db.close()
         if (this::baseDir.isInitialized) baseDir.deleteRecursively()
+        Dispatchers.resetMain()
     }
 
     /**
@@ -112,7 +149,7 @@ class WorkspaceStartupMutationRaceTest {
             bootstrapOrchestrator = orchestrator,
             coroutineScope = scope
         )
-        return SettingsViewModel(workspaceRuntimeService = service)
+        return SettingsViewModel(workspaceRuntimeService = service).also { vm = it }
     }
 
     private fun buildInMemoryDb(): AppDatabase {
@@ -125,7 +162,7 @@ class WorkspaceStartupMutationRaceTest {
     @Test
     fun `a network policy write that lands during startup waits for the bootstrap and reaches the durable column`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val vm = newRealStack(bootstrapDelayMs = 400)
+        newRealStack(bootstrapDelayMs = 400)
 
         // The mutation fires while the REAL bootstrap is still mid-flight
         // (the resolver seam is inside its sleep) — the exact window of the
@@ -151,7 +188,7 @@ class WorkspaceStartupMutationRaceTest {
     @Test
     fun `an autonomy policy write that lands during startup waits for the bootstrap and reaches the durable column`() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        val vm = newRealStack(bootstrapDelayMs = 400)
+        newRealStack(bootstrapDelayMs = 400)
 
         // The second user-facing mutation exposed by the redesigned settings
         // screen (the chat-AI autonomy rows) — same family, same guarantee.
@@ -180,7 +217,7 @@ class WorkspaceStartupMutationRaceTest {
         // service scope is a StandardTestDispatcher nobody advances, so the
         // init launch is queued forever — the bootstrap never lands.
         Dispatchers.setMain(Dispatchers.Unconfined)
-        val vm = newRealStack(serviceDispatcher = StandardTestDispatcher())
+        newRealStack(serviceDispatcher = StandardTestDispatcher())
         service.startupMutationWaitMs = 200
 
         vm.updateWorkspaceNetworkPolicy(NetworkPolicy.OFFLINE)

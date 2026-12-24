@@ -274,7 +274,7 @@ class AgentsViewModelTest {
             capabilities = emptySet()
         )
         // The honest failure the user sees — no silent no-op.
-        assertEquals("سجل الوكلاء الدائم غير متاح في هذا التكوين.", bare.state.value.errorMessage)
+        assertEquals(com.example.presentation.state.UiText.Res("agents_vm_registry_unavailable"), bare.state.value.errorMessage)
         assertNull(bare.state.value.activeAgent?.takeIf { it.identity.name == "وكيل بلا سجل" })
         // The channel dismisses.
         bare.clearErrorMessage()
@@ -397,7 +397,8 @@ class AgentsViewModelTest {
         }
         // The honest banner surfaced the durable outcome.
         assertTrue(
-            viewModel.state.value.diagnosticBanner?.contains("وكيل بعد التحرير") == true
+            viewModel.state.value.diagnosticBanner is com.example.presentation.state.UiText.Res &&
+                (viewModel.state.value.diagnosticBanner as com.example.presentation.state.UiText.Res).key == "agents_vm_edited"
         )
     }
 
@@ -425,7 +426,10 @@ class AgentsViewModelTest {
             capabilities = canonical.allowedCapabilities
         )
         // The honest refusal the user sees — no silent no-op.
-        assertTrue(viewModel.state.value.errorMessage?.contains("المنصّي") == true)
+        assertTrue(
+            viewModel.state.value.errorMessage is com.example.presentation.state.UiText.Res &&
+                (viewModel.state.value.errorMessage as com.example.presentation.state.UiText.Res).key == "agents_vm_edit_canonical_refused"
+        )
         // Nothing changed: the durable row still carries the canonical name…
         kotlinx.coroutines.runBlocking {
             val durable = registry.listAgents().first { it.identity.id == canonical.identity.id }
@@ -461,7 +465,7 @@ class AgentsViewModelTest {
             capabilities = setOf(CapabilityType.LLM_GENERATION)
         )
         assertEquals(
-            "الاسم وقدرة واحدة على الأقل مطلوبان.",
+            com.example.presentation.state.UiText.Res("agents_vm_edit_invalid_fields"),
             viewModel.state.value.errorMessage
         )
         // …and an empty capability contract is refused too (fail-closed
@@ -476,7 +480,7 @@ class AgentsViewModelTest {
             capabilities = emptySet()
         )
         assertEquals(
-            "الاسم وقدرة واحدة على الأقل مطلوبان.",
+            com.example.presentation.state.UiText.Res("agents_vm_edit_invalid_fields"),
             viewModel.state.value.errorMessage
         )
         // Neither write landed: the durable row still has the original name.

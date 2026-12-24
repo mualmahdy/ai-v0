@@ -1,7 +1,10 @@
 package com.example.e2e
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,6 +26,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+/** The tagged ADAPTIVE radio row (the D-5 agreement pin). */
+private const val ADAPTIVE_RADIO_TAG = "radio_nav_mode_adaptive"
 
 /**
  * ============================================================================
@@ -128,6 +134,134 @@ class NavigationModesDeviceTest {
 
     private fun waitRail() {
         awaitTag("main_nav_rail")
+    }
+
+    /**
+     * THE D-5 AGREEMENT PIN (closure requirement): the ADAPTIVE radio's
+     * SELECTED state must match the settled store — the UI's collected
+     * policy (navPolicy = collectAsState over the SAME store flow) is the
+     * third truth channel D-5 closes. Bounded wait, no sleeps: a UI that
+     * never reflects the store FAILS the test (the severed-emission class —
+     * e2e run 50675309990's "store held ADAPTIVE + radio selected=false"
+     * contradiction — is exactly a violation of this pin).
+     *
+     * THE FOUR-WAY PROBE (the Dec-23 D5 lesson, run 51332011125): a bare
+     * ComposeTimeoutException cannot distinguish a row that is not composed,
+     * a tag that carries no Selected property, a selectable row that is
+     * stale, and a genuinely selected row. The probe names all four; the
+     * timeout reports the LAST one. Run 51332011125 failed as
+     * NO_SELECTED_PROPERTY: the tagged Row was a clickable container while
+     * Selected lived on the inner RadioButton's own semantics node, so no
+     * store value could ever satisfy the pin. No runCatching /
+     * getOrDefault(false) — absence is measured, never defaulted.
+     */
+    private enum class AdaptiveRadioProbe {
+        /** The tagged row is not composed at all (below the fold / absent). */
+        NODE_ABSENT,
+        /** The tag resolves, but the node carries NO Selected property. */
+        NO_SELECTED_PROPERTY,
+        /** A selectable radio node whose selected flag is FALSE. */
+        UNSELECTED,
+        /** A selectable radio node whose selected flag is TRUE. */
+        SELECTED
+    }
+
+    private fun adaptiveRadioProbe(): AdaptiveRadioProbe {
+        val nodes = composeRule.onAllNodesWithTag(ADAPTIVE_RADIO_TAG)
+            .fetchSemanticsNodes()
+        if (nodes.isEmpty()) return AdaptiveRadioProbe.NODE_ABSENT
+        val config = nodes.first().config
+        val selectedKey = SemanticsProperties.Selected
+        if (!config.contains(selectedKey)) {
+            return AdaptiveRadioProbe.NO_SELECTED_PROPERTY
+        }
+        return if (config[selectedKey] == true) AdaptiveRadioProbe.SELECTED
+        else AdaptiveRadioProbe.UNSELECTED
+    }
+
+    private fun awaitAdaptiveRadioSelected(
+        store: com.example.infrastructure.preferences.NavigationSettingsDataStore
+    ) {
+        try {
+            composeRule.waitUntil(timeoutMillis = 60_000) {
+                adaptiveRadioProbe() == AdaptiveRadioProbe.SELECTED
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            val probe = adaptiveRadioProbe()
+            throw AssertionError(
+                "the ADAPTIVE radio must carry SemanticsProperties.Selected = true " +
+                    "on '$ADAPTIVE_RADIO_TAG'; last probe: $probe — " +
+                    "NODE_ABSENT = the row is not composed; NO_SELECTED_PROPERTY = the " +
+                    "tagged node is not the selectable semantics node (SettingsRadioRow " +
+                    "must put Modifier.selectable(selected, role = Role.RadioButton) on " +
+                    "the tagged row and the inner RadioButton must have onClick = null); " +
+                    "UNSELECTED = a selectable row that has not reflected the store yet. " +
+                    "Store world: " + d5StoreWorld(store),
+                timeout
+            )
+        }
+        // The explicit semantics pin: after the wait the tagged row must BE
+        // a selected radio node (not merely "some condition became true").
+        composeRule.onNodeWithTag(ADAPTIVE_RADIO_TAG).assertIsSelected()
+    }
+
+    /**
+     * THE D-5 TIMEOUT EVIDENCE — CLASSIFIED, not guessed (the run-50675309990
+     * lesson: the old message's "store held mode=ADAPTIVE" was the
+     * loadSettings() DEFAULT FALLBACK wearing the written value's clothes —
+     * NavigationSettings.DEFAULT.mode IS ADAPTIVE, so a DEAD store and a
+     * healthy adaptive write produced the SAME text, and the diagnosis
+     * chased a contradiction that never existed). The raw read below has NO
+     * fallback: its result — or its EXCEPTION — names the failure WORLD:
+     *
+     *  healthy(...)      + selected=false → the severed-emission world
+     *                    (the write landed on disk; the flow/UI never got
+     *                    it — cache/version/staleness class);
+     *  dead(Final)       → the store-scope world (the DataStore scope
+     *                    completed; the queued write was ack-failed with a
+     *                    silent CancellationException and never landed);
+     *  failing(IOException) → the storage world (a real disk failure ate
+     *                    the write — now also surfaced by the store's own
+     *                    retry log);
+     *  unresponsive(...) → the starvation world (the actor never consumed
+     *                    the queued write inside the bound).
+     */
+    private fun d5StoreWorld(
+        store: com.example.infrastructure.preferences.NavigationSettingsDataStore
+    ): String {
+        val rawRead = runCatching {
+            runBlocking {
+                kotlinx.coroutines.withTimeout(10_000) { store.loadSettingsOrThrow() }
+            }
+        }
+        return when (val failure = rawRead.exceptionOrNull()) {
+            null -> "healthy(mode=${rawRead.getOrNull()!!.mode})"
+            is kotlinx.coroutines.TimeoutCancellationException ->
+                "unresponsive(raw read timed out — the actor/starvation class)"
+            is NoSuchElementException ->
+                "dead(Final — the store scope completed; the queued write was " +
+                    "cancelled silently and never landed)"
+            is kotlinx.coroutines.CancellationException ->
+                "cancelled(scope or caller cancelled mid-read: ${failure.message})"
+            else -> "failing(${failure::class.java.simpleName}: ${failure.message})"
+        }
+    }
+
+    /**
+     * The D-5 store-settle timeout evidence: the raw-read world plus the
+     * radio row's four-way semantics probe.
+     */
+    private fun d5TimeoutWorldClassification(
+        store: com.example.infrastructure.preferences.NavigationSettingsDataStore
+    ): String {
+        val probe = adaptiveRadioProbe()
+        return "the ADAPTIVE write never reached the store's Flow within 60s — " +
+            "raw-read world: ${d5StoreWorld(store)}; the radio row's semantics " +
+            "probe: $probe (NODE_ABSENT / NO_SELECTED_PROPERTY / UNSELECTED / " +
+            "SELECTED). healthy+UNSELECTED or NO_SELECTED_PROPERTY = the UI " +
+            "channel is severed or the row does not expose Selected; " +
+            "dead/cancelled = the store-scope silent-drop class; failing = the " +
+            "storage-failure class. Capture this message with the run's artifacts."
     }
 
     /** Flips the mode through the REAL Settings surface (radio click). */
@@ -303,21 +437,45 @@ class NavigationModesDeviceTest {
         // composed). Reading the store IMMEDIATELY therefore races the
         // in-flight DataStore edit — e2e run 48097274703 failed exactly
         // here with the STALE previous mode ("expected:<ADAPTIVE> but
-        // was:<BOTTOM>" — BOTTOM being the mode written and visually
-        // confirmed moments earlier; the DEFAULT mode is ADAPTIVE, so a
-        // fallback would NOT have produced BOTTOM). Settle the write
-        // through the store's OWN Flow, bounded — the same
-        // observation-harness class as NAV-11's fb73be1 fix: observe the
-        // asynchronous truth instead of racing it. If the radio-driven
-        // write never lands, the bounded wait FAILS the test.
-        runBlocking {
-            withTimeout(60_000) {
-                storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
+        // was:<BOTTOM>"). Settle the write through the store's OWN Flow,
+        // bounded — the same observation-harness class as NAV-11's fb73be1
+        // fix: observe the asynchronous truth instead of racing it. On a
+        // timeout, the failure is CLASSIFIED through the store's raw
+        // (no-fallback) read — run 50675309990's unclassified message sent
+        // the diagnosis chasing a "store=ADAPTIVE + radio selected=false"
+        // contradiction that was actually the loadSettings() DEFAULT
+        // fallback masking a dead store (DEFAULT.mode IS ADAPTIVE — the
+        // worlds are indistinguishable through a fallback read).
+        try {
+            runBlocking {
+                withTimeout(60_000) {
+                    storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
+                }
             }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            throw AssertionError(
+                d5TimeoutWorldClassification(storeInstanceBefore),
+                e
+            )
         }
+        // THE AGREEMENT PINS (closure requirement — a correct final store
+        // value alone is NOT success): the RAW read (no DEFAULT mask), the
+        // SHELL-SAFE read, and the UI's collected state must ALL carry the
+        // same mode. loadSettingsOrThrow() makes the fallback world
+        // FAIL loudly here instead of echoing ADAPTIVE back.
         runBlocking {
-            assertEquals(NavigationMode.ADAPTIVE, storeInstanceBefore.loadSettings().mode)
+            assertEquals(
+                "the raw store read must agree with the settled Flow",
+                NavigationMode.ADAPTIVE,
+                storeInstanceBefore.loadSettingsOrThrow().mode
+            )
+            assertEquals(
+                "the shell-safe load must agree (no silent DEFAULT fallback)",
+                NavigationMode.ADAPTIVE,
+                storeInstanceBefore.loadSettings().mode
+            )
         }
+        awaitAdaptiveRadioSelected(storeInstanceBefore)
         // …and an Activity recreation in the SAME process borrows the SAME
         // store — the Stage-7 regression class ("multiple DataStores
         // active for the same file") would crash exactly here.
@@ -331,9 +489,14 @@ class NavigationModesDeviceTest {
             assertEquals(
                 "the policy must survive the recreation through the same store",
                 NavigationMode.ADAPTIVE,
-                app.navigationSettings.loadSettings().mode
+                app.navigationSettings.loadSettingsOrThrow().mode
             )
         }
+        // And the RESTORED shell's UI agrees with the store — the same
+        // agreement pin re-asserted across the recreation boundary (the
+        // restored composition re-collects the SAME store flow; a shell
+        // frozen on the pre-recreation policy would fail here).
+        awaitAdaptiveRadioSelected(app.navigationSettings)
         // And the shell still renders the adaptive presentation for this
         // device's actual width (the recreation did not strand the shell).
         val widthDp = composeRule.activity.resources.configuration.screenWidthDp

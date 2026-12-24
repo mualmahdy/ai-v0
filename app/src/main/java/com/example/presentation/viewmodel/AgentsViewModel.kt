@@ -7,6 +7,7 @@ import com.example.application.registry.ComponentRegistry
 import com.example.domain.core.agent.AgentDefinition
 import com.example.domain.core.agent.AgentRole
 import com.example.domain.core.capability.CapabilityType
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,9 +58,9 @@ class AgentsViewModel(
         /** The agent the user selected (the one the Studio executes with). */
         val activeAgent: AgentDefinition? = null,
         /** The feature's own transient diagnostic channel (local banner). */
-        val diagnosticBanner: String? = null,
+        val diagnosticBanner: UiText? = null,
         /** The feature's own honest error channel (global snackbar). */
-        val errorMessage: String? = null
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(AgentsUiState())
@@ -134,7 +135,7 @@ class AgentsViewModel(
         capabilities: Set<CapabilityType>
     ) {
         val registry = agentRegistryService ?: run {
-            _state.update { it.copy(errorMessage = "سجل الوكلاء الدائم غير متاح في هذا التكوين.") }
+            _state.update { it.copy(errorMessage = UiText.Res("agents_vm_registry_unavailable")) }
             return
         }
         viewModelScope.launch {
@@ -154,11 +155,11 @@ class AgentsViewModel(
                     state.copy(
                         availableAgents = state.availableAgents + created,
                         activeAgent = created,
-                        diagnosticBanner = "تم إنشاء الوكيل «${created.identity.name}» وحفظه في السجل الدائم — جاهز للتنفيذ."
+                        diagnosticBanner = UiText.Res("agents_vm_created", listOf(created.identity.name))
                     )
                 }
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر إنشاء الوكيل: ${e.localizedMessage}") }
+                _state.update { it.copy(errorMessage = UiText.Res("agents_vm_create_failed", listOf(e.localizedMessage ?: ""))) }
             }
         }
     }
@@ -199,13 +200,13 @@ class AgentsViewModel(
         capabilities: Set<CapabilityType>
     ) {
         val registry = agentRegistryService ?: run {
-            _state.update { it.copy(errorMessage = "سجل الوكلاء الدائم غير متاح في هذا التكوين.") }
+            _state.update { it.copy(errorMessage = UiText.Res("agents_vm_registry_unavailable")) }
             return
         }
         val current = _state.value.availableAgents.firstOrNull {
             it.identity.id.value == agentId
         } ?: run {
-            _state.update { it.copy(errorMessage = "لم يُعثر على الوكيل المطلوب تعديله في الكتالوج.") }
+            _state.update { it.copy(errorMessage = UiText.Res("agents_vm_edit_target_not_found")) }
             return
         }
         val canonicalIds = com.example.application.agent.CanonicalAgentCatalog.defaults
@@ -214,14 +215,16 @@ class AgentsViewModel(
         if (agentId in canonicalIds) {
             _state.update {
                 it.copy(
-                    errorMessage = "لا يمكن تعديل الوكيل المنصّي «${current.identity.name}» — " +
-                        "تعريفات المنصة تُوحَّد مركزياً عند التهيئة. أنشئ نسخة خاصة بك إن أردت تخصيصاً."
+                    errorMessage = UiText.Res(
+                        "agents_vm_edit_canonical_refused",
+                        listOf(current.identity.name)
+                    )
                 )
             }
             return
         }
         if (name.isBlank() || capabilities.isEmpty()) {
-            _state.update { it.copy(errorMessage = "الاسم وقدرة واحدة على الأقل مطلوبان.") }
+            _state.update { it.copy(errorMessage = UiText.Res("agents_vm_edit_invalid_fields")) }
             return
         }
         viewModelScope.launch {
@@ -248,11 +251,11 @@ class AgentsViewModel(
                             ?.takeIf { it.identity.id.value == agentId }
                             ?.let { saved }
                             ?: state.activeAgent,
-                        diagnosticBanner = "تم حفظ تعديلات الوكيل «${saved.identity.name}» في السجل الدائم — يسري على التنفيذ القادم."
+                        diagnosticBanner = UiText.Res("agents_vm_edited", listOf(saved.identity.name))
                     )
                 }
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر حفظ تعديلات الوكيل: ${e.localizedMessage}") }
+                _state.update { it.copy(errorMessage = UiText.Res("agents_vm_edit_failed", listOf(e.localizedMessage ?: ""))) }
             }
         }
     }

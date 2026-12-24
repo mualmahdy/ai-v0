@@ -113,7 +113,21 @@ class ChatInputAcceptanceTest {
 
     @After
     fun tearDown() {
-        createdViewModels.forEach { it.viewModelScope.cancel() }
+        // VM-scope JOIN hardening (the NAV-01 UncaughtExceptionsBeforeTest
+        // closure): cancelling a VM scope is ASYNCHRONOUS — an in-flight
+        // ActivityViewModel Room observer on the query executor can complete
+        // AFTER the DB close with a NON-cancellation exception (the closed
+        // connection pool), surfacing uncaught and getting re-attributed by
+        // kotlinx-coroutines-test to whichever test runs next (CI's
+        // NavigationShellTest > NAV-01 case). Joining every VM scope's Job
+        // BEFORE the container/DB teardown makes that window deterministic —
+        // the same join-the-scope-before-close discipline the container
+        // teardown below already applies to applicationScope.
+        runCatching {
+            val vmJobs = createdViewModels.map { it.viewModelScope.coroutineContext[Job] }
+            createdViewModels.forEach { it.viewModelScope.cancel() }
+            runBlocking { withTimeout(30_000) { vmJobs.filterNotNull().forEach { it.join() } } }
+        }
         // STEP 1 stabilization (Workstream B): cancel the container's OWNED
         // scope and JOIN it before the DB close — every container-owned
         // coroutine is a child of applicationScope, so this deterministically
@@ -281,9 +295,16 @@ class ChatInputAcceptanceTest {
         // carries NO click action, and its accessibility label states the
         // real reason — the verified absence of a speech execution path.
         composeRule.onNodeWithTag("voice_input_placeholder").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            "الإدخال الصوتي — غير متاح في هذا الإصدار (لا يوجد مسار تنفيذ للصوت)"
-        ).assertExists()
+        // PHASE 3 / R-L4: the placeholder's content description resolves from
+        // the SAME resource the composer renders (chat_composer_voice_unavailable_cd)
+        // — the values-en table added by Phase 3 makes the TEST locale
+        // (Robolectric's en-US default) render the ENGLISH description, so a
+        // hard-coded Arabic literal here would time out forever. Assertion
+        // strength UNCHANGED (still assertExists on the exact description).
+        val voiceUnavailableDescription =
+            ApplicationProvider.getApplicationContext<Context>()
+                .getString(com.example.R.string.chat_composer_voice_unavailable_cd)
+        composeRule.onNodeWithContentDescription(voiceUnavailableDescription).assertExists()
     }
 
     @Test

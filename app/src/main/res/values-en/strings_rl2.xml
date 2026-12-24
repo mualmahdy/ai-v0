@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 — R-L2 batch 1 (EN face): the same five service-channel keys,
+  genuinely translated. Positional format arguments match the AR face
+  exactly (the parity contract; a mismatched set would crash at runtime).
+-->
+<resources>
+    <string name="sec_store_keystore_unavailable">Could not save: the device key store (Android Keystore) is unavailable, and no insecure software key will be used. Secrets cannot be stored in this environment.</string>
+    <string name="sec_store_encrypt_failed">Failed to encrypt and store the secret securely: %1$s</string>
+    <string name="sec_get_keystore_unavailable">Could not retrieve: the device key store is unavailable — an insecure software fallback was refused.</string>
+    <string name="sec_get_decrypt_failed">Failed to decrypt the secret: %1$s</string>
+    <string name="sec_delete_failed">Failed to delete the secret: %1$s</string>
+
+    <!-- ================================================================
+      PHASE 3 — R-L2 batch 2 (EN face): the ProjectPackageService
+      transfer channel — the same keys, genuinely translated. Positional
+      format arguments match the AR face exactly (the parity contract;
+      a mismatched set would crash at runtime).
+    ================================================================= -->
+    <string name="transfer_project_not_found">The project was not found in this workspace.</string>
+    <string name="transfer_export_success">Project \'%1$s\' exported (%2$d files, %3$d turns, %4$d artifacts).</string>
+    <string name="transfer_export_exception">Project export failed: %1$s</string>
+    <string name="transfer_unsafe_entry">Unsafe package entry: %1$s</string>
+    <string name="transfer_entry_count_exceeded">The package entry count exceeds the limit.</string>
+    <string name="transfer_entry_too_large">An entry exceeds the maximum size.</string>
+    <string name="transfer_missing_manifest">The package does not contain manifest.json — not a valid .aiv0project package.</string>
+    <string name="transfer_manifest_too_large">manifest.json exceeds the limit.</string>
+    <string name="transfer_invalid_manifest">manifest.json is invalid.</string>
+    <string name="transfer_unsupported_schema">Package schema version (%1$d) is not supported (supported: 1..%2$d).</string>
+    <string name="transfer_incompatible_app">The package is from a different app (%1$s) — incompatible.</string>
+    <string name="transfer_manifest_hash_mismatch">The manifest.json digest does not match — the package was modified or is corrupted.</string>
+    <string name="transfer_missing_manifest_digest">A package declaring version %1$d without a manifest.sha256 digest is rejected.</string>
+    <string name="transfer_secrets_not_excluded">The package does not declare that secrets are excluded — the import is refused rather than risked.</string>
+    <string name="transfer_missing_project_json">project.json is missing.</string>
+    <string name="transfer_invalid_project_json">project.json is invalid.</string>
+    <string name="transfer_files_zip_hash_mismatch">The files.zip digest does not match — the project files are corrupted or modified.</string>
+    <string name="transfer_unsafe_path">Unsafe path inside the package files: %1$s</string>
+    <string name="transfer_files_entry_count_exceeded">The file count exceeds the limit.</string>
+    <string name="transfer_declared_file_missing">A file declared in the package is missing: %1$s — the package is corrupted.</string>
+    <string name="transfer_content_hash_mismatch">The content digest does not match for %1$s — the package is corrupted.</string>
+    <string name="transfer_count_contract_mismatch">The declared count of %1$s (%2$d) does not match the actual content (%3$d) — the package is incomplete.</string>
+    <string name="transfer_file_count_contract_mismatch">The declared file count (%1$d) does not match the actual content (%2$d) — the package is incomplete.</string>
+    <string name="transfer_archive_corrupt">The package is corrupted: %1$s</string>
+    <string name="transfer_invalid_package">Invalid package.</string>
+    <string name="transfer_import_cancelled">The import was cancelled per the conflict policy.</string>
+    <string name="transfer_verify_failed">Post-import verification failed — the import was fully rolled back and no partial state remains. (%1$s)</string>
+    <string name="transfer_rag_unavailable">No knowledge rebuild path is configured — %1$d documents were imported with their full content but without index chunks (they will be re-split on the first add/analyze).</string>
+    <string name="transfer_rag_rebuild_failed">Could not rebuild the chunks of «%1$s»: %2$s</string>
+    <string name="transfer_import_exception">Import failed: %1$s</string>
+    <string name="transfer_project_row_missing">The project row is missing after the import</string>
+    <string name="transfer_verify_file_count_mismatch">Files on disk=%1$d, declared=%2$d</string>
+    <string name="transfer_verify_file_hash_mismatch">The file digest for %1$s does not match after landing</string>
+    <string name="transfer_count_knowledge">Knowledge documents: declared=%1$d, actual=%2$d</string>
+    <string name="transfer_count_sessions">Sessions: declared=%1$d, actual=%2$d</string>
+    <string name="transfer_count_tasks">Tasks: declared=%1$d, actual=%2$d</string>
+    <string name="transfer_count_artifacts">Artifacts: declared=%1$d, actual=%2$d</string>
+    <string name="transfer_count_turns">Conversation turns: declared=%1$d, actual=%2$d</string>
+    <string name="transfer_source_project_not_found">The source project was not found.</string>
+    <string name="transfer_clone_failed">Clone failed: %1$s</string>
+    <string name="transfer_clone_success">The project was cloned to \'%1$s\'.</string>
+    <string name="transfer_same_workspace">The project already exists in the target workspace.</string>
+    <string name="transfer_move_import_failed">The move import failed: %1$s</string>
+    <string name="transfer_move_verify_failed">The move could not be verified — the source was left untouched.</string>
+    <string name="transfer_move_success">The project was moved and verified successfully (a new identity in the target workspace).</string>
+    <string name="transfer_snapshot_not_found">No snapshot exists with this identifier.</string>
+    <string name="transfer_snapshot_payload_missing">The snapshot payload is missing on disk.</string>
+    <string name="transfer_snapshot_hash_mismatch">The snapshot digest does not match the payload — restore refused.</string>
+    <string name="transfer_snapshot_restore_failed">Snapshot import failed: %1$s</string>
+    <string name="transfer_snapshot_restore_success">Snapshot «%1$s» was restored as a complete project.</string>
+    <string name="transfer_conflict">A project with this name \'%1$s\' already exists — choose a conflict policy (rename/replace/merge/skip) or cancel.</string>
+    <string name="transfer_import_success">Project \'%1$s\' imported.</string>
+    <string name="transfer_compat_available">The resource is available on this device.</string>
+    <string name="transfer_compat_missing">The resource is not available locally — the project will run in a reduced state.</string>
+</resources>

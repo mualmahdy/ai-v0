@@ -116,7 +116,10 @@ class FilesViewModelTest {
 
         val state = viewModel.state.value
         assertNotNull(state.errorMessage)
-        assertTrue(state.errorMessage!!.contains("جارٍ تهيئة"))
+        assertTrue(
+            state.errorMessage is com.example.presentation.state.UiText.Res &&
+                (state.errorMessage as com.example.presentation.state.UiText.Res).key == "files_vm_workspace_context_booting"
+        )
         assertEquals(0, state.files.size)
     }
 
@@ -130,7 +133,10 @@ class FilesViewModelTest {
 
         val state = viewModel.state.value
         assertNotNull(state.errorMessage)
-        assertTrue(state.errorMessage!!.contains("لا يوجد مشروع مرتبط"))
+        assertTrue(
+            state.errorMessage is com.example.presentation.state.UiText.Res &&
+                (state.errorMessage as com.example.presentation.state.UiText.Res).key == "files_vm_no_project_linked"
+        )
     }
 
     @Test
@@ -143,7 +149,7 @@ class FilesViewModelTest {
 
         viewModel.openFile("a.md")
 
-        assertEquals("تعذر حل المشروع النشط", viewModel.state.value.errorMessage)
+        assertEquals(com.example.presentation.state.UiText.Raw("تعذر حل المشروع النشط"), viewModel.state.value.errorMessage)
     }
 
     // ------------------------------------------------------------------
@@ -222,7 +228,10 @@ class FilesViewModelTest {
         viewModel.deleteWorkspaceFile("gone.md")
 
         val state = viewModel.state.value
-        assertTrue(state.diagnosticBanner!!.contains("تم حذف الملف"))
+        assertTrue(
+            state.diagnosticBanner is com.example.presentation.state.UiText.Res &&
+                (state.diagnosticBanner as com.example.presentation.state.UiText.Res).key == "files_vm_file_deleted"
+        )
         assertNull(state.selectedFilePath)
         assertNull(state.selectedFileContent)
         assertEquals(0, state.files.size)
@@ -546,8 +555,10 @@ class FilesViewModelTest {
 
         val state = viewModel.state.value
         assertTrue(
-            "the rename lands honestly",
-            state.diagnosticBanner?.contains("generated/new-name.md") == true
+            "the rename lands honestly (key + path arg identity — this legacy-config test has no rebind service, so the plain variant carries the path)",
+            state.diagnosticBanner is com.example.presentation.state.UiText.Res &&
+                (state.diagnosticBanner as com.example.presentation.state.UiText.Res).key == "files_vm_rename_plain" &&
+                (state.diagnosticBanner as com.example.presentation.state.UiText.Res).args.firstOrNull() == "generated/new-name.md"
         )
         assertTrue(
             "the listing reflects the move",

@@ -76,9 +76,10 @@ class ProjectLifecycleEnforcementTest {
         assertFalse("GAP-15: ACTIVE → DELETED is not a legal transition", deleted)
         // The row must still exist (nothing was destroyed).
         assertNotNull("the ACTIVE project row must survive the rejected delete", db.projectDao().getProjectById(projectId))
-        assertTrue(
-            "the honest rejection must set the service error: ${runtime.lastError.value}",
-            runtime.lastError.value?.contains("المهملات") == true
+        assertEquals(
+            "the honest rejection must set the service error (the durable envelope)",
+            "proj_rt_delete_requires_trash",
+            com.example.domain.core.uitext.ServiceMessageCodec.decode(runtime.lastError.value)?.key
         )
     }
 

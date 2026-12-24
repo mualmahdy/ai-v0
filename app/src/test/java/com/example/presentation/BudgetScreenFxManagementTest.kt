@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.R
 import com.example.application.budget.BudgetDashboardService
 import com.example.application.budget.BudgetLedgerService
 import com.example.application.budget.CurrencyConversionService
@@ -225,7 +226,11 @@ class BudgetScreenFxManagementTest {
         composeTestRule.onNodeWithTag("fx_form_save").performClick()
 
         composeTestRule.waitUntil(5_000) {
-            vm.state.value.managementMessage?.contains("مطابقة") == true
+            // PHASE 3 (closure wave): identity, not localized text. The FX
+            // replay outcome (the old "مطابقة" substring matched BOTH the
+            // fx replay and the pricing unchanged faces — identity is exact).
+            vm.state.value.managementMessage is com.example.presentation.state.UiText.Res &&
+                (vm.state.value.managementMessage as com.example.presentation.state.UiText.Res).key == "budget_vm_fx_replayed"
         }
         composeTestRule.runOnIdle {
             kotlinx.coroutines.runBlocking {
@@ -245,9 +250,15 @@ class BudgetScreenFxManagementTest {
 
         // The registered-evidence vs verified-rate honesty note is part of
         // the management card's wording (WS-D honesty applied to FX).
+        // R-L4: the assertion reads the SAME resource the production UI
+        // renders (budget_fx_hint) — the literal was extracted in wave-3, so
+        // the test follows it into the resource table instead of pinning a
+        // stale copy of the Arabic text.
         scrollToTag("fx_form_honesty_note")
+        val honestyNote = ApplicationProvider.getApplicationContext<Context>()
+            .getString(R.string.budget_fx_hint)
         composeTestRule.onNodeWithTag("fx_form_honesty_note")
-            .assertTextContains("ليس سعر صرف مُتحققاً بشكل مستقل", substring = true)
+            .assertTextContains(honestyNote, substring = true)
         // The fail-closed promise is stated on the empty state too.
         scrollToTag("fx_empty_state")
         composeTestRule.onNodeWithTag("fx_empty_state").assertExists()

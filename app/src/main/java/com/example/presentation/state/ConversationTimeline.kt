@@ -63,6 +63,9 @@ sealed interface ChatEntry {
     data class Assistant(
         override val id: String,
         val text: String,
+        /** The agent's display name (data). Blank ⇒ the display renders the
+         * localized default assistant name (PHASE 3: the default follows the
+         * display locale, real names never leave the data path). */
         val agentName: String,
         val agentRole: String,
         val isSuccessful: Boolean,
@@ -93,10 +96,12 @@ sealed interface ChatEntry {
     data class CapabilityResult(
         override val id: String,
         val kind: CapabilityKind,
-        /** The concrete thing that ran (tool/skill/server name, or the query). */
-        val title: String,
-        /** One-line human outcome ("تم"، "فشل: …"، "اكتمل بنمط تراجعي…"). */
-        val summary: String,
+        /** The concrete thing that ran (tool/skill/server name, or the query) —
+         * PHASE 3: resource-keyed [UiText] (the durable columns store the
+         * codec envelope — see UiTextCodec). */
+        val title: UiText,
+        /** One-line human outcome ("تم"، "فشل: …"، ...) — [UiText]. */
+        val summary: UiText,
         /** Optional longer content (tool output, ranked results…) — markdown. */
         val detail: String? = null,
         val sources: List<ChatSourceRef> = emptyList(),
@@ -124,7 +129,9 @@ sealed interface ChatEntry {
         val toolName: String,
         val riskLevel: String,
         val description: String,
-        val requestedAction: String,
+        /** PHASE 3: the requested action is resource-keyed [UiText] (the
+         * durable title column stores the codec envelope). */
+        val requestedAction: UiText,
         val justification: String,
         val state: ApprovalBlockState = ApprovalBlockState.PENDING
     ) : ChatEntry
@@ -206,16 +213,12 @@ fun ChatArtifactRef.isTextuallyPreviewable(): Boolean {
 }
 
 /**
- * ARTIFACT CANVAS (§10): honest human size for artifact cards — one
- * decimal from 1 KB upward, never a raw "1048576 بايت" dump.
+ * ARTIFACT CANVAS (§10) + PHASE 3 (E — formatting migration): honest human
+ * size for artifact cards now flows through the CENTRALIZED formatting layer
+ * — `displayFileSize(bytes)` at the Compose sites (number + localized unit
+ * from AppDisplayFormat). The old local Arabic-unit formatter was removed;
+ * its boundary contract is pinned by Phase3FormatTest.
  */
-fun formatArtifactSize(bytes: Long): String {
-    if (bytes < 0) return "0 بايت"
-    if (bytes < 1_024) return "$bytes بايت"
-    val kib = bytes / 1_024.0
-    if (kib < 1_024) return String.format(java.util.Locale.US, "%.1f ك.ب", kib)
-    return String.format(java.util.Locale.US, "%.1f م.ب", kib / 1_024.0)
-}
 
 /**
  * The user-facing execution lifecycle phases, projected STRICTLY from the
@@ -262,7 +265,9 @@ enum class ExecutionPhase {
  * the [ExecutionEvent] stream — never chain-of-thought, never invented.
  */
 data class ExecutionStep(
-    val label: String,
+    /** The step's label — PHASE 3: resource-keyed [UiText] (prefix + the
+     * kernel's real content as the format argument). */
+    val label: UiText,
     val timestampMs: Long
 )
 
@@ -279,8 +284,9 @@ data class LiveExecutionState(
     /** The ExecutionHost task key this block belongs to (internal guard). */
     val executionId: String,
     val phase: ExecutionPhase = ExecutionPhase.QUEUED,
-    /** Short honest detail of the current step (tool name, verdict, reason). */
-    val phaseDetail: String? = null,
+    /** Short honest detail of the current step (tool name, verdict, reason) —
+     * PHASE 3: [UiText] (raw domain strings verbatim; static labels keyed). */
+    val phaseDetail: UiText? = null,
     val startedAtMs: Long = 0L,
     val actionCount: Int = 0,
     val toolCount: Int = 0,
@@ -315,15 +321,30 @@ object ExecutionLifecycleProjection {
      * supplied [nowMs] (defaulting to the wall clock) so the projection is
      * DETERMINISTICALLY testable — a small, architecture-compatible seam,
      * not a refactor.
+     *
+     * PHASE 3 (D-16): the label is a resource-keyed [UiText] — the prefix
+     * ("تم:"/"فشل:"/…) is a stable key and the kernel's real content rides
+     * as the format argument; a prefix-only step (rate limit) is fully
+     * static. Content from the kernel (tool names, reasons, summaries) is
+     * domain data rendered verbatim.
      */
     private fun LiveExecutionState.withStep(
-        prefix: String?,
+        prefixKey: String?,
         content: String?,
         nowMs: Long
     ): LiveExecutionState {
         val clean = content?.take(60)?.trim().orEmpty()
-        if (clean.isBlank()) return this
-        val label = if (prefix.isNullOrBlank()) clean else "$prefix $clean"
+        val label: UiText = when {
+            clean.isNotBlank() && prefixKey != null ->
+                UiText.Res(prefixKey, listOf(clean))
+            clean.isNotBlank() -> UiText.Raw(clean)
+            // content==null (the explicit static step, e.g. the rate-limit
+            // label) is the ONLY prefix-only shape; a BLANK content string is
+            // dropped exactly as before — a step the kernel did not describe
+            // is noise, not a detail.
+            content == null && prefixKey != null -> UiText.Res(prefixKey)
+            else -> return this
+        }
         return copy(
             steps = (steps + ExecutionStep(label, nowMs))
                 .takeLast(STEP_HISTORY_LIMIT)
@@ -353,13 +374,13 @@ object ExecutionLifecycleProjection {
 
             is ExecutionEvent.DecisionMade -> next = current.copy(
                 phase = ExecutionPhase.PLANNING,
-                phaseDetail = event.decision.chosenAction.type.displayName
-            ).withStep(prefix = null, content = event.decision.chosenAction.type.displayName, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.decision.chosenAction.type.displayName)
+            ).withStep(prefixKey = null, content = event.decision.chosenAction.type.displayName, nowMs = nowMs)
 
             is ExecutionEvent.Replanned -> next = current.copy(
                 phase = ExecutionPhase.PLANNING,
-                phaseDetail = event.reason.take(48)
-            ).withStep(prefix = "إعادة تخطيط:", content = event.reason, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.reason.take(48))
+            ).withStep(prefixKey = "chat_tl_step_replanned", content = event.reason, nowMs = nowMs)
 
             is ExecutionEvent.ActionStarted -> next = current.copy(
                 phase = ExecutionPhase.EXECUTING,
@@ -367,31 +388,31 @@ object ExecutionLifecycleProjection {
                 // REAL decision action the kernel started ("استعلام شبكي
                 // موثوق", "تنفيذ أداة برمجية مباشرة", "استرجاع المعرفة
                 // والوثائق (RAG)"…) — actual events, no chain-of-thought.
-                phaseDetail = event.action.type.displayName.take(48)
-            ).withStep(prefix = null, content = event.action.type.displayName, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.action.type.displayName.take(48))
+            ).withStep(prefixKey = null, content = event.action.type.displayName, nowMs = nowMs)
 
             is ExecutionEvent.ActionCompleted -> next = current.copy(
                 phase = ExecutionPhase.EXECUTING,
                 actionCount = current.actionCount + 1,
-                phaseDetail = event.outputSummary.take(48)
-            ).withStep(prefix = "تم:", content = event.outputSummary, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.outputSummary.take(48))
+            ).withStep(prefixKey = "chat_tl_step_done", content = event.outputSummary, nowMs = nowMs)
 
             is ExecutionEvent.ActionFailed -> next = current.copy(
                 phase = ExecutionPhase.EXECUTING,
                 actionCount = current.actionCount + 1,
-                phaseDetail = event.errorDescription.take(48)
-            ).withStep(prefix = "فشل إجراء:", content = event.errorDescription, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.errorDescription.take(48))
+            ).withStep(prefixKey = "chat_tl_step_action_failed", content = event.errorDescription, nowMs = nowMs)
 
             is ExecutionEvent.ToolRequested -> next = current.copy(
                 phase = ExecutionPhase.EXECUTING,
                 toolCount = current.toolCount + 1,
-                phaseDetail = event.toolName
-            ).withStep(prefix = "أداة:", content = event.toolName, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.toolName)
+            ).withStep(prefixKey = "chat_tl_step_tool", content = event.toolName, nowMs = nowMs)
 
             is ExecutionEvent.ToolResult -> next = current.copy(
                 phase = ExecutionPhase.EXECUTING,
-                phaseDetail = event.toolName
-            ).withStep(prefix = "نتيجة أداة:", content = event.toolName, nowMs = nowMs)
+                phaseDetail = UiText.Raw(event.toolName)
+            ).withStep(prefixKey = "chat_tl_step_tool_result", content = event.toolName, nowMs = nowMs)
 
             is ExecutionEvent.ContentChunk -> next = current.copy(
                 phase = ExecutionPhase.STREAMING,
@@ -411,17 +432,17 @@ object ExecutionLifecycleProjection {
                 next = if (event.decision == APPROVAL_DECISION) {
                     current.copy(phase = ExecutionPhase.AWAITING_APPROVAL, phaseDetail = null)
                 } else {
-                    current.copy(phaseDetail = event.decision)
+                    current.copy(phaseDetail = UiText.Raw(event.decision))
                 }
 
             is ExecutionEvent.RateLimitEncountered -> next = current.copy(
-                phaseDetail = "حد معدل مؤقت"
-            ).withStep(prefix = null, content = "حد معدل مؤقت", nowMs = nowMs)
+                phaseDetail = UiText.Res("chat_tl_rate_limit")
+            ).withStep(prefixKey = "chat_tl_rate_limit", content = null, nowMs = nowMs)
 
             is ExecutionEvent.Degraded -> next = current.copy(
                 isDegraded = true,
                 degradedMessage = event.message
-            ).withStep(prefix = "نمط تراجعي:", content = event.message, nowMs = nowMs)
+            ).withStep(prefixKey = "chat_tl_step_degraded", content = event.message, nowMs = nowMs)
 
             // D-11 ALIGNMENT: only a FATAL error is a failed phase. A
             // non-fatal error (the kernel's replan/retry verdict —
@@ -431,10 +452,10 @@ object ExecutionLifecycleProjection {
             is ExecutionEvent.Error -> next = if (event.isFatal) {
                 current.copy(
                     phase = ExecutionPhase.FAILED,
-                    phaseDetail = event.message.take(48)
-                ).withStep(prefix = "فشل:", content = event.message, nowMs = nowMs)
+                    phaseDetail = UiText.Raw(event.message.take(48))
+                ).withStep(prefixKey = "chat_tl_step_failed", content = event.message, nowMs = nowMs)
             } else {
-                current.withStep(prefix = "خطأ غير قاتل:", content = event.message, nowMs = nowMs)
+                current.withStep(prefixKey = "chat_tl_step_nonfatal", content = event.message, nowMs = nowMs)
             }
 
             is ExecutionEvent.Completed -> next = current.copy(
@@ -443,7 +464,7 @@ object ExecutionLifecycleProjection {
 
             is ExecutionEvent.Cancelled -> next = current.copy(
                 phase = ExecutionPhase.CANCELLED,
-                phaseDetail = event.reason.take(48)
+                phaseDetail = UiText.Raw(event.reason.take(48))
             )
 
             // Pure telemetry — deliberately NO lifecycle effect (the token
@@ -547,11 +568,13 @@ object ContextWindowGauge {
         return (usedTokens.toFloat() / (usedTokens + remainingTokens)).coerceIn(0f, 1f)
     }
 
-    /** Compact human label: «4.2k / 30k توكن». */
-    fun label(usedTokens: Int, remainingTokens: Int): String {
-        if (!isKnown(usedTokens, remainingTokens)) return ""
+    /** Compact human label: «4.2k / 30k توكن» — PHASE 3: resource-keyed
+     * [UiText] (the compact numbers ride as format arguments; the unit
+     * follows the display locale). */
+    fun label(usedTokens: Int, remainingTokens: Int): UiText? {
+        if (!isKnown(usedTokens, remainingTokens)) return null
         val budget = usedTokens + remainingTokens
-        return "${compact(usedTokens)} / ${compact(budget)} توكن"
+        return UiText.Res("chat_tl_token_label", listOf(compact(usedTokens), compact(budget)))
     }
 
     private fun compact(v: Int): String = when {

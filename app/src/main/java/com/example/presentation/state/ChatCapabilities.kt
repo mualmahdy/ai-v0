@@ -72,24 +72,27 @@ enum class ChatCapabilityKey {
     RESULT_TO_ARTIFACT
 }
 
-/**
- * The hub's four groups (§4) — ordered as the sheet renders them.
- */
-enum class ChatCapabilityCategory(val title: String) {
-    FILES_AND_CONTEXT("الملفات والسياق"),
-    SEARCH_AND_INTELLIGENCE("البحث والذكاء"),
-    MEDIA("الوسائط"),
-    CREATION("الإنشاء")
+/** The hub's four groups (§4) — ordered as the sheet renders them.
+ * PHASE 3 (D-16, Wave 2): the group title is a resource-keyed [UiText] —
+ * the sheet resolves it at display (see ChatCapabilityMenu). */
+enum class ChatCapabilityCategory(val titleKey: UiText) {
+    FILES_AND_CONTEXT(UiText.Res("chat_cap_cat_files")),
+    SEARCH_AND_INTELLIGENCE(UiText.Res("chat_cap_cat_search")),
+    MEDIA(UiText.Res("chat_cap_cat_media")),
+    CREATION(UiText.Res("chat_cap_cat_creation"))
 }
 
-/** One hub row: capability + its honest availability right now. */
+/** One hub row: capability + its honest availability right now.
+ * PHASE 3 (D-16, Wave 2): title/subtitle/reason are resource-keyed
+ * [UiText] values resolved at display; the only raw [UiText.Raw] reasons
+ * are the radar's live rationale lines (domain data, shown verbatim). */
 data class ChatCapabilityItem(
     val key: ChatCapabilityKey,
     val category: ChatCapabilityCategory,
-    val title: String,
-    val subtitle: String,
+    val title: UiText,
+    val subtitle: UiText,
     val status: ChatCapabilityStatus,
-    val reason: String? = null,
+    val reason: UiText? = null,
     /** True when the capability runs but degraded (shown as a hint, still clickable). */
     val isDegraded: Boolean = false
 )
@@ -100,8 +103,11 @@ data class ChatCapabilityItem(
  * auto-sent — exactly the ChatEmptyState starter contract).
  */
 object ChatCapabilityTemplates {
-    const val DOCUMENT = "أنشئ لي مستنداً منظّماً حول: "
-    const val CODE = "اكتب لي شيفرة برمجية لـ: "
+    /** PHASE 3 (D-16): the prefill template is resource-keyed [UiText]; the
+     * caller (ChatWorkspace) resolves it into the EDITABLE composer text at
+     * display time, so the draft follows the effective display locale. */
+    val DOCUMENT: UiText = UiText.Res("chat_cap_template_document")
+    val CODE: UiText = UiText.Res("chat_cap_template_code")
 }
 
 /**
@@ -117,21 +123,18 @@ object ChatCapabilityTemplates {
  *    this row); it requires an ACTIVE PROJECT (outputs are project-scoped).
  */
 object ChatCapabilityReasons {
-    const val IMAGE_GENERATION =
-        "غير متاح في هذا الإصدار — لا يوجد مسار تنفيذ لتوليد الصور"
-    const val SPEECH =
-        "غير متاح في هذا الإصدار — لا يوجد مسار تنفيذ للصوت"
-    const val CAMERA =
-        "غير متاح في هذا الإصدار — لا يوجد مسار للكاميرا"
-    const val SCREEN_SHARE =
-        "غير متاح في هذا الإصدار — لا يوجد مسار لمشاركة الشاشة"
+    /** PHASE 3 (D-16, Wave 2): every honest reason is a resource key — the
+     * hub sheet resolves the text at display. Same constants, same values,
+     * localized presentation. */
+    val IMAGE_GENERATION: UiText = UiText.Res("chat_cap_reason_image_gen")
+    val SPEECH: UiText = UiText.Res("chat_cap_reason_speech")
+    val CAMERA: UiText = UiText.Res("chat_cap_reason_camera")
+    val SCREEN_SHARE: UiText = UiText.Res("chat_cap_reason_screen_share")
     // FIW Stage 1: the save path IS wired now — the only honest blocker is
     // scope (outputs are project-scoped, so an unbound workspace cannot
     // save). The old "غير مربوط بعد" text contradicted the real action.
-    const val RESULT_TO_ARTIFACT =
-        "يتطلب مشروعاً نشطاً — المخرجات ذات نطاق مشروع داخل مساحة العمل"
-    const val NO_ACTIVE_LLM =
-        "غير متاح حالياً — لا يوجد ذكاء نشط في مساحة العمل؛ اربط مزوّد LLM أولاً"
+    val RESULT_TO_ARTIFACT: UiText = UiText.Res("chat_cap_reason_result_to_artifact")
+    val NO_ACTIVE_LLM: UiText = UiText.Res("chat_cap_reason_no_active_llm")
 }
 
 /** The real-world facts the policy decides on (collected from live sources). */
@@ -193,8 +196,8 @@ data class ChatCapabilityFacts(
 object ChatCapabilityPolicy {
 
     /** The honest default for VISION when no radar check is available. */
-    private const val VISION_PLANNED_REASON =
-        "قدرة مخططة فقط (لا تنفيذ) — تحليل الصور غير مفعّل في هذا الإصدار."
+    private val VISION_PLANNED_REASON: UiText =
+        UiText.Res("chat_cap_reason_vision_planned")
 
     /**
      * CHAT FINAL CLOSURE (§8 capability truthfulness): the presentation
@@ -238,19 +241,21 @@ object ChatCapabilityPolicy {
 
     /**
      * The radar's rationale surfaced for ANY non-default state (§8 — the
-     * REAL reason the radar derived, never an invented one).
+     * REAL reason the radar derived, never an invented one). PHASE 3: the
+     * live rationale is raw domain data ([UiText.Raw], shown verbatim); the
+     * fallback is the resource-keyed default.
      */
     private fun radarStateReason(
         facts: ChatCapabilityFacts,
         type: CapabilityType,
-        fallback: String
-    ): String? {
+        fallback: UiText
+    ): UiText? {
         val check = facts.radarChecks[type] ?: return fallback
         return when (check.state) {
             OperationalCapabilityState.PLANNED,
             OperationalCapabilityState.UNKNOWN ->
-                check.rationale.ifBlank { fallback }
-            else -> check.rationale.ifBlank { fallback }
+                check.rationale.ifBlank { null }?.let { UiText.Raw(it) } ?: fallback
+            else -> check.rationale.ifBlank { null }?.let { UiText.Raw(it) } ?: fallback
         }
     }
 
@@ -259,8 +264,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.ATTACH_FILE,
             category = ChatCapabilityCategory.FILES_AND_CONTEXT,
-            title = "إرفاق ملف",
-            subtitle = "ملف من جهازك يُرسل مع الرسالة (نصوص وأكواد تُقرأ فعلياً)",
+            title = UiText.Res("chat_cap_title_attach_file"),
+            subtitle = UiText.Res("chat_cap_subtitle_attach_file"),
             // HOTFIX R2 (the attach dead-end): AVAILABLE whenever a workspace
             // exists — the import path repairs an unbound project binding
             // (resolve-or-create) instead of leaving the row dead.
@@ -270,14 +275,14 @@ object ChatCapabilityPolicy {
                 ChatCapabilityStatus.UNAVAILABLE
             },
             reason = if (facts.activeProjectId == null && !facts.hasActiveWorkspace) {
-                "غير متاح حالياً — تخزين المرفقات يتطلب مشروعاً نشطاً"
+                UiText.Res("chat_cap_reason_attach_no_project")
             } else null
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.ATTACH_FOLDER,
             category = ChatCapabilityCategory.FILES_AND_CONTEXT,
-            title = "إرفاق مجلد",
-            subtitle = "مجلد يُستورد كوحدة واحدة إلى ملعب المشروع",
+            title = UiText.Res("chat_cap_title_attach_folder"),
+            subtitle = UiText.Res("chat_cap_subtitle_attach_folder"),
             status = when {
                 facts.activeProjectId == null && !facts.hasActiveWorkspace ->
                     ChatCapabilityStatus.UNAVAILABLE
@@ -286,24 +291,24 @@ object ChatCapabilityPolicy {
             },
             reason = when {
                 facts.activeProjectId == null && !facts.hasActiveWorkspace ->
-                    "غير متاح حالياً — تخزين المرفقات يتطلب مشروعاً نشطاً"
+                    UiText.Res("chat_cap_reason_attach_no_project")
                 !facts.folderAttachSupported ->
-                    "غير متاح في هذا التكوين — لا يوجد مسار استيراد للمجلدات"
+                    UiText.Res("chat_cap_reason_folder_import_missing")
                 else -> null
             }
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.KNOWLEDGE_RETRIEVAL,
             category = ChatCapabilityCategory.FILES_AND_CONTEXT,
-            title = "استرجاع من قاعدة المعرفة (RAG)",
-            subtitle = "بحث في المستندات المفهرسة وعرض المقاطع ذات الصلة",
+            title = UiText.Res("chat_cap_title_knowledge_retrieval"),
+            subtitle = UiText.Res("chat_cap_subtitle_knowledge_retrieval"),
             status = if (facts.knowledgeDocumentCount > 0) {
                 ChatCapabilityStatus.AVAILABLE
             } else {
                 ChatCapabilityStatus.UNAVAILABLE
             },
             reason = if (facts.knowledgeDocumentCount == 0) {
-                "غير متاح حالياً — لا توجد مستندات مفهرسة في قاعدة المعرفة بعد"
+                UiText.Res("chat_cap_reason_knowledge_empty")
             } else null,
             isDegraded = facts.knowledgeDocumentCount > 0 &&
                 facts.semanticKnowledgeReady == false
@@ -313,20 +318,20 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.SEARCH_INTELLIGENCE,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "بحث ذكي",
+            title = UiText.Res("chat_cap_title_search_intelligence"),
             // CHAT FINAL CLOSURE (§9 Deep Research truthfulness): this is the
             // SEARCH INTELLIGENCE pipeline (analyze → decompose → fan-out →
             // dedup → rank → citations) — NOT an independent Deep Research
             // workflow (none exists in this version). The copy names exactly
             // what runs; it never borrows a bigger feature's name.
-            subtitle = "بحث متعدد المصادر: تحليل الاستعلام → تفتيت → مصادر متعددة → ترتيب → مراجع",
+            subtitle = UiText.Res("chat_cap_subtitle_search_intelligence"),
             status = if (facts.searchProviderWired) {
                 ChatCapabilityStatus.AVAILABLE
             } else {
                 ChatCapabilityStatus.UNAVAILABLE
             },
             reason = if (facts.searchProviderWired) null else {
-                "غير متاح حالياً — لا يوجد مزود بحث داعم"
+                UiText.Res("chat_cap_reason_search_no_provider")
             },
             // The pipeline's honest local-only fallback when offline.
             isDegraded = facts.searchProviderWired && !facts.isNetworkAvailable
@@ -334,22 +339,22 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.AGENT,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "الوكيل والنموذج",
-            subtitle = "اختيار الوكيل أو نموذج المحادثة (الكتالوج الدائم + بناء وكيل)",
+            title = UiText.Res("chat_cap_title_agent"),
+            subtitle = UiText.Res("chat_cap_subtitle_agent"),
             status = ChatCapabilityStatus.AVAILABLE
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.WORKFLOW,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "خطط الوكلاء والمهام",
-            subtitle = "بناء خطط الوكلاء ومتابعة المهام الدائمة من لوحة المهام",
+            title = UiText.Res("chat_cap_title_workflow"),
+            subtitle = UiText.Res("chat_cap_subtitle_workflow"),
             status = ChatCapabilityStatus.AVAILABLE
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.SKILLS,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "المهارات",
-            subtitle = "تشغيل مهارة مثبتة وعرض نتيجتها في المحادثة",
+            title = UiText.Res("chat_cap_title_skills"),
+            subtitle = UiText.Res("chat_cap_subtitle_skills"),
             // FUNCTIONAL CLOSURE (§20): the fact is the OPERATIONAL count —
             // ENABLED manifests actually registered as runnable tool ports
             // (the caller computes it from the real registry).
@@ -359,28 +364,28 @@ object ChatCapabilityPolicy {
                 ChatCapabilityStatus.UNAVAILABLE
             },
             reason = if (facts.enabledSkillCount == 0) {
-                "غير متاح حالياً — لا توجد مهارات مفعّلة قابلة للتنفيذ"
+                UiText.Res("chat_cap_reason_skills_none")
             } else null
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.TOOLS,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "الأدوات",
-            subtitle = "تنفيذ أداة مسجلة عبر مسار التنفيذ المحكوم",
+            title = UiText.Res("chat_cap_title_tools"),
+            subtitle = UiText.Res("chat_cap_subtitle_tools"),
             status = if (facts.registeredToolCount > 0) {
                 ChatCapabilityStatus.AVAILABLE
             } else {
                 ChatCapabilityStatus.UNAVAILABLE
             },
             reason = if (facts.registeredToolCount == 0) {
-                "غير متاح حالياً — لا توجد أدوات مسجلة في المدى الزمني الحالي"
+                UiText.Res("chat_cap_reason_tools_none")
             } else null
         ),
         ChatCapabilityItem(
             key = ChatCapabilityKey.MCP_SERVERS,
             category = ChatCapabilityCategory.SEARCH_AND_INTELLIGENCE,
-            title = "خوادم MCP",
-            subtitle = "استدعاء أدوات الخوادم المتصلة (بروتوكول MCP)",
+            title = UiText.Res("chat_cap_title_mcp_servers"),
+            subtitle = UiText.Res("chat_cap_subtitle_mcp_servers"),
             // FUNCTIONAL CLOSURE (§20): operational truth — the existence of
             // servers says NOTHING about availability. ONLY a healthy+enabled
             // server (handshake-complete, tools registered) makes the entry
@@ -394,9 +399,9 @@ object ChatCapabilityPolicy {
             },
             reason = when {
                 facts.mcpServerCount == 0 ->
-                    "غير متاح حالياً — لا توجد خوادم MCP مفعّلة"
+                    UiText.Res("chat_cap_reason_mcp_none")
                 facts.healthyMcpServerCount == 0 ->
-                    "لا يوجد خادم متصل (سليم ومفعّل) — أنجز المصافحة من شاشة «الإضافات» ثم أعد المحاولة"
+                    UiText.Res("chat_cap_reason_mcp_unhealthy")
                 else -> null
             }
         ),
@@ -405,8 +410,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.VISION_ANALYSIS,
             category = ChatCapabilityCategory.MEDIA,
-            title = "تحليل صورة (Vision)",
-            subtitle = "فهم محتوى الصور داخل المحادثة",
+            title = UiText.Res("chat_cap_title_vision"),
+            subtitle = UiText.Res("chat_cap_subtitle_vision"),
             // CHAT FINAL CLOSURE (§8): the status is DERIVED from the radar's
             // real operational state (see [radarCapabilityStatus]) — PLANNED
             // only when the radar genuinely declares it planned (its current
@@ -421,8 +426,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.IMAGE_GENERATION,
             category = ChatCapabilityCategory.MEDIA,
-            title = "توليد الصور",
-            subtitle = "إنشاء صور من وصف نصي",
+            title = UiText.Res("chat_cap_title_image_generation"),
+            subtitle = UiText.Res("chat_cap_subtitle_image_generation"),
             // §3 UNAVAILABLE ≠ HIDDEN: the service type EXISTS in the provider
             // architecture, but there is NO runtime execution path (it maps
             // to INTEGRATION which fails validation explicitly) — shown
@@ -433,8 +438,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.SPEECH,
             category = ChatCapabilityCategory.MEDIA,
-            title = "الصوت (إدخال وإخراج)",
-            subtitle = "تحويل الكلام إلى نص والعكس",
+            title = UiText.Res("chat_cap_title_speech"),
+            subtitle = UiText.Res("chat_cap_subtitle_speech"),
             // §3: same verified situation as image generation — the provider
             // architecture knows the SPEECH service type; no execution path.
             status = ChatCapabilityStatus.UNAVAILABLE,
@@ -443,8 +448,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.CAMERA,
             category = ChatCapabilityCategory.MEDIA,
-            title = "الكاميرا",
-            subtitle = "التقاط صورة أو فيديو للمحادثة",
+            title = UiText.Res("chat_cap_title_camera"),
+            subtitle = UiText.Res("chat_cap_subtitle_camera"),
             // §3: no capture path exists in this version at all.
             status = ChatCapabilityStatus.UNAVAILABLE,
             reason = ChatCapabilityReasons.CAMERA
@@ -452,8 +457,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.SCREEN_SHARE,
             category = ChatCapabilityCategory.MEDIA,
-            title = "مشاركة الشاشة",
-            subtitle = "مشاركة محتوى الشاشة مع المحادثة",
+            title = UiText.Res("chat_cap_title_screen_share"),
+            subtitle = UiText.Res("chat_cap_subtitle_screen_share"),
             // §3: no projection path exists in this version at all.
             status = ChatCapabilityStatus.UNAVAILABLE,
             reason = ChatCapabilityReasons.SCREEN_SHARE
@@ -463,8 +468,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.DOCUMENT_CREATION,
             category = ChatCapabilityCategory.CREATION,
-            title = "إنشاء مستند",
-            subtitle = "عبر المحادثة — يُعبّأ قالب الطلب في حقل الإدخال ثم ترسله",
+            title = UiText.Res("chat_cap_title_document_creation"),
+            subtitle = UiText.Res("chat_cap_subtitle_document_creation"),
             // The REAL path is the conversation's LLM generation; the entry
             // only PREFILLS the draft (§18 — never auto-sends).
             status = if (facts.hasActiveLlm) {
@@ -477,8 +482,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.CODE_CREATION,
             category = ChatCapabilityCategory.CREATION,
-            title = "كتابة شيفرة",
-            subtitle = "عبر المحادثة — يُعبّأ قالب الطلب في حقل الإدخال ثم ترسله",
+            title = UiText.Res("chat_cap_title_code_creation"),
+            subtitle = UiText.Res("chat_cap_subtitle_code_creation"),
             status = if (facts.hasActiveLlm) {
                 ChatCapabilityStatus.AVAILABLE
             } else {
@@ -489,8 +494,8 @@ object ChatCapabilityPolicy {
         ChatCapabilityItem(
             key = ChatCapabilityKey.RESULT_TO_ARTIFACT,
             category = ChatCapabilityCategory.CREATION,
-            title = "حفظ النتيجة كأثر",
-            subtitle = "تحويل إجابة أو نتيجة إلى أثر دائم قابل للتصفح",
+            title = UiText.Res("chat_cap_title_result_to_artifact"),
+            subtitle = UiText.Res("chat_cap_subtitle_result_to_artifact"),
             // FIW Stage 1: the save-result path is WIRED (naming dialog →
             // versioned project artifact → conversation card → survives
             // reopen). The one real condition is the project scope — the

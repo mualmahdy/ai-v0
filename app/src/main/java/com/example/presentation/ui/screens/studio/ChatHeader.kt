@@ -30,9 +30,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.network.NetworkPolicy
 import com.example.domain.core.session.ChatMode
 import com.example.domain.core.task.AutonomyPolicy
@@ -92,7 +94,7 @@ fun ChatHeader(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = sessionTitle ?: "محادثة جديدة",
+                    text = sessionTitle ?: stringResource(R.string.chat_header_new_conversation),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -119,7 +121,7 @@ fun ChatHeader(
                 IconButton(onClick = openSessions, modifier = Modifier.testTag("btn_open_sessions")) {
                     Icon(
                         Icons.Default.AccountTree,
-                        contentDescription = "تصفح الجلسات الدائمة",
+                        contentDescription = stringResource(R.string.chat_header_browse_sessions_cd),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -127,7 +129,7 @@ fun ChatHeader(
             IconButton(onClick = onNewSession, modifier = Modifier.testTag("btn_new_session")) {
                 Icon(
                     Icons.Default.Add,
-                    contentDescription = "جلسة جديدة",
+                    contentDescription = stringResource(R.string.chat_header_new_session_cd),
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
@@ -196,15 +198,22 @@ fun ChatHeader(
  * binding of the agent's execution — showing the AGENT summary keeps state
  * and UI consistent instead of hiding the whole context.
  */
+@Composable
 internal fun contextChipLabel(
     chatMode: ChatMode,
     selectedModelDisplayName: String?,
     activeAgentName: String?
 ): String = when (chatMode) {
     ChatMode.QUICK_CHAT ->
-        "محادثة سريعة • النموذج: ${selectedModelDisplayName ?: "تلقائي"}"
+        stringResource(
+            R.string.chat_header_context_quick_chat,
+            selectedModelDisplayName ?: stringResource(R.string.chat_header_model_auto)
+        )
     ChatMode.AGENT ->
-        "الوكيل: ${activeAgentName ?: "غير محدد"}"
+        stringResource(
+            R.string.chat_header_context_agent,
+            activeAgentName ?: stringResource(R.string.chat_header_agent_unspecified)
+        )
 }
 
 /**

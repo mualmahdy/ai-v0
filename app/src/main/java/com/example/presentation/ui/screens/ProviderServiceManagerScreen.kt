@@ -67,16 +67,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.application.provider.ProviderPreset
 import com.example.application.provider.PROVIDER_PRESETS
 import com.example.domain.core.provider.HealthStatus
 import com.example.domain.core.resource.ResourceLifecycleState
+import com.example.presentation.state.UiText
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.viewmodel.ProvidersViewModel
 
 /**
@@ -133,12 +138,12 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
         item {
             Column(modifier = Modifier.padding(top = 8.dp)) {
                 Text(
-                    text = "المزوّدون والموارد",
+                    text = stringResource(R.string.prov_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "اربط مزودي الذكاء، أدخل مفاتيحك المشفّرة، وتحكم في الموارد المفعّلة",
+                    text = stringResource(R.string.prov_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -152,17 +157,17 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 StatCard(
-                    label = "المزوّدون",
+                    label = stringResource(R.string.prov_stat_providers),
                     value = state.generalizedProviders.size.toString(),
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    label = "موارد مفعّلة",
+                    label = stringResource(R.string.prov_stat_enabled),
                     value = enabledResources.toString(),
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
-                    label = "سليمة / متعطّلة",
+                    label = stringResource(R.string.prov_stat_health),
                     value = "$healthyCount/$downCount",
                     modifier = Modifier.weight(1f)
                 )
@@ -190,7 +195,7 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "ربط مزوّد جديد (خبراء + مفتاح واحد)",
+                    text = stringResource(R.string.prov_connect_new),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -200,7 +205,7 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
         // ---------- Providers ----------
         item {
             Text(
-                text = "قائمة المزوّدين (${state.generalizedProviders.size})",
+                text = stringResource(R.string.prov_providers_list, state.generalizedProviders.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -226,7 +231,7 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
         item {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "الموارد التشغيلية (${state.materializedResources.size})",
+                text = stringResource(R.string.prov_resources_list, state.materializedResources.size),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -311,7 +316,7 @@ private fun GuidanceBanner(onConnect: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "لا يوجد نموذج ذكاء مفعّل",
+                    text = stringResource(R.string.prov_no_llm_title),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.tertiary
@@ -319,7 +324,7 @@ private fun GuidanceBanner(onConnect: () -> Unit) {
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "الاستوديو يحتاج نموذجاً لغوياً مفعّلاً للعمل. اربط Google Gemini أو Groq أو OpenRouter بمفتاح واحد وسيُفعّل تلقائياً بعد التحقق.",
+                text = stringResource(R.string.prov_no_llm_body),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -327,7 +332,7 @@ private fun GuidanceBanner(onConnect: () -> Unit) {
             OutlinedButton(onClick = onConnect) {
                 Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("اربط الآن")
+                Text(stringResource(R.string.prov_no_llm_connect_now))
             }
         }
     }
@@ -352,11 +357,11 @@ private fun EmptyProvidersCard() {
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "لا يوجد مزوّدون بعد",
+                text = stringResource(R.string.prov_empty_title),
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                text = "ابدأ بزر «ربط مزوّد جديد» بالأعلى",
+                text = stringResource(R.string.prov_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -401,30 +406,46 @@ private fun ProviderCard(
                     )
                     Text(
                         text = if (providerResources.isEmpty()) {
-                            if (provider.isLocal) "مزوّد محلي" else "غير مربوط بموارد بعد"
+                            if (provider.isLocal) stringResource(R.string.prov_local_provider)
+                            else stringResource(R.string.prov_no_resources_yet)
                         } else {
-                            "$enabledCount من ${providerResources.size} موارد مفعّلة"
+                            stringResource(R.string.prov_enabled_count, enabledCount, providerResources.size)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                val toggleContext = androidx.compose.ui.platform.LocalContext.current
                 Switch(
                     checked = provider.isEnabled,
                     onCheckedChange = { viewModel.toggleProvider(provider.id, it) },
-                    modifier = Modifier.testTag("switch_provider_" + provider.id)
+                    modifier = Modifier
+                        .testTag("switch_provider_" + provider.id)
+                        .semantics {
+                            // TL-08 (closure): the toggle announces WHAT it
+                            // toggles (TalkBack reads this, not the tag).
+                            contentDescription = toggleContext.getString(
+                                R.string.prov_toggle_provider_cd,
+                                provider.name
+                            )
+                        }
                 )
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(
                         if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) "إخفاء" else "توسيع"
+                        contentDescription = if (expanded) stringResource(R.string.prov_hide)
+                        else stringResource(R.string.prov_expand)
                     )
                 }
                 IconButton(
                     onClick = { viewModel.deleteProvider(provider.id) },
                     modifier = Modifier.testTag("btn_delete_provider_" + provider.id)
                 ) {
-                    Icon(Icons.Default.Delete, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error)
+                    Icon(
+                        Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.prov_delete),
+                        tint = MaterialTheme.colorScheme.error
+                    )
                 }
             }
 
@@ -442,7 +463,7 @@ private fun ProviderCard(
 
                     if (services.isEmpty()) {
                         Text(
-                            text = "لا توجد خدمات لهذا المزوّد — استخدم «ربط مزوّد جديد» لإضافة خدمة كاملة",
+                            text = stringResource(R.string.prov_no_services),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -468,7 +489,7 @@ private fun ProviderCard(
 
 @Composable
 private fun ProviderAvatar(provider: com.example.domain.core.provider.Provider) {
-    val initial = provider.name.trim().take(1).ifBlank { "؟" }
+    val initial = provider.name.trim().take(1).ifBlank { stringResource(R.string.prov_avatar_fallback) }
     Surface(
         shape = androidx.compose.foundation.shape.CircleShape,
         color = if (provider.isLocal) {
@@ -533,21 +554,21 @@ private fun ServiceRow(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ActionChip(
-                        text = "افحص الاتصال",
+                        text = stringResource(R.string.prov_test_connection),
                         icon = Icons.Default.CheckCircle,
                         loading = isTesting,
                         enabled = !isTesting && !isDiscovering,
                         onClick = { viewModel.testServiceConnection(config.id) }
                     )
                     ActionChip(
-                        text = "اكتشف النماذج",
+                        text = stringResource(R.string.prov_discover_models),
                         icon = Icons.Default.Search,
                         loading = isDiscovering,
                         enabled = !isTesting && !isDiscovering,
                         onClick = { viewModel.discoverOfferings(service.id) }
                     )
                     ActionChip(
-                        text = "مفتاح API",
+                        text = stringResource(R.string.prov_api_key),
                         icon = Icons.Default.Key,
                         loading = false,
                         enabled = true,
@@ -652,7 +673,7 @@ private fun OfferingRow(
                     .height(32.dp)
                     .testTag("btn_materialize_" + offering.id)
             ) {
-                Text("تهيئة للاستخدام", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.prov_materialize), style = MaterialTheme.typography.labelMedium)
             }
         } else {
             HealthBadge(health = matching.healthStatus)
@@ -665,10 +686,10 @@ private fun OfferingRow(
 @Composable
 private fun HealthBadge(health: HealthStatus) {
     val (label, color) = when (health) {
-        HealthStatus.HEALTHY -> "سليم" to MaterialTheme.colorScheme.tertiary
-        HealthStatus.DEGRADED -> "متراجع" to Color(0xFFF59E0B)
-        HealthStatus.UNAVAILABLE -> "متعطّل" to MaterialTheme.colorScheme.error
-        else -> "غير معروف" to MaterialTheme.colorScheme.outline
+        HealthStatus.HEALTHY -> stringResource(R.string.prov_health_healthy) to MaterialTheme.colorScheme.tertiary
+        HealthStatus.DEGRADED -> stringResource(R.string.prov_health_degraded) to Color(0xFFF59E0B)
+        HealthStatus.UNAVAILABLE -> stringResource(R.string.prov_health_unavailable) to MaterialTheme.colorScheme.error
+        else -> stringResource(R.string.prov_health_unknown) to MaterialTheme.colorScheme.outline
     }
     Surface(
         shape = RoundedCornerShape(6.dp),
@@ -697,9 +718,9 @@ private fun HealthBadge(health: HealthStatus) {
 private fun LifecycleBadge(state: ResourceLifecycleState) {
     val (label, color) = when (state) {
         ResourceLifecycleState.ENABLED, ResourceLifecycleState.ACTIVE ->
-            "مفعّل" to MaterialTheme.colorScheme.primary
-        ResourceLifecycleState.DISABLED -> "معطّل" to MaterialTheme.colorScheme.outline
-        ResourceLifecycleState.REGISTERED -> "بانتظار التحقق" to Color(0xFFF59E0B)
+            stringResource(R.string.prov_lifecycle_enabled) to MaterialTheme.colorScheme.primary
+        ResourceLifecycleState.DISABLED -> stringResource(R.string.prov_lifecycle_disabled) to MaterialTheme.colorScheme.outline
+        ResourceLifecycleState.REGISTERED -> stringResource(R.string.prov_lifecycle_registered) to Color(0xFFF59E0B)
         else -> state.name.lowercase() to MaterialTheme.colorScheme.outline
     }
     Surface(
@@ -736,7 +757,11 @@ private fun ResourceRecordCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${resource.resourceType} • إصدار الإعداد ${resource.configurationVersion}",
+                    text = stringResource(
+                        R.string.prov_resource_meta,
+                        resource.resourceType.toString(),
+                        resource.configurationVersion
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -748,7 +773,7 @@ private fun ResourceRecordCard(
             Spacer(modifier = Modifier.width(8.dp))
             if (resource.lifecycleState == ResourceLifecycleState.ENABLED) {
                 ActionChip(
-                    text = "إيقاف",
+                    text = stringResource(R.string.prov_disable),
                     icon = Icons.Default.Api,
                     loading = false,
                     enabled = true,
@@ -756,7 +781,7 @@ private fun ResourceRecordCard(
                 )
             } else if (resource.runtimeSupported) {
                 ActionChip(
-                    text = "تفعيل",
+                    text = stringResource(R.string.prov_enable),
                     icon = Icons.Default.CheckCircle,
                     loading = false,
                     enabled = true,
@@ -764,7 +789,7 @@ private fun ResourceRecordCard(
                 )
             }
             ActionChip(
-                text = "إعادة التحقق",
+                text = stringResource(R.string.prov_revalidate),
                 icon = Icons.Default.Refresh,
                 loading = false,
                 enabled = true,
@@ -792,27 +817,30 @@ private fun CredentialInputDialog(
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         shape = RoundedCornerShape(20.dp),
-        title = { Text("مفتاح API — $serviceName") },
+        title = { Text(stringResource(R.string.prov_credential_title, serviceName)) },
         text = {
             Column {
                 Text(
-                    text = "يُحفظ المفتاح مشفراً في قبو الاعتمادات" +
-                        (if (authAlias != null) " (المعرّف: $authAlias)" else "") +
-                        " ثم يُختبر الاتصال فوراً.",
+                    text = if (authAlias != null) {
+                        stringResource(R.string.prov_credential_body_alias, authAlias)
+                    } else {
+                        stringResource(R.string.prov_credential_body)
+                    },
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = inputValue,
                     onValueChange = onValueChange,
-                    label = { Text("مفتاح API") },
+                    label = { Text(stringResource(R.string.prov_api_key)) },
                     visualTransformation = if (visible) androidx.compose.ui.text.input.VisualTransformation.None
                     else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { visible = !visible }) {
                             Icon(
                                 if (visible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                contentDescription = if (visible) "إخفاء" else "إظهار"
+                                contentDescription = if (visible) stringResource(R.string.prov_hide)
+                                else stringResource(R.string.prov_show)
                             )
                         }
                     },
@@ -832,12 +860,12 @@ private fun CredentialInputDialog(
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("حفظ واختبار")
+                    Text(stringResource(R.string.prov_credential_save))
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) { Text("إلغاء") }
+            TextButton(onClick = onDismiss, enabled = !isSaving) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }
@@ -879,9 +907,9 @@ private fun ConnectProviderWizardDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = when {
-                        state.wizardRunning -> "جاري الربط…"
-                        selectedPreset == null -> "اختر المزوّد"
-                        else -> "إعداد ${selectedPreset?.displayName ?: ""}"
+                        state.wizardRunning -> stringResource(R.string.prov_wizard_connecting)
+                        selectedPreset == null -> stringResource(R.string.prov_wizard_pick)
+                        else -> stringResource(R.string.prov_wizard_setup, selectedPreset?.displayName ?: "")
                     },
                     fontWeight = FontWeight.Bold
                 )
@@ -899,7 +927,7 @@ private fun ConnectProviderWizardDialog(
                     // ---------- Phase C: result ----------
                     state.wizardResult != null -> WizardResultPanel(
                         isSuccess = state.wizardResultIsSuccess,
-                        message = state.wizardResult ?: "",
+                        message = state.wizardResult ?: UiText.Raw(""),
                         onDone = viewModel::closeConnectWizard,
                         onRetry = {
                             selectedPreset = null
@@ -960,7 +988,7 @@ private fun ConnectProviderWizardDialog(
 private fun PresetSelectionPanel(onSelect: (ProviderPreset) -> Unit) {
     Column {
         Text(
-            text = "اختر خدمة الذكاء التي تريد ربطها. كل مزوّد يحتاج مفتاحاً واحداً فقط، وسيُفعّل تلقائياً بعد التحقق الفعلي من الاتصال.",
+            text = stringResource(R.string.prov_wizard_pick_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1005,7 +1033,7 @@ private fun PresetSelectionPanel(onSelect: (ProviderPreset) -> Unit) {
                             )
                             if (preset.isLocal) {
                                 Spacer(modifier = Modifier.width(6.dp))
-                                TypeChip(label = "محلي")
+                                TypeChip(label = stringResource(R.string.prov_chip_local))
                             }
                         }
                         Text(
@@ -1051,7 +1079,7 @@ private fun ModelCapabilityChips(offering: com.example.domain.core.provider.offe
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
             ) {
                 Text(
-                    text = "سياق ${tokens / 1000}k",
+                    text = stringResource(R.string.prov_context_window, tokens / 1000),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
@@ -1077,7 +1105,7 @@ private fun WizardConfigForm(
     /** STAGE 7: the pre-creation discovery surface. */
     isProbing: Boolean,
     probedModels: List<com.example.domain.core.provider.offering.ServiceOffering>,
-    probeMessage: String?,
+    probeMessage: UiText?,
     autoDiscover: Boolean,
     onToggleAutoDiscover: (Boolean) -> Unit,
     onProbe: () -> Unit,
@@ -1085,10 +1113,10 @@ private fun WizardConfigForm(
     onConfirm: () -> Unit
 ) {
     Column {
-        WizardLabeledField(label = "الاسم الظاهر", value = providerName, onChange = onProviderName)
+        WizardLabeledField(label = stringResource(R.string.prov_wizard_field_name), value = providerName, onChange = onProviderName)
         Spacer(modifier = Modifier.height(8.dp))
         WizardLabeledField(
-            label = "عنوان الخدمة (Endpoint)",
+            label = stringResource(R.string.prov_wizard_field_endpoint),
             value = endpointUrl,
             onChange = onEndpointUrl,
             placeholder = preset.defaultEndpoint
@@ -1113,12 +1141,12 @@ private fun WizardConfigForm(
                     Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(14.dp))
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("اكتشف النماذج المتاحة الآن", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.prov_wizard_probe_button), style = MaterialTheme.typography.labelMedium)
             }
             probeMessage?.let { message ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = message,
+                    text = uiString(message),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.testTag("wizard_probe_message")
@@ -1127,7 +1155,7 @@ private fun WizardConfigForm(
             if (probedModels.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "النماذج المتاحة لدى هذا العنوان (${probedModels.size}) — اضغط لاختيار أحدها:",
+                    text = stringResource(R.string.prov_wizard_probed_title, probedModels.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1158,7 +1186,7 @@ private fun WizardConfigForm(
                     }
                     if (probedModels.size > 12) {
                         Text(
-                            text = "…و${probedModels.size - 12} نموذجاً آخر — اكتب اسم أي منها يدوياً",
+                            text = stringResource(R.string.prov_wizard_probed_more, probedModels.size - 12),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1170,16 +1198,16 @@ private fun WizardConfigForm(
         Spacer(modifier = Modifier.height(8.dp))
         // ---------- STAGE 7: the model name is now OPTIONAL ----------
         WizardLabeledField(
-            label = preset.offeringIdLabel + " (اختياري)",
+            label = stringResource(R.string.prov_wizard_field_optional, preset.offeringIdLabel),
             value = modelName,
             onChange = onModelName,
             placeholder = if (preset.defaultModel.isNotBlank()) preset.defaultModel
-            else "اتركه فارغاً ليكتشف النظام النموذج تلقائياً"
+            else stringResource(R.string.prov_wizard_model_placeholder)
         )
         if (preset.suggestedModels.isNotEmpty()) {
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "نماذج مقترحة:",
+                text = stringResource(R.string.prov_wizard_suggested),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1215,20 +1243,27 @@ private fun WizardConfigForm(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "الاكتشاف التلقائي عند الربط",
+                    text = stringResource(R.string.prov_wizard_autodiscover_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "عند ترك اسم النموذج فارغاً: يستعلم النظام عن نماذج المزوّد الفعلية ويفعّل الافتراضي منها",
+                    text = stringResource(R.string.prov_wizard_autodiscover_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val autoDiscoverContext = androidx.compose.ui.platform.LocalContext.current
             Switch(
                 checked = autoDiscover,
                 onCheckedChange = onToggleAutoDiscover,
-                modifier = Modifier.testTag("wizard_auto_discover_switch")
+                modifier = Modifier
+                    .testTag("wizard_auto_discover_switch")
+                    .semantics {
+                        contentDescription = autoDiscoverContext.getString(
+                            R.string.prov_wizard_autodiscover_cd
+                        )
+                    }
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
@@ -1236,7 +1271,10 @@ private fun WizardConfigForm(
             value = apiKey,
             onValueChange = onApiKey,
             label = {
-                Text(if (preset.requiresApiKey) "مفتاح API (مطلوب)" else "مفتاح API (اختياري)")
+                Text(
+                    if (preset.requiresApiKey) stringResource(R.string.prov_wizard_key_required)
+                    else stringResource(R.string.prov_wizard_key_optional)
+                )
             },
             visualTransformation = if (keyVisible) androidx.compose.ui.text.input.VisualTransformation.None
             else PasswordVisualTransformation(),
@@ -1244,7 +1282,8 @@ private fun WizardConfigForm(
                 IconButton(onClick = { onToggleKey(!keyVisible) }) {
                     Icon(
                         if (keyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = if (keyVisible) "إخفاء" else "إظهار"
+                        contentDescription = if (keyVisible) stringResource(R.string.prov_hide)
+                        else stringResource(R.string.prov_show)
                     )
                 }
             },
@@ -1267,7 +1306,7 @@ private fun WizardConfigForm(
                 onClick = onBack,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
-            ) { Text("رجوع") }
+            ) { Text(stringResource(R.string.prov_wizard_back)) }
             Button(
                 onClick = onConfirm,
                 shape = RoundedCornerShape(12.dp),
@@ -1284,7 +1323,7 @@ private fun WizardConfigForm(
             ) {
                 Icon(Icons.Default.Link, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("اربط وفعّل")
+                Text(stringResource(R.string.prov_wizard_connect))
             }
         }
     }
@@ -1308,16 +1347,16 @@ private fun WizardLabeledField(
 }
 
 private val WIZARD_STEPS = listOf(
-    "إنشاء المزوّد",
-    "تسجيل الخدمة",
-    "حفظ الإعدادات والمفتاح",
-    "تسجيل النموذج",
-    "تهيئة المورد",
-    "التحقق الفعلي من الاتصال"
+    R.string.prov_wizard_step_1,
+    R.string.prov_wizard_step_2,
+    R.string.prov_wizard_step_3,
+    R.string.prov_wizard_step_4,
+    R.string.prov_wizard_step_5,
+    R.string.prov_wizard_step_6
 )
 
 @Composable
-private fun WizardProgressPanel(currentStep: Int, stepLabel: String?) {
+private fun WizardProgressPanel(currentStep: Int, stepLabel: UiText?) {
     Column {
         LinearProgressIndicator(
             progress = { (currentStep.coerceIn(1, 6) / 6f) },
@@ -1325,12 +1364,12 @@ private fun WizardProgressPanel(currentStep: Int, stepLabel: String?) {
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = stepLabel ?: "",
+            text = stepLabel?.let { uiString(it) } ?: "",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium
         )
         Spacer(modifier = Modifier.height(10.dp))
-        WIZARD_STEPS.forEachIndexed { index, stepName ->
+        WIZARD_STEPS.forEachIndexed { index, stepRes ->
             val stepNumber = index + 1
             val done = stepNumber < currentStep
             val active = stepNumber == currentStep
@@ -1360,7 +1399,7 @@ private fun WizardProgressPanel(currentStep: Int, stepLabel: String?) {
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stepName,
+                    text = stringResource(stepRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (done || active) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1374,7 +1413,7 @@ private fun WizardProgressPanel(currentStep: Int, stepLabel: String?) {
 @Composable
 private fun WizardResultPanel(
     isSuccess: Boolean,
-    message: String,
+    message: UiText,
     onDone: () -> Unit,
     onRetry: () -> Unit
 ) {
@@ -1387,7 +1426,7 @@ private fun WizardResultPanel(
         )
         Spacer(modifier = Modifier.height(10.dp))
         Text(
-            text = message,
+            text = uiString(message),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center
         )
@@ -1397,12 +1436,12 @@ private fun WizardResultPanel(
                 onClick = onRetry,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
-            ) { Text("مزوّد آخر") }
+            ) { Text(stringResource(R.string.prov_wizard_result_retry)) }
             Button(
                 onClick = onDone,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.weight(1f)
-            ) { Text("تم") }
+            ) { Text(stringResource(R.string.prov_wizard_result_done)) }
         }
     }
 }

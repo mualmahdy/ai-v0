@@ -41,9 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.domain.core.evolution.EvolutionStage
 import com.example.domain.core.radar.RadarCategory
 import com.example.presentation.ui.components.EmptyState
@@ -89,8 +91,8 @@ fun RadarScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Radar,
-                title = "رادار التطور التقني",
-                subtitle = "خط اكتشاف → تصنيف → تدقيق → دمج — بدورة حياة مُحكمة",
+                title = stringResource(R.string.rad_title),
+                subtitle = stringResource(R.string.rad_subtitle),
                 trailing = {
                     IconButton(
                         onClick = viewModel::refreshRadar,
@@ -105,7 +107,7 @@ fun RadarScreen(
                         } else {
                             Icon(
                                 Icons.Default.Refresh,
-                                contentDescription = "تحديث",
+                                contentDescription = stringResource(R.string.exd_cd_refresh),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -146,7 +148,7 @@ fun RadarScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.TrendingUp,
-                title = "مرشحات التطوير (${filteredCandidates.size}/${state.evolutionCandidates.size})"
+                title = stringResource(R.string.rad_candidates_title, filteredCandidates.size, state.evolutionCandidates.size)
             )
         }
 
@@ -163,20 +165,23 @@ fun RadarScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Radar,
-                    title = if (state.evolutionCandidates.isEmpty()) "لا مرشحات تطوير بعد"
-                    else "لا مرشحات في هذه المرحلة",
-                    hint = "اضغط زر التحديث لمسح منظومة التقنيات (GitHub / RSS) واشتقاق مرشحات جديدة."
+                    title = if (state.evolutionCandidates.isEmpty()) stringResource(R.string.rad_empty_no_candidates)
+                    else stringResource(R.string.rad_empty_filtered),
+                    hint = stringResource(R.string.rad_empty_hint)
                 )
             }
         } else {
             items(filteredCandidates, key = { it.id }) { candidate ->
+                // The retire reason rides the callback — resolve it in the
+                // composable item scope, NOT inside the onClick lambda.
+                val retireReason = stringResource(R.string.rad_retire_reason)
                 CandidateCard(
                     candidate = candidate,
                     onAdvance = { next -> viewModel.advanceCandidateStage(candidate.id, next) },
                     onAudit = { passed -> viewModel.recordCandidateSecurityAudit(candidate.id, passed) },
                     onGovernance = { approved -> viewModel.recordCandidateGovernanceApproval(candidate.id, approved) },
                     onMeasure = { viewModel.measureRegisteredCapability(candidate.id) },
-                    onRetire = { viewModel.retireRegisteredCapability(candidate.id, "تقادم/بديل أفضل") }
+                    onRetire = { viewModel.retireRegisteredCapability(candidate.id, retireReason) }
                 )
             }
         }
@@ -185,8 +190,8 @@ fun RadarScreen(
         item {
             SectionHeader(
                 icon = Icons.Default.Public,
-                title = "تغذية المنظومة (${filteredItems.size}/${state.radarItems.size})",
-                subtitle = "إصدارات، مستودعات، MCP، أطر عمل، أوراق بحثية"
+                title = stringResource(R.string.rad_feed_title, filteredItems.size, state.radarItems.size),
+                subtitle = stringResource(R.string.rad_feed_subtitle)
             )
         }
 
@@ -203,8 +208,8 @@ fun RadarScreen(
             item {
                 EmptyState(
                     icon = Icons.Default.Public,
-                    title = "لا عناصر في التغذية",
-                    hint = "اسحب التغذية من مصادر الرادار المتاحة."
+                    title = stringResource(R.string.rad_feed_empty),
+                    hint = stringResource(R.string.rad_feed_empty_hint)
                 )
             }
         } else {
@@ -221,12 +226,12 @@ fun RadarScreen(
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StatusBadge(
-                                text = item.category.displayName,
+                                text = radarCategoryLabel(item.category),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = "مصدر: ${item.sourceName}",
+                                text = stringResource(R.string.rad_source, item.sourceName),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.outline
                             )
@@ -250,20 +255,20 @@ fun RadarScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 StatusBadge(
-                                    text = "توافق ${(profile.compatibilityScore * 100).toInt()}%",
+                                    text = stringResource(R.string.rad_compat, (profile.compatibilityScore * 100).toInt()),
                                     tint = if (profile.compatibilityScore > 0.7f)
                                         MaterialTheme.colorScheme.tertiary
                                     else MaterialTheme.colorScheme.secondary
                                 )
                                 if (profile.isOfflineCompatible) {
                                     StatusBadge(
-                                        text = "متوافق مع العمل دون اتصال",
+                                        text = stringResource(R.string.rad_offline_ok),
                                         tint = MaterialTheme.colorScheme.outline
                                     )
                                 }
                                 if (profile.requiresCloudAuth) {
                                     StatusBadge(
-                                        text = "يتطلب مصادقة سحابية",
+                                        text = stringResource(R.string.rad_requires_cloud_auth),
                                         tint = MaterialTheme.colorScheme.secondary
                                     )
                                 }
@@ -310,13 +315,13 @@ private fun CandidateCard(
                         maxLines = 1
                     )
                     Text(
-                        text = "النوع: ${candidate.targetType} • ثقة ${(candidate.confidence * 100).toInt()}%",
+                        text = stringResource(R.string.rad_candidate_type_conf, candidate.targetType, (candidate.confidence * 100).toInt()),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 StatusBadge(
-                    text = candidate.stage.displayName,
+                    text = evolutionStageLabel(candidate.stage),
                     tint = stageTint(candidate.stage)
                 )
             }
@@ -334,12 +339,12 @@ private fun CandidateCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusBadge(
-                    text = if (candidate.securityAuditPassed) "تدقيق أمني: ناجح" else "تدقيق أمني: لم ينجح بعد",
+                    text = if (candidate.securityAuditPassed) stringResource(R.string.rad_audit_passed) else stringResource(R.string.rad_audit_not_passed),
                     tint = if (candidate.securityAuditPassed) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.outline
                 )
                 StatusBadge(
-                    text = if (candidate.governanceApproved) "حوكمة: ممنوحة" else "حوكمة: معلّقة",
+                    text = if (candidate.governanceApproved) stringResource(R.string.rad_governance_granted) else stringResource(R.string.rad_governance_pending),
                     tint = if (candidate.governanceApproved) MaterialTheme.colorScheme.tertiary
                     else MaterialTheme.colorScheme.secondary
                 )
@@ -362,11 +367,11 @@ private fun CandidateCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("btn_audit_${candidate.id}")
-                        ) { Text("تدقيق ناجح", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.rad_audit_pass_action), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
                             onClick = { onAudit(false) },
                             modifier = Modifier.weight(1f)
-                        ) { Text("تدقيق فاشل", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.rad_audit_fail_action), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
                 EvolutionStage.APPROVAL_PENDING -> {
@@ -376,11 +381,11 @@ private fun CandidateCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("btn_governance_${candidate.id}")
-                        ) { Text("موافقة الحوكمة", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.rad_governance_approve), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
                             onClick = { onGovernance(false) },
                             modifier = Modifier.weight(1f)
-                        ) { Text("رفض", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.gov_reject), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
                 EvolutionStage.REGISTERED -> {
@@ -390,18 +395,18 @@ private fun CandidateCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("btn_measure_${candidate.id}")
-                        ) { Text("قياس أساس القدرة", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.rad_measure), style = MaterialTheme.typography.labelSmall) }
                         OutlinedButton(
                             onClick = onRetire,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("btn_retire_${candidate.id}")
-                        ) { Text("تقاعد القدرة", style = MaterialTheme.typography.labelSmall) }
+                        ) { Text(stringResource(R.string.rad_retire), style = MaterialTheme.typography.labelSmall) }
                     }
                 }
                 EvolutionStage.REJECTED -> {
                     Text(
-                        text = "مرفوض — لا أفعال متاحة.",
+                        text = stringResource(R.string.rad_rejected_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline
                     )
@@ -410,7 +415,7 @@ private fun CandidateCard(
                     // Generic forward advance, derived from the domain table.
                     val next = com.example.domain.core.evolution.EvolutionStageTransitions.nextOf(candidate.stage)
                     if (next != null) {
-                        LifecycleAction("التقدم إلى ${next.displayName}", Icons.Default.TrendingUp) {
+                        LifecycleAction(stringResource(R.string.rad_advance, evolutionStageLabel(next)), Icons.Default.TrendingUp) {
                             onAdvance(next)
                         }
                     }
@@ -444,7 +449,7 @@ private fun StageFilterRow(selected: String?, onSelect: (String) -> Unit) {
                 onClick = { onSelect(stage.code) },
                 label = {
                     Text(
-                        stage.displayName.substringBefore(" ("),
+                        evolutionStageLabel(stage).substringBefore(" ("),
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
@@ -465,13 +470,46 @@ private fun CategoryFilterRow(selected: String?, onSelect: (String) -> Unit) {
                 onClick = { onSelect(category.code) },
                 label = {
                     Text(
-                        category.displayName,
+                        radarCategoryLabel(category),
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
             )
         }
     }
+}
+
+/**
+ * The evolution-stage label map — KNOWN stages resolve through the wave-4
+ * resources; an UNRECOGNIZED stage passes through the domain displayName
+ * honestly (D-16).
+ */
+@Composable
+private fun evolutionStageLabel(stage: EvolutionStage): String = when (stage) {
+    EvolutionStage.DISCOVERED -> stringResource(R.string.rad_stage_discovered)
+    EvolutionStage.UNDERSTOOD -> stringResource(R.string.rad_stage_understood)
+    EvolutionStage.CLASSIFIED -> stringResource(R.string.rad_stage_classified)
+    EvolutionStage.EVALUATED -> stringResource(R.string.rad_stage_evaluated)
+    EvolutionStage.CANDIDATE -> stringResource(R.string.rad_stage_candidate)
+    EvolutionStage.APPROVAL_PENDING -> stringResource(R.string.rad_stage_approval_pending)
+    EvolutionStage.INTEGRATED -> stringResource(R.string.rad_stage_integrated)
+    EvolutionStage.VERIFIED -> stringResource(R.string.rad_stage_verified)
+    EvolutionStage.REGISTERED -> stringResource(R.string.rad_stage_registered)
+    EvolutionStage.REJECTED -> stringResource(R.string.rad_stage_rejected)
+}
+
+/**
+ * The radar-category label map — same D-16 honest-passthrough rule.
+ */
+@Composable
+private fun radarCategoryLabel(category: RadarCategory): String = when (category) {
+    RadarCategory.MODEL_RELEASE -> stringResource(R.string.rad_cat_model_release)
+    RadarCategory.OPEN_SOURCE_REPO -> stringResource(R.string.rad_cat_open_source)
+    RadarCategory.MCP_ECOSYSTEM -> stringResource(R.string.rad_cat_mcp)
+    RadarCategory.AGENT_FRAMEWORK -> stringResource(R.string.rad_cat_agent_framework)
+    RadarCategory.TOOL_LIBRARY -> stringResource(R.string.rad_cat_tool_library)
+    RadarCategory.RESEARCH_PAPER -> stringResource(R.string.rad_cat_research)
+    RadarCategory.PROVIDER_UPDATE -> stringResource(R.string.rad_cat_provider_update)
 }
 
 @Composable

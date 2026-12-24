@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.application.orchestration.AgentOrchestrator
 import com.example.application.repair.RepairCenterService
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,8 +52,13 @@ class SystemHealthViewModel(
         val interruptedExecutions: List<InterruptedExecution> = emptyList(),
         val resumingTaskId: String? = null,
         val healthy: Boolean = true,
-        val diagnosticBanner: String? = null,
-        val errorMessage: String? = null
+        // PHASE 3 closure (the 13-file channel audit, class B): the health
+        // surface's user-facing messages are the bilingual UiText value —
+        // the STABLE resource key + positional args travel in the state;
+        // the DISPLAY resolves them against the effective display locale
+        // (LocalizedText.uiString), exactly the wave-2 VM pattern.
+        val diagnosticBanner: UiText? = null,
+        val errorMessage: UiText? = null
     )
 
     private val _state = MutableStateFlow(SystemHealthUiState())
@@ -90,7 +96,10 @@ class SystemHealthViewModel(
                 _state.update {
                     it.copy(
                         isScanning = false,
-                        errorMessage = "تعذر فحص صحة النظام: ${failure.localizedMessage}"
+                        errorMessage = UiText.Res(
+                            "health_scan_failed",
+                            listOf(failure.localizedMessage ?: "")
+                        )
                     )
                 }
             }
@@ -107,9 +116,15 @@ class SystemHealthViewModel(
                         current.copy(
                             lastRepairReports = current.lastRepairReports + report,
                             diagnosticBanner = if (report.verifiedAfterRepair) {
-                                "تم الإصلاح والتحقق منه: ${report.condition.code}"
+                                UiText.Res(
+                                    "health_repair_verified",
+                                    listOf(report.condition.code)
+                                )
                             } else {
-                                "نُفّذ الإصلاح لكن التحقق بعد الإصلاح لم يؤكد زوال الحالة: ${report.condition.code}"
+                                UiText.Res(
+                                    "health_repair_unverified",
+                                    listOf(report.condition.code)
+                                )
                             }
                         )
                     }
@@ -118,7 +133,12 @@ class SystemHealthViewModel(
                 }
                 .onFailure { failure ->
                     _state.update {
-                        it.copy(errorMessage = "فشل الإصلاح: ${failure.localizedMessage}")
+                        it.copy(
+                            errorMessage = UiText.Res(
+                                "health_repair_failed",
+                                listOf(failure.localizedMessage ?: "")
+                            )
+                        )
                     }
                 }
         }
@@ -150,9 +170,9 @@ class SystemHealthViewModel(
                 it.copy(
                     resumingTaskId = null,
                     diagnosticBanner = when {
-                        completed -> "اكتمل استئناف المهمة $taskId."
-                        failed -> "فشل الاستئناف بعد البدء — سجّل المهمة موجود والسبب ظاهر في السجل."
-                        else -> "بدأ استئناف المهمة $taskId — تابع حالتها من مركز النشاط."
+                        completed -> UiText.Res("health_resume_completed", listOf(taskId))
+                        failed -> UiText.Res("health_resume_failed_after_start")
+                        else -> UiText.Res("health_resume_started", listOf(taskId))
                     }
                 )
             }

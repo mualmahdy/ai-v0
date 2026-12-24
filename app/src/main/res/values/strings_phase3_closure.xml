@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  PHASE 3 CLOSURE (the 13-file channel audit, class-B fix for the HEALTH
+  surface): the SystemHealthViewModel user-facing messages become bilingual
+  UiText values. The AR values are BYTE-IDENTICAL to the literals the VM
+  previously hardcoded — the AR Roborazzi/message surfaces stay visually
+  identical. The EN face lives in values-en/strings_phase3_closure.xml.
+-->
+<resources>
+    <string name="health_scan_failed">تعذر فحص صحة النظام: %1$s</string>
+    <string name="health_repair_verified">تم الإصلاح والتحقق منه: %1$s</string>
+    <string name="health_repair_unverified">نُفّذ الإصلاح لكن التحقق بعد الإصلاح لم يؤكد زوال الحالة: %1$s</string>
+    <string name="health_repair_failed">فشل الإصلاح: %1$s</string>
+    <string name="health_resume_completed">اكتمل استئناف المهمة %1$s.</string>
+    <string name="health_resume_failed_after_start">فشل الاستئناف بعد البدء — سجّل المهمة موجود والسبب ظاهر في السجل.</string>
+    <string name="health_resume_started">بدأ استئناف المهمة %1$s — تابع حالتها من مركز النشاط.</string>
+</resources>

@@ -104,7 +104,16 @@ class HomeWorkCenterTest {
         // No fabricated resume affordance when there is nothing to resume.
         assert(composeRule.onAllNodesWithTag("btn_home_resume_last").fetchSemanticsNodes().isEmpty())
         // The honest no-project note (D-02: never a relabeled workspace).
-        composeRule.onNodeWithTextSubstring("لا مشروع نشط").assertIsDisplayed()
+        // PHASE 3 closure (R-L4 read update — the EN-face completion wave):
+        // the home_no_project key now resolves a REAL English face under the
+        // suite's en-US locale (values-en/strings_phase3_closure.xml), so a
+        // hard-coded Arabic literal would never match again — read the SAME
+        // resource the UI renders (the established R-L4 precedent, the same
+        // read the language-independent journeys use).
+        val noProjectNote =
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getString(com.example.R.string.home_no_project)
+        composeRule.onNodeWithTextSubstring(noProjectNote).assertIsDisplayed()
     }
 
     @Test

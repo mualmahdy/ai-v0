@@ -18,6 +18,8 @@ import com.example.infrastructure.persistence.dao.PeriodBalanceRow
 import com.example.infrastructure.persistence.dao.ProviderCostRow
 import com.example.infrastructure.persistence.entities.BudgetHoldEntity
 import com.example.infrastructure.persistence.entities.BudgetLedgerEntryEntity
+import com.example.domain.core.uitext.ServiceMessageCodec
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -106,7 +108,7 @@ class BudgetViewModel(
         /** The selected period id (null = nothing selected yet). */
         val selectedPeriodId: String? = null,
         /** The feature's honest error channel. */
-        val errorMessage: String? = null,
+        val errorMessage: UiText? = null,
         /** Stage 2 — what governs the workspace right now (null = not yet loaded
          *  or the management surface is not wired — read-only mode). */
         val authority: BudgetPolicyManagementService.WorkspaceBudgetAuthority? = null,
@@ -121,10 +123,10 @@ class BudgetViewModel(
         /** Stage 2 — management action in flight (pricing editor). */
         val isSavingPricing: Boolean = false,
         /** Stage 2 — the last management outcome (transient, honest). */
-        val managementMessage: String? = null,
+        val managementMessage: UiText? = null,
         /** STAGE 2B (WS-F) — a validation error of the editors, shown next
          *  to the offending input (never a silent no-op). */
-        val inputError: String? = null,
+        val inputError: UiText? = null,
         /** STAGE 2B (WS-E) — the workspace id the period feed is scoped to
          *  (null in legacy observatory mode = unscoped feed). */
         val periodsWorkspaceId: String? = null,
@@ -346,7 +348,7 @@ class BudgetViewModel(
                     // projection for the NEW workspace is already loading.
                     if (failure !is kotlinx.coroutines.CancellationException) {
                         _state.update {
-                            it.copy(errorMessage = "تعذر تحميل سلطة الميزانية: ${failure.localizedMessage}")
+                            it.copy(errorMessage = UiText.Res("budget_vm_authority_load_failed", listOf(failure.localizedMessage ?: "")))
                         }
                     }
                 }
@@ -359,7 +361,7 @@ class BudgetViewModel(
                 .onFailure { failure ->
                     if (failure !is kotlinx.coroutines.CancellationException) {
                         _state.update {
-                            it.copy(errorMessage = "تعذر تحميل قائمة التسعير: ${failure.localizedMessage}")
+                            it.copy(errorMessage = UiText.Res("budget_vm_pricing_load_failed", listOf(failure.localizedMessage ?: "")))
                         }
                     }
                 }
@@ -374,7 +376,7 @@ class BudgetViewModel(
                 .onFailure { failure ->
                     if (failure !is kotlinx.coroutines.CancellationException) {
                         _state.update {
-                            it.copy(errorMessage = "تعذر تحميل قواعد تحويل العملات: ${failure.localizedMessage}")
+                            it.copy(errorMessage = UiText.Res("budget_vm_fx_rules_load_failed", listOf(failure.localizedMessage ?: "")))
                         }
                     }
                 }
@@ -390,7 +392,7 @@ class BudgetViewModel(
                 .onFailure { failure ->
                     if (failure !is kotlinx.coroutines.CancellationException) {
                         _state.update {
-                            it.copy(errorMessage = "تعذر تحميل الاستحقاقات: ${failure.localizedMessage}")
+                            it.copy(errorMessage = UiText.Res("budget_vm_entitlements_load_failed", listOf(failure.localizedMessage ?: "")))
                         }
                     }
                 }
@@ -414,7 +416,7 @@ class BudgetViewModel(
     ) {
         val management = policyManagement
         if (management == null) {
-            _state.update { it.copy(errorMessage = "إدارة السياسات غير متاحة في هذا البناء.") }
+            _state.update { it.copy(errorMessage = UiText.Res("budget_vm_policy_mgmt_unavailable")) }
             return
         }
         // ---- WS-F: validate BEFORE any write; display errors, never
@@ -422,18 +424,18 @@ class BudgetViewModel(
         val amount = when (val parsed = MoneyInput.parseMicroUnits(amountText)) {
             is MoneyInput.Parsed.Micro -> parsed.microUnits
             is MoneyInput.Parsed.Invalid -> {
-                _state.update { it.copy(inputError = parsed.reason) }
+                _state.update { it.copy(inputError = UiText.Raw(parsed.reason)) }
                 return
             }
         }
         val currency = MoneyInput.parseCurrency(currencyText)
         if (currency == null) {
-            _state.update { it.copy(inputError = "رمز عملة غير صالح — ثلاثة أحرف لاتينية (مثال: USD)") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_currency")) }
             return
         }
         val days = periodDaysText.trim().toIntOrNull()
         if (days == null || days < 1 || days > 3650) {
-            _state.update { it.copy(inputError = "طول الفترة يجب أن يكون يوماً صحيحاً بين 1 و3650") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_period_days")) }
             return
         }
         _state.update { it.copy(isSavingBudget = true, managementMessage = null, inputError = null) }
@@ -444,7 +446,7 @@ class BudgetViewModel(
                 _state.update {
                     it.copy(
                         isSavingBudget = false,
-                        errorMessage = "مساحة العمل لم تجهز بعد — تعذر تكوين الميزانية."
+                        errorMessage = UiText.Res("budget_vm_workspace_not_ready")
                     )
                 }
                 return@launch
@@ -466,13 +468,13 @@ class BudgetViewModel(
                         isSavingBudget = false,
                         managementMessage = when (outcome) {
                             is BudgetPolicyManagementService.ConfigureOutcome.Created ->
-                                "أُنشئت سياسة محاسبية جديدة مع أول فترة."
+                                UiText.Res("budget_vm_config_created")
                             is BudgetPolicyManagementService.ConfigureOutcome.NewVersion ->
-                                "أُنشئت نسخة سياسة جديدة غير قابلة للتعديل (v-next)."
+                                UiText.Res("budget_vm_config_new_version")
                             is BudgetPolicyManagementService.ConfigureOutcome.NewPeriod ->
-                                "فُتحت فترة محاسبية جديدة تحت السياسة الحالية."
+                                UiText.Res("budget_vm_config_new_period")
                             is BudgetPolicyManagementService.ConfigureOutcome.Unchanged ->
-                                "لا تغيير — السياسة الحالية مطابقة تماماً."
+                                UiText.Res("budget_vm_config_unchanged")
                         }
                     )
                 }
@@ -481,7 +483,7 @@ class BudgetViewModel(
                 _state.update {
                     it.copy(
                         isSavingBudget = false,
-                        errorMessage = "تعذر تكوين الميزانية: ${failure.localizedMessage}"
+                        errorMessage = UiText.Res("budget_vm_config_failed", listOf(failure.localizedMessage ?: ""))
                     )
                 }
             }
@@ -512,7 +514,7 @@ class BudgetViewModel(
     ) {
         val management = pricingManagement
         if (management == null) {
-            _state.update { it.copy(errorMessage = "إدارة التسعير غير متاحة في هذا البناء.") }
+            _state.update { it.copy(errorMessage = UiText.Res("budget_vm_pricing_mgmt_unavailable")) }
             return
         }
         // ---- WS-F: exact-decimal parsing of the optional price fields.
@@ -523,28 +525,33 @@ class BudgetViewModel(
             if (trimmed.isEmpty()) return null
             return MoneyInput.parseMicroUnits(trimmed).also { parsed ->
                 if (parsed is MoneyInput.Parsed.Invalid) {
-                    _state.update { it.copy(inputError = "$label: ${parsed.reason}") }
+                    _state.update {
+                        // PHASE 3 (closure wave): label + parser reason ride as
+                        // EMBEDDED durable envelopes — resolved together at the
+                        // display boundary (decodeSpan), fixed label-first order.
+                        it.copy(inputError = UiText.Raw("$label: ${parsed.reason}"))
+                    }
                 }
             }
         }
 
-        val inputParsed = parseOptional(inputPricePerMillionText, "سعر الدخل")
+        val inputParsed = parseOptional(inputPricePerMillionText, ServiceMessageCodec.encode("budget_vm_label_input_price"))
         if (inputParsed is MoneyInput.Parsed.Invalid) return
-        val outputParsed = parseOptional(outputPricePerMillionText, "سعر الخرج")
+        val outputParsed = parseOptional(outputPricePerMillionText, ServiceMessageCodec.encode("budget_vm_label_output_price"))
         if (outputParsed is MoneyInput.Parsed.Invalid) return
-        val cachedParsed = parseOptional(cachedInputPricePerMillionText, "سعر الدخل المخزّن")
+        val cachedParsed = parseOptional(cachedInputPricePerMillionText, ServiceMessageCodec.encode("budget_vm_label_cached_price"))
         if (cachedParsed is MoneyInput.Parsed.Invalid) return
 
         val currency = MoneyInput.parseCurrency(currencyText)
         if (currency == null) {
-            _state.update { it.copy(inputError = "رمز عملة غير صالح — ثلاثة أحرف لاتينية (مثال: USD)") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_currency")) }
             return
         }
         val inputMicro = (inputParsed as? MoneyInput.Parsed.Micro)?.microUnits
         val outputMicro = (outputParsed as? MoneyInput.Parsed.Micro)?.microUnits
         val cachedMicro = (cachedParsed as? MoneyInput.Parsed.Micro)?.microUnits
         if (inputMicro == null && outputMicro == null && cachedMicro == null) {
-            _state.update { it.copy(inputError = "أدخل سعراً واحداً على الأقل — التسعير المجهول لا يُسجَّل أبداً") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_pricing_needs_one_price")) }
             return
         }
 
@@ -572,23 +579,26 @@ class BudgetViewModel(
                     it.copy(
                         isSavingPricing = false,
                         managementMessage = when (outcome) {
-                            is PricingManagementService.RegisterOutcome.Registered -> buildString {
-                                append("سُجّل تسعير مُدخل يدوياً (USER_CONFIG")
-                                if (outcome.catalogSyncFailure != null) {
-                                    append(") — لكن تعذّرت مزامنة فهرس الإصدارات؛ استخدم «إعادة مزامنة الفهرس» للتعافي")
+                            is PricingManagementService.RegisterOutcome.Registered -> {
+                                // PHASE 3 (closure wave): the composed outcome — the
+                                // main sentence by sync result, the identity warning
+                                // as an ordered Joined part (the established
+                                // wave-2 mechanism).
+                                val main = if (outcome.catalogSyncFailure != null) {
+                                    UiText.Res("budget_vm_pricing_registered_sync_failed")
                                 } else {
-                                    append(") واعتُمد في فهرس الإصدارات")
+                                    UiText.Res("budget_vm_pricing_registered")
                                 }
                                 when (outcome.identityStatus) {
                                     PricingManagementService.PricingIdentityStatus.PROVIDER_UNKNOWN ->
-                                        append("؛ تحذير: المزوّد غير معروف في السجل")
+                                        UiText.Joined(listOf(main, UiText.Res("budget_vm_pricing_warn_provider_unknown")))
                                     PricingManagementService.PricingIdentityStatus.PROVIDER_FOUND_SERVICE_UNKNOWN ->
-                                        append("؛ تحذير: الخدمة غير معروفة تحت هذا المزوّد")
-                                    else -> Unit
+                                        UiText.Joined(listOf(main, UiText.Res("budget_vm_pricing_warn_service_unknown")))
+                                    else -> main
                                 }
                             }
                             is PricingManagementService.RegisterOutcome.Unchanged ->
-                                "لا تغيير — تسعير مطابق موجود فعلاً."
+                                UiText.Res("budget_vm_pricing_unchanged")
                         }
                     )
                 }
@@ -597,7 +607,7 @@ class BudgetViewModel(
                 _state.update {
                     it.copy(
                         isSavingPricing = false,
-                        errorMessage = "تعذر تسجيل التسعير: ${failure.localizedMessage}"
+                        errorMessage = UiText.Res("budget_vm_pricing_register_failed", listOf(failure.localizedMessage ?: ""))
                     )
                 }
             }
@@ -612,14 +622,14 @@ class BudgetViewModel(
                 .onSuccess { sync ->
                     _state.update {
                         it.copy(
-                            managementMessage = "أُعيدت مزامنة الفهرس: +${sync.versionsCreated} نسخة تسعير."
+                            managementMessage = UiText.Res("budget_vm_resync_done", listOf(sync.versionsCreated))
                         )
                     }
                     refreshManagementState()
                 }
                 .onFailure { failure ->
                     _state.update {
-                        it.copy(errorMessage = "تعذّرت إعادة المزامنة: ${failure.localizedMessage}")
+                        it.copy(errorMessage = UiText.Res("budget_vm_resync_failed", listOf(failure.localizedMessage ?: "")))
                     }
                 }
         }
@@ -645,27 +655,27 @@ class BudgetViewModel(
     ) {
         val management = fxRuleManagement
         if (management == null) {
-            _state.update { it.copy(errorMessage = "إدارة قواعد التحويل غير متاحة في هذا البناء.") }
+            _state.update { it.copy(errorMessage = UiText.Res("budget_vm_fx_mgmt_unavailable")) }
             return
         }
         val from = MoneyInput.parseCurrency(fromCurrencyText)
         if (from == null) {
-            _state.update { it.copy(inputError = "عملة المصدر غير صالحة — ثلاثة أحرف لاتينية (مثال: USD)") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_from_currency")) }
             return
         }
         val to = MoneyInput.parseCurrency(toCurrencyText)
         if (to == null) {
-            _state.update { it.copy(inputError = "عملة الهدف غير صالحة — ثلاثة أحرف لاتينية (مثال: EUR)") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_to_currency")) }
             return
         }
         if (from == to) {
-            _state.update { it.copy(inputError = "قاعدة التحويل يجب أن تغيّر العملة (المصدر ≠ الهدف)") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_same_currency")) }
             return
         }
         val rate = when (val parsed = FxRateInput.parse(rateText)) {
             is FxRateInput.Parsed.Rate -> parsed.ratePrecise
             is FxRateInput.Parsed.Invalid -> {
-                _state.update { it.copy(inputError = parsed.reason) }
+                _state.update { it.copy(inputError = UiText.Raw(parsed.reason)) }
                 return
             }
         }
@@ -678,7 +688,7 @@ class BudgetViewModel(
         } else {
             val parsed = effectiveFromText.trim().toLongOrNull()
             if (parsed == null) {
-                _state.update { it.copy(inputError = "بداية السريان غير صالحة — أدخل زمن Unix بالميلي ثانية أو اتركه فارغاً للبدء الآن") }
+                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_from")) }
                 return
             }
             effectiveFrom = parsed
@@ -687,13 +697,13 @@ class BudgetViewModel(
         if (effectiveUntilText.isNotBlank()) {
             val parsed = effectiveUntilText.trim().toLongOrNull()
             if (parsed == null) {
-                _state.update { it.copy(inputError = "نهاية السريان غير صالحة — أدخل زمن Unix بالميلي ثانية أو اتركه فارغاً (مفتوح)") }
+                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_until")) }
                 return
             }
             effectiveUntil = parsed
         }
         if (effectiveUntil != null && effectiveFrom >= effectiveUntil) {
-            _state.update { it.copy(inputError = "نافذة السريان غير صالحة — البداية يجب أن تسبق النهاية") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_window")) }
             return
         }
         val authority = sourceAuthorityText.trim().ifBlank { "operator" }
@@ -714,11 +724,11 @@ class BudgetViewModel(
                         isSavingFxRule = false,
                         managementMessage = when (outcome) {
                             is FxRuleManagementService.RegisterOutcome.Registered ->
-                                "سُجّلت قاعدة تحويل جديدة (${outcome.ruleId}) — دليل مُسجّل تشغيلياً، غير مُتحقق منه بشكل مستقل."
+                                UiText.Res("budget_vm_fx_registered", listOf(outcome.ruleId))
                             is FxRuleManagementService.RegisterOutcome.Replayed ->
-                                "لا تغيير — قاعدة مطابقة مسجّلة فعلاً (${outcome.ruleId})."
+                                UiText.Res("budget_vm_fx_replayed", listOf(outcome.ruleId))
                             is FxRuleManagementService.RegisterOutcome.Rejected ->
-                                "رُفض التسجيل: ${outcome.reason}"
+                                UiText.Res("budget_vm_fx_rejected", listOf(outcome.reason))
                         }
                     )
                 }
@@ -727,7 +737,7 @@ class BudgetViewModel(
                 _state.update {
                     it.copy(
                         isSavingFxRule = false,
-                        errorMessage = "تعذر تسجيل قاعدة التحويل: ${failure.localizedMessage}"
+                        errorMessage = UiText.Res("budget_vm_fx_register_failed", listOf(failure.localizedMessage ?: ""))
                     )
                 }
             }
@@ -756,11 +766,11 @@ class BudgetViewModel(
     ) {
         val management = entitlementManagement
         if (management == null) {
-            _state.update { it.copy(errorMessage = "إدارة الاستحقاقات غير متاحة في هذا البناء.") }
+            _state.update { it.copy(errorMessage = UiText.Res("budget_vm_entitlements_mgmt_unavailable")) }
             return
         }
         if (providerIdText.isBlank() || scopeIdText.isBlank()) {
-            _state.update { it.copy(inputError = "معرّف المزود ونطاق التطبيق (معرّف النموذج/العرض) حقلان إلزاميان.") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_entitlement_required_fields")) }
             return
         }
         // Value-shape fields are parsed to their typed forms EXACTLY (no
@@ -768,12 +778,12 @@ class BudgetViewModel(
         // micro-units via the SAME MoneyInput parser the budget editor uses.
         val quantity = quantityLimitText.trim().takeIf { it.isNotEmpty() }
         if (quantity != null && quantity.toBigDecimalOrNull() == null) {
-            _state.update { it.copy(inputError = "حد الكمية غير صالح — أدخل رقماً عشرياً دقيقاً (مثال: 1000000).") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_quantity")) }
             return
         }
         val credit = creditLimitText.trim().takeIf { it.isNotEmpty() }
         if (credit != null && credit.toBigDecimalOrNull() == null) {
-            _state.update { it.copy(inputError = "حد الرصيد غير صالح — أدخل رقماً عشرياً دقيقاً.") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_credit")) }
             return
         }
         var monetaryMicro: Long? = null
@@ -781,30 +791,33 @@ class BudgetViewModel(
             when (val parsed = MoneyInput.parseMicroUnits(monetaryLimitText)) {
                 is MoneyInput.Parsed.Micro -> monetaryMicro = parsed.microUnits
                 is MoneyInput.Parsed.Invalid -> {
-                    _state.update { it.copy(inputError = "الحد المالي غير صالح: ${parsed.reason}") }
+                    _state.update { it.copy(inputError = UiText.Raw(
+                                ServiceMessageCodec.encode("budget_vm_invalid_monetary") +
+                                    ": " + parsed.reason
+                            )) }
                     return
                 }
             }
         }
         val currency = currencyText.trim().takeIf { it.isNotEmpty() }
         if (currency != null && MoneyInput.parseCurrency(currency) == null) {
-            _state.update { it.copy(inputError = "العملة غير صالحة — ثلاثة أحرف لاتينية (مثال: USD).") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_currency_period")) }
             return
         }
         val startsAt = startsAtText.trim().takeIf { it.isNotEmpty() }?.let {
             it.toLongOrNull() ?: run {
-                _state.update { it.copy(inputError = "بداية السريان غير صالحة — زمن Unix بالميلي ثانية أو فارغ.") }
+                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_from")) }
                 return
             }
         }
         val expiresAt = expiresAtText.trim().takeIf { it.isNotEmpty() }?.let {
             it.toLongOrNull() ?: run {
-                _state.update { it.copy(inputError = "نهاية السريان غير صالحة — زمن Unix بالميلي ثانية أو فارغ.") }
+                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_until")) }
                 return
             }
         }
         if (startsAt != null && expiresAt != null && startsAt >= expiresAt) {
-            _state.update { it.copy(inputError = "نافذة السريان غير صالحة — البداية يجب أن تسبق النهاية.") }
+            _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_window")) }
             return
         }
         viewModelScope.launch {
@@ -833,11 +846,11 @@ class BudgetViewModel(
                         isSavingEntitlement = false,
                         managementMessage = when (outcome) {
                             is com.example.application.budget.EntitlementManagementService.RegistrationOutcome.Registered ->
-                                "سُجّل الاستحقاق (${outcome.entitlementId.take(18)}…) — حالة التحقق: غير معروف (إدخال تشغيلي، ليس دليلاً من المزود)."
+                                UiText.Res("budget_vm_entitlement_registered", listOf(outcome.entitlementId.take(18)))
                             is com.example.application.budget.EntitlementManagementService.RegistrationOutcome.Replayed ->
-                                "لا تغيير — استحقاق مطابق مسجّل فعلاً."
+                                UiText.Res("budget_vm_entitlement_replayed")
                             is com.example.application.budget.EntitlementManagementService.RegistrationOutcome.Rejected ->
-                                "رُفض التسجيل: ${outcome.reason}"
+                                UiText.Res("budget_vm_entitlement_rejected", listOf(outcome.reason))
                         }
                     )
                 }
@@ -846,7 +859,7 @@ class BudgetViewModel(
                 _state.update {
                     it.copy(
                         isSavingEntitlement = false,
-                        errorMessage = "تعذر تسجيل الاستحقاق: ${failure.localizedMessage}"
+                        errorMessage = UiText.Res("budget_vm_entitlement_register_failed", listOf(failure.localizedMessage ?: ""))
                     )
                 }
             }

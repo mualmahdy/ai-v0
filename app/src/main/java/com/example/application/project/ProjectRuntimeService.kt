@@ -10,6 +10,7 @@ import com.example.domain.core.project.Project
 import com.example.domain.core.project.ProjectLifecycleState
 import com.example.infrastructure.persistence.AppDatabase
 import com.example.infrastructure.persistence.entities.ProjectEntity
+import com.example.domain.core.uitext.ServiceMessageCodec
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -95,11 +96,11 @@ class ProjectRuntimeService(
         _lastError.value = null
         val trimmed = name.trim()
         if (trimmed.isBlank()) {
-            _lastError.value = "اسم المشروع مطلوب."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_name_required")
             return null
         }
         if (projectDao.countByNameForWorkspace(workspaceId, trimmed) > 0) {
-            _lastError.value = "يوجد مشروع بهذا الاسم بالفعل في هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_duplicate_name")
             return null
         }
         val now = System.currentTimeMillis()
@@ -133,7 +134,7 @@ class ProjectRuntimeService(
         _lastError.value = null
         val resolvable = projectDao.resolvableProjectForWorkspace(projectId, workspaceId)
         if (resolvable == null) {
-            _lastError.value = "المشروع غير موجود أو غير نشط أو لا يخص هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_not_found_inactive")
             return false
         }
         database.withTransaction {
@@ -145,15 +146,15 @@ class ProjectRuntimeService(
     suspend fun renameProject(workspaceId: String, projectId: Long, newName: String, newDescription: String? = null): Boolean = mutex.withLock {
         val trimmed = newName.trim()
         if (trimmed.isBlank()) {
-            _lastError.value = "اسم المشروع مطلوب."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_name_required")
             return false
         }
         val existing = projectDao.getProjectByIdForWorkspace(projectId, workspaceId) ?: run {
-            _lastError.value = "المشروع غير موجود في هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_not_found")
             return false
         }
         if (trimmed != existing.name && projectDao.countByNameForWorkspace(workspaceId, trimmed) > 0) {
-            _lastError.value = "يوجد مشروع بهذا الاسم بالفعل في هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_duplicate_name")
             return false
         }
         database.withTransaction {
@@ -203,12 +204,12 @@ class ProjectRuntimeService(
      */
     suspend fun deleteProject(workspaceId: String, projectId: Long): Boolean = mutex.withLock {
         val entity = projectDao.getProjectByIdForWorkspace(projectId, workspaceId) ?: run {
-            _lastError.value = "المشروع غير موجود في هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_not_found")
             return false
         }
         val current = parseLifecycle(entity)
         if (current != ProjectLifecycleState.TRASHED) {
-            _lastError.value = "حذف المشروع يتطلب نقله إلى المهملات أولاً (الحالة الحالية $current) — الإتلاف ليس أول إجراء."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_delete_requires_trash", listOf(current))
             audit(
                 AuditActions.PROJECT_DELETED, workspaceId, projectId, AuditResult.FAILURE,
                 reason = "rejected: invalid lifecycle transition $current → DELETED (§27)"
@@ -242,7 +243,7 @@ class ProjectRuntimeService(
         if (row != null) {
             val current = parseLifecycle(row)
             if (current != ProjectLifecycleState.TRASHED && current != ProjectLifecycleState.DELETED) {
-                _lastError.value = "التنظيف النهائي يتطلب مهملات أو حذفاً مسبقاً (الحالة الحالية $current) — الإتلاف ليس أول إجراء."
+                _lastError.value = ServiceMessageCodec.encode("proj_rt_purge_requires_trash", listOf(current))
                 audit(
                     AuditActions.PROJECT_PURGED, workspaceId, projectId, AuditResult.FAILURE,
                     reason = "rejected: invalid lifecycle transition $current → PURGED (§27)"
@@ -280,7 +281,7 @@ class ProjectRuntimeService(
         _lastError.value = null
         val coordinator = transferCoordinator
             ?: run {
-                _lastError.value = "منسّق النقل غير مهيأ — رُفض النقل بأمان بدلاً من تنفيذ نقل جزئي."
+                _lastError.value = ServiceMessageCodec.encode("proj_rt_transfer_coordinator_missing")
                 return false
             }
         when (val outcome = coordinator.moveProjectVerifiedIdentity(projectId, sourceWorkspaceId, targetWorkspaceId)) {
@@ -316,12 +317,12 @@ class ProjectRuntimeService(
         auditAction: String
     ): Boolean {
         val entity = projectDao.getProjectByIdForWorkspace(projectId, workspaceId) ?: run {
-            _lastError.value = "المشروع غير موجود في هذه المساحة."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_not_found")
             return false
         }
         val current = parseLifecycle(entity)
         if (!isValidTransition(current, target)) {
-            _lastError.value = "انتقال غير صالح لحالة المشروع: $current → $target."
+            _lastError.value = ServiceMessageCodec.encode("proj_rt_invalid_status_transition", listOf(current, target))
             return false
         }
         val now = System.currentTimeMillis()

@@ -19,6 +19,7 @@ import com.example.domain.core.radar.RadarRecommendation
 import com.example.domain.ports.governed.HumanApprovalRequest
 import com.example.domain.ports.observability.TelemetryPort
 import com.example.infrastructure.network.NetworkMonitor
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -131,9 +132,9 @@ class GovernanceViewModel(
          */
         val networkPolicy: NetworkPolicy = NetworkPolicy.HYBRID,
         /** The feature's own transient diagnostic channel (local banner). */
-        val diagnosticBanner: String? = null,
+        val diagnosticBanner: UiText? = null,
         /** The feature's own honest error channel (global snackbar). */
-        val errorMessage: String? = null,
+        val errorMessage: UiText? = null,
         /**
          * STAGE 2 — which budget ACTUALLY governs the workspace (modern
          * accounting policy vs legacy allocation vs none). Null = the
@@ -228,7 +229,7 @@ class GovernanceViewModel(
         viewModelScope.launch {
             // P0-03: bootstrap-aware — skip honestly when no workspace yet.
             val wsId = workspaceRuntimeService.awaitActiveWorkspaceId() ?: run {
-                _state.update { it.copy(diagnosticBanner = "مساحة العمل لم تجهز بعد — تعذر تحديث الحوكمة.") }
+                _state.update { it.copy(diagnosticBanner = UiText.Res("gov_vm_workspace_not_ready")) }
                 return@launch
             }
             val netAvailable = networkMonitorProvider?.isNetworkAvailable?.value ?: false
@@ -250,7 +251,7 @@ class GovernanceViewModel(
             }.onFailure { failure ->
                 // GAP-13: the refresh degradations are surfaced, not swallowed.
                 _state.update {
-                    it.copy(diagnosticBanner = "تعذر تحديث لقطة قدرات الحوكمة: ${failure.localizedMessage}")
+                    it.copy(diagnosticBanner = UiText.Res("gov_vm_capabilities_failed", listOf(failure.localizedMessage ?: "")))
                 }
             }
             runCatching {
@@ -268,7 +269,7 @@ class GovernanceViewModel(
             }.onFailure { failure ->
                 // GAP-13: economic-summary degradation is surfaced.
                 _state.update {
-                    it.copy(diagnosticBanner = "تعذر تحديث ملخص الميزانية: ${failure.localizedMessage}")
+                    it.copy(diagnosticBanner = UiText.Res("gov_vm_budget_summary_failed", listOf(failure.localizedMessage ?: "")))
                 }
             }
             // GAP-24 (Design Closure 2026, ADR-8): honest measurement-health
@@ -281,7 +282,7 @@ class GovernanceViewModel(
                 }
             }.onFailure { failure ->
                 _state.update {
-                    it.copy(diagnosticBanner = "تعذر قياس صحة طبقة القياس: ${failure.localizedMessage}")
+                    it.copy(diagnosticBanner = UiText.Res("gov_vm_gauge_failed", listOf(failure.localizedMessage ?: "")))
                 }
             }
             // STAGE 2 — the modern-authority projection (READ-ONLY: the
@@ -294,7 +295,7 @@ class GovernanceViewModel(
             }.onFailure { failure ->
                 _state.update {
                     it.copy(
-                        diagnosticBanner = "تعذر تحديث سلطة الميزانية: ${failure.localizedMessage}"
+                        diagnosticBanner = UiText.Res("gov_vm_authority_failed", listOf(failure.localizedMessage ?: ""))
                     )
                 }
             }
@@ -387,7 +388,7 @@ class GovernanceViewModel(
                     _state.update {
                         it.copy(
                             revokingGrantId = null,
-                            errorMessage = "تعذر إلغاء المنح #$grantId: ${failure.localizedMessage}"
+                            errorMessage = UiText.Res("gov_vm_revoke_failed", listOf(grantId, failure.localizedMessage ?: ""))
                         )
                     }
                 }
@@ -408,12 +409,17 @@ class GovernanceViewModel(
         viewModelScope.launch {
             runCatching { gate.approve(approvalId, resolvedBy) }
                 .onSuccess { resolution ->
-                    val banner = if (resolution.name == "APPROVED") "تمت الموافقة على الإجراء الحساس." else resolution.name
+                    val banner: UiText = if (resolution.name == "APPROVED") {
+                        UiText.Res("gov_vm_sensitive_approved")
+                    } else {
+                        // A non-standard resolution name is DATA — shown verbatim.
+                        UiText.Raw(resolution.name)
+                    }
                     _state.update { it.copy(diagnosticBanner = banner) }
                     refreshPendingApprovals()
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(errorMessage = "تعذر تسجيل الموافقة: ${e.localizedMessage}") }
+                    _state.update { it.copy(errorMessage = UiText.Res("gov_vm_approve_failed", listOf(e.localizedMessage ?: ""))) }
                 }
         }
     }
@@ -423,11 +429,11 @@ class GovernanceViewModel(
         viewModelScope.launch {
             runCatching { gate.reject(approvalId, resolvedBy) }
                 .onSuccess {
-                    _state.update { it.copy(diagnosticBanner = "تم رفض الإجراء الحساس.") }
+                    _state.update { it.copy(diagnosticBanner = UiText.Res("gov_vm_sensitive_denied")) }
                     refreshPendingApprovals()
                 }
                 .onFailure { e ->
-                    _state.update { it.copy(errorMessage = "تعذر تسجيل الرفض: ${e.localizedMessage}") }
+                    _state.update { it.copy(errorMessage = UiText.Res("gov_vm_deny_failed", listOf(e.localizedMessage ?: ""))) }
                 }
         }
     }
@@ -444,7 +450,7 @@ class GovernanceViewModel(
         val grants = permissionGrantService
         viewModelScope.launch {
             if (grants == null) {
-                _state.update { it.copy(errorMessage = "خدمة منح الأذونات غير متاحة.") }
+                _state.update { it.copy(errorMessage = UiText.Res("gov_vm_grant_service_unavailable")) }
                 return@launch
             }
             runCatching {
@@ -463,10 +469,10 @@ class GovernanceViewModel(
                     gate.approve(approvalId, localPrincipalId)
                 }
             }.onSuccess {
-                _state.update { it.copy(diagnosticBanner = "تم السماح دائماً بهذه الأداة (منح EXECUTE دائم).") }
+                _state.update { it.copy(diagnosticBanner = UiText.Res("gov_vm_tool_always_allowed")) }
                 refreshPendingApprovals()
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر تسجيل المنح الدائم: ${e.localizedMessage}") }
+                _state.update { it.copy(errorMessage = UiText.Res("gov_vm_always_allow_failed", listOf(e.localizedMessage ?: ""))) }
             }
         }
     }

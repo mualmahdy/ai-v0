@@ -11,6 +11,7 @@ import com.example.domain.core.provider.ServiceProtocolId
 import com.example.domain.core.provider.ServiceType
 import com.example.domain.core.provider.offering.OfferingType
 import com.example.domain.core.provider.offering.ServiceOffering
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.infrastructure.llm.gemini.GeminiThinkingCapability
 import com.example.infrastructure.llm.gemini.GeminiThinkingSupport
 
@@ -28,6 +29,17 @@ import com.example.infrastructure.llm.gemini.GeminiThinkingSupport
  *
  * Chain: Provider → Service → Configuration(+vault key) → Offering →
  * Materialize → Validate (auto-promotes to ENABLED on success).
+ *
+ * PHASE 3 (FINAL COMPLETION WAVE — the R-L2 service channel): every
+ * USER-FACING message this use case emits (the step labels, the terminal
+ * results, the guard rejections) is the durable ServiceMessageCodec
+ * envelope of a stable resource key (prov_wz_*) — the application layer
+ * carries the message IDENTITY, and the display seam (LocalizedText)
+ * resolves it against the effective locale. The channel is the wizard's
+ * display surface ONLY (nothing machine-reads these strings), so the
+ * envelope is the honest bilingual contract. The diagnostic ARGUMENTS
+ * (control-plane/validator messages) keep flowing verbatim as string
+ * args — including any nested envelopes, which the seam resolves.
  */
 class ConnectProviderUseCase(
     private val providerControlPlaneService: ProviderControlPlaneService
@@ -67,18 +79,18 @@ class ConnectProviderUseCase(
         onStep: suspend (step: Int, label: String) -> Unit = { _, _ -> }
     ): Result {
         if (preset.requiresApiKey && apiKey.isNullOrBlank()) {
-            return Result.Rejected("هذا المزوّد يتطلب مفتاح API — أدخل المفتاح ثم أعد المحاولة")
+            return Result.Rejected(ServiceMessageCodec.encode("prov_wz_reject_key_required"))
         }
         val discoveryEligible = preset.serviceType == ServiceType.LLM ||
             preset.serviceType == ServiceType.EMBEDDING
         if (modelName.isBlank() && !autoDiscover && preset.serviceType != ServiceType.SEARCH) {
             return Result.Rejected(
-                "أدخل اسم النموذج أو فعّل الاكتشاف التلقائي ليختار النظام نموذجاً متاحاً"
+                ServiceMessageCodec.encode("prov_wz_reject_model_or_discovery")
             )
         }
         if (modelName.isBlank() && autoDiscover && !discoveryEligible) {
             return Result.Rejected(
-                "الاكتشاف التلقائي غير متاح لهذا النوع من الخدمات — أدخل الاسم/النقطة يدوياً"
+                ServiceMessageCodec.encode("prov_wz_reject_discovery_unavailable")
             )
         }
 
@@ -92,7 +104,7 @@ class ConnectProviderUseCase(
         }
 
         // 1. Provider
-        onStep(1, "إنشاء المزوّد…")
+        onStep(1, ServiceMessageCodec.encode("prov_wz_step_1"))
         val provider = Provider(
             id = providerId,
             name = providerName,
@@ -102,12 +114,15 @@ class ConnectProviderUseCase(
             isEnabled = true
         )
         when (val r = providerControlPlaneService.createProvider(provider)) {
-            is Outcome.Error -> return Result.Failed(1, "تعذر إنشاء المزوّد: ${r.diagnosticMessage}")
+            is Outcome.Error -> return Result.Failed(
+                1,
+                ServiceMessageCodec.encode("prov_wz_fail_1", listOf(r.diagnosticMessage))
+            )
             else -> Unit
         }
 
         // 2. Service
-        onStep(2, "تسجيل الخدمة (${preset.serviceType.displayName})…")
+        onStep(2, ServiceMessageCodec.encode("prov_wz_step_2", listOf(preset.serviceType.displayName)))
         val service = ProviderService(
             id = serviceId,
             providerId = providerId,
@@ -117,12 +132,15 @@ class ConnectProviderUseCase(
             isEnabled = true
         )
         when (val r = providerControlPlaneService.addService(service)) {
-            is Outcome.Error -> return Result.Failed(2, "تعذر تسجيل الخدمة: ${r.diagnosticMessage}")
+            is Outcome.Error -> return Result.Failed(
+                2,
+                ServiceMessageCodec.encode("prov_wz_fail_2", listOf(r.diagnosticMessage))
+            )
             else -> Unit
         }
 
         // 3. Configuration (+ vault key)
-        onStep(3, "حفظ الإعدادات و المفتاح…")
+        onStep(3, ServiceMessageCodec.encode("prov_wz_step_3"))
         val config = ServiceConfiguration(
             id = "cfg_${serviceId}",
             serviceId = serviceId,
@@ -134,12 +152,18 @@ class ConnectProviderUseCase(
             isDefault = true
         )
         when (val r = providerControlPlaneService.saveConfiguration(config)) {
-            is Outcome.Error -> return Result.Failed(3, "تعذر حفظ الإعدادات: ${r.diagnosticMessage}")
+            is Outcome.Error -> return Result.Failed(
+                3,
+                ServiceMessageCodec.encode("prov_wz_fail_3_config", listOf(r.diagnosticMessage))
+            )
             else -> Unit
         }
         if (!apiKey.isNullOrBlank()) {
             when (val r = providerControlPlaneService.storeSecret(authAlias, apiKey)) {
-                is Outcome.Error -> return Result.Failed(3, "تعذر حفظ المفتاح في القبو المشفّر: ${r.diagnosticMessage}")
+                is Outcome.Error -> return Result.Failed(
+                    3,
+                    ServiceMessageCodec.encode("prov_wz_fail_3_vault", listOf(r.diagnosticMessage))
+                )
                 else -> Unit
             }
         }
@@ -150,20 +174,24 @@ class ConnectProviderUseCase(
         val materializedOffering: ServiceOffering
         if (effectiveModelName.isBlank()) {
             // ---------- STAGE 7: the auto-discovery arm ----------
-            onStep(4, "اكتشاف النماذج المتاحة من المزوّد… (طلب شبكة واحد)")
+            onStep(4, ServiceMessageCodec.encode("prov_wz_step_4_discover"))
             val discovered: List<ServiceOffering> = when (
                 val discovery = providerControlPlaneService.discoverOfferings(serviceId)
             ) {
                 is Outcome.Success -> discovery.value
                 is Outcome.Degraded -> return Result.Failed(
                     4,
-                    "فشل اكتشاف النماذج: ${discovery.diagnosticMessage} — " +
-                        "أدخل اسم النموذج يدوياً وأعد المحاولة."
+                    ServiceMessageCodec.encode(
+                        "prov_wz_fail_4_degraded",
+                        listOf(discovery.diagnosticMessage)
+                    )
                 )
                 is Outcome.Error -> return Result.Failed(
                     4,
-                    "فشل اكتشاف النماذج: ${discovery.diagnosticMessage} — " +
-                        "تأكد من العنوان والمفتاح، أو أدخل اسم النموذج يدوياً."
+                    ServiceMessageCodec.encode(
+                        "prov_wz_fail_4_error",
+                        listOf(discovery.diagnosticMessage)
+                    )
                 )
             }
             val models = discovered.filter {
@@ -172,8 +200,7 @@ class ConnectProviderUseCase(
             if (models.isEmpty()) {
                 return Result.Failed(
                     4,
-                    "لم يكتشف النظام أي نموذج من هذا العنوان — قد لا يدعم المزوّد الاكتشاف التلقائي. " +
-                        "أدخل اسم النموذج يدوياً وأعد المحاولة."
+                    ServiceMessageCodec.encode("prov_wz_fail_4_no_models")
                 )
             }
             // The preset's curated default (when the endpoint really exposes
@@ -191,13 +218,16 @@ class ConnectProviderUseCase(
             ) {
                 is Outcome.Error -> return Result.Failed(
                     4,
-                    "تعذّر تثبيت النموذج المكتشف (${chosen.name}) في الإعدادات: ${r.diagnosticMessage}"
+                    ServiceMessageCodec.encode(
+                        "prov_wz_fail_4_pin",
+                        listOf(chosen.name, r.diagnosticMessage)
+                    )
                 )
                 else -> Unit
             }
         } else {
             // ---------- The manual arm (unchanged behavior) ----------
-            onStep(4, "تسجيل النموذج/النقطة…")
+            onStep(4, ServiceMessageCodec.encode("prov_wz_step_4_register"))
             val offering = ServiceOffering(
                 id = offeringId,
                 serviceId = serviceId,
@@ -242,27 +272,36 @@ class ConnectProviderUseCase(
                 discoverySource = "USER_CONNECT_WIZARD"
             )
             when (val r = providerControlPlaneService.registerOffering(offering)) {
-                is Outcome.Error -> return Result.Failed(4, "تعذر تسجيل النموذج: ${r.diagnosticMessage}")
+                is Outcome.Error -> return Result.Failed(
+                    4,
+                    ServiceMessageCodec.encode("prov_wz_fail_4_register", listOf(r.diagnosticMessage))
+                )
                 else -> Unit
             }
             materializedOffering = offering
         }
 
         // 5. Materialize
-        onStep(5, "تهيئة المورد التشغيلي…")
+        onStep(5, ServiceMessageCodec.encode("prov_wz_step_5"))
         val resourceId = when (
             val r = providerControlPlaneService.materializeResource(
                 providerId, serviceId, materializedOffering.id
             )
         ) {
             is Outcome.Success -> r.value.resourceId
-            is Outcome.Error -> return Result.Failed(5, "تعذر تهيئة المورد: ${r.diagnosticMessage}")
+            is Outcome.Error -> return Result.Failed(
+                5,
+                ServiceMessageCodec.encode("prov_wz_fail_5", listOf(r.diagnosticMessage))
+            )
             is Outcome.Degraded -> r.partialValue?.resourceId
-                ?: return Result.Failed(5, "تعذر تهيئة المورد: ${r.diagnosticMessage}")
+                ?: return Result.Failed(
+                    5,
+                    ServiceMessageCodec.encode("prov_wz_fail_5", listOf(r.diagnosticMessage))
+                )
         }
 
         // 6. Validate (network check with the stored key)
-        onStep(6, "التحقق الفعلي من الاتصال بمفتاحك… (طلب شبكة واحد)")
+        onStep(6, ServiceMessageCodec.encode("prov_wz_step_6"))
         return when (val r = providerControlPlaneService.validateResource(resourceId)) {
             is Outcome.Success -> {
                 val result = r.value
@@ -286,29 +325,55 @@ class ConnectProviderUseCase(
                             when (val up = providerControlPlaneService.registerOffering(
                                 materializedOffering.copy(supportedCapabilities = declared)
                             )) {
-                                is Outcome.Error -> upgradeNote =
-                                    " (تعذّر تحديث إعلانات القدرات: ${up.diagnosticMessage})"
+                                is Outcome.Error -> upgradeNote = ServiceMessageCodec.encode(
+                                    "prov_wz_capfail",
+                                    listOf(up.diagnosticMessage)
+                                )
                                 else -> Unit
                             }
                         }
                     }
                     // validateResource auto-promoted the record to ENABLED.
+                    // The connected composition: the localized base (with the
+                    // provider name) + the optional auto-discovered suffix (a
+                    // NESTED envelope arg, "" when absent) + the validation
+                    // message (an envelope arg after the validators' final-wave
+                    // conversion) + the optional capability-failure note (a
+                    // nested envelope arg, "" when absent) — the display seam
+                    // resolves every nested envelope against the locale.
                     Result.Connected(
                         resourceId = resourceId.value,
-                        message = "تم ربط «${preset.displayName}» بنجاح — المورد مُفعّل وجاهز للاستخدام" +
-                            (if (effectiveModelName.isBlank()) " (النموذج المكتشف تلقائياً)" else "") +
-                            " (${result.message})" +
-                            upgradeNote
+                        message = ServiceMessageCodec.encode(
+                            "prov_wz_connected",
+                            listOf(
+                                preset.displayName,
+                                if (effectiveModelName.isBlank()) {
+                                    ServiceMessageCodec.encode("prov_wz_auto_discovered")
+                                } else {
+                                    ""
+                                },
+                                result.message,
+                                upgradeNote
+                            )
+                        )
                     )
                 } else {
                     Result.SavedUnverified(
-                        "تم الحفظ لكن التحقق فشل: ${result.message}\n" +
-                            "راجع المفتاح/العنوان ثم اضغط «إعادة التحقق» في بطاقة المورد."
+                        ServiceMessageCodec.encode(
+                            "prov_wz_saved_unverified",
+                            listOf(result.message)
+                        )
                     )
                 }
             }
-            is Outcome.Error -> Result.Failed(6, "فشل التحقق: ${r.diagnosticMessage}")
-            is Outcome.Degraded -> Result.Failed(6, "فشل التحقق: ${r.diagnosticMessage}")
+            is Outcome.Error -> Result.Failed(
+                6,
+                ServiceMessageCodec.encode("prov_wz_fail_6", listOf(r.diagnosticMessage))
+            )
+            is Outcome.Degraded -> Result.Failed(
+                6,
+                ServiceMessageCodec.encode("prov_wz_fail_6", listOf(r.diagnosticMessage))
+            )
         }
     }
 

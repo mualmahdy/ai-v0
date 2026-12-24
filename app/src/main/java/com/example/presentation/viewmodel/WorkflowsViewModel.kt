@@ -13,6 +13,7 @@ import com.example.domain.core.workflow.WorkflowId
 import com.example.domain.core.workflow.WorkflowPlan
 import com.example.presentation.state.WorkflowBuilderState
 import com.example.presentation.state.WorkflowBuilderStep
+import com.example.presentation.state.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,9 +85,9 @@ class WorkflowsViewModel(
         /** The RUNNING/PAUSED/COMPENSATING executions resumable in THIS workspace. */
         val resumableWorkflows: List<com.example.domain.core.workflow.ResumableWorkflow> = emptyList(),
         /** The feature's own honest error channel (global snackbar). */
-        val errorMessage: String? = null,
+        val errorMessage: UiText? = null,
         /** The feature's own transient diagnostic channel (local banner). */
-        val diagnosticBanner: String? = null
+        val diagnosticBanner: UiText? = null
     )
 
     private val _state = MutableStateFlow(WorkflowsUiState())
@@ -170,7 +171,7 @@ class WorkflowsViewModel(
                 loadResumableWorkflows()
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
-                _state.update { it.copy(isExecutingWorkflow = false, errorMessage = "فشل تنفيذ خطة العمل: ${e.localizedMessage}") }
+                _state.update { it.copy(isExecutingWorkflow = false, errorMessage = UiText.Res("wf_vm_execute_failed", listOf(e.localizedMessage ?: ""))) }
                 loadResumableWorkflows()
             }
         }
@@ -295,11 +296,11 @@ class WorkflowsViewModel(
                 _state.update {
                     it.copy(
                         workflowBuilder = it.workflowBuilder.copy(editingDefinitionId = id.value),
-                        diagnosticBanner = "تم حفظ خطة العمل في المكتبة (الإصدار محفوظ ويُحرَّر لاحقاً)."
+                        diagnosticBanner = UiText.Res("wf_vm_saved_to_library")
                     )
                 }
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر حفظ خطة العمل: ${e.localizedMessage}") }
+                _state.update { it.copy(errorMessage = UiText.Res("wf_vm_save_failed", listOf(e.localizedMessage ?: ""))) }
             }
         }
     }
@@ -332,7 +333,7 @@ class WorkflowsViewModel(
                     )
                 }
             }.onFailure { e ->
-                _state.update { it.copy(errorMessage = "تعذر تحميل خطة العمل: ${e.localizedMessage}") }
+                _state.update { it.copy(errorMessage = UiText.Res("wf_vm_load_failed", listOf(e.localizedMessage ?: ""))) }
             }
         }
     }
@@ -356,7 +357,7 @@ class WorkflowsViewModel(
             // GAP-13: degradation surfaced (was a bare runCatching).
             runCatching { library.cloneDefinition(WorkflowId(definitionId)) }
                 .onFailure { failure ->
-                    _state.update { it.copy(diagnosticBanner = "تعذر استنساخ خطة العمل: ${failure.localizedMessage}") }
+                    _state.update { it.copy(diagnosticBanner = UiText.Res("wf_vm_clone_failed", listOf(failure.localizedMessage ?: ""))) }
                 }
         }
     }
@@ -368,7 +369,7 @@ class WorkflowsViewModel(
             // GAP-13: degradation surfaced (was a bare runCatching).
             runCatching { library.deleteDefinition(WorkflowId(definitionId)) }
                 .onFailure { failure ->
-                    _state.update { it.copy(diagnosticBanner = "تعذر حذف خطة العمل: ${failure.localizedMessage}") }
+                    _state.update { it.copy(diagnosticBanner = UiText.Res("wf_vm_delete_failed", listOf(failure.localizedMessage ?: ""))) }
                 }
         }
     }
@@ -391,7 +392,7 @@ class WorkflowsViewModel(
                     ?: return@launch
                 executeWorkflow(resumable.plan, resumable.completedStepIds)
             }.onFailure { failure ->
-                _state.update { it.copy(diagnosticBanner = "تعذر استئناف التنفيذ: ${failure.localizedMessage}") }
+                _state.update { it.copy(diagnosticBanner = UiText.Res("wf_vm_resume_failed", listOf(failure.localizedMessage ?: ""))) }
             }
         }
     }

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Base64
 import com.example.domain.core.Outcome
 import com.example.domain.core.rethrowIfCancellation
+import com.example.domain.core.uitext.ServiceMessageCodec
 import com.example.domain.ports.provider.SecureCredentialStoragePort
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -111,16 +112,27 @@ class EncryptedSecretStorageAdapter(
             // now lives in diagnosticMessage — the VM surfaces THAT field, so
             // the S-2 "explicit failure" actually reaches the user instead of
             // an empty snackbar; the failure slot carries the machine code.)
+            // PHASE 3 (R-L2 batch 2 — ACTIVATION): the user-facing diagnostic
+            // is now the DURABLE ENVELOPE of the stable sec_* resource key
+            // (ServiceMessageCodec — the domain-canonical format); the
+            // display seam (LocalizedText.uiStringDecoded, wired at the
+            // providers snackbar in MainAppScreen) resolves it against the
+            // effective display locale. The machine code (SECURE_STORAGE_
+            // UNAVAILABLE) stays the failure slot; NO Keystore detail beyond
+            // the honest unavailability statement leaks; legacy rows (plain
+            // pre-envelope text) render verbatim via the codec fallback.
             Outcome.Error(
                 "SECURE_STORAGE_UNAVAILABLE",
-                "فشل الحفظ: مخزن مفاتيح الجهاز (Android Keystore) غير متاح، " +
-                    "ولن يتم استخدام مفتاح برمجي غير آمن. لا يمكن تخزين الأسرار في هذه البيئة."
+                ServiceMessageCodec.encode("sec_store_keystore_unavailable")
             )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
             Outcome.Error(
                 "SECRET_ENCRYPTION_FAILED",
-                "فشل تشفير وحفظ المفتاح السري بأمان: ${e.localizedMessage}"
+                ServiceMessageCodec.encode(
+                    "sec_store_encrypt_failed",
+                    listOf(e.localizedMessage ?: "")
+                )
             )
         }
     }
@@ -150,15 +162,19 @@ class EncryptedSecretStorageAdapter(
         } catch (e: SecurityException) {
             // FIX S-2: explicit failure — never silently downgrade security.
             // (ADR-6 slice 5 display-honesty repair: message → diagnosticMessage.)
+            // PHASE 3 (R-L2 batch 2 — ACTIVATION): as storeSecret above.
             Outcome.Error(
                 "SECURE_STORAGE_UNAVAILABLE",
-                "فشل الاسترجاع: مخزن مفاتيح الجهاز غير متاح — رُفض استخدام بديل برمجي غير آمن."
+                ServiceMessageCodec.encode("sec_get_keystore_unavailable")
             )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
             Outcome.Error(
                 "SECRET_DECRYPTION_FAILED",
-                "فشل فك تشفير المفتاح السري: ${e.localizedMessage}"
+                ServiceMessageCodec.encode(
+                    "sec_get_decrypt_failed",
+                    listOf(e.localizedMessage ?: "")
+                )
             )
         }
     }
@@ -169,9 +185,13 @@ class EncryptedSecretStorageAdapter(
             Outcome.Success(Unit)
         } catch (e: Exception) {
             e.rethrowIfCancellation()
+            // PHASE 3 (R-L2 batch 2 — ACTIVATION): as the store/get paths.
             Outcome.Error(
                 "SECRET_DELETE_FAILED",
-                "فشل حذف المفتاح السري: ${e.localizedMessage}"
+                ServiceMessageCodec.encode(
+                    "sec_delete_failed",
+                    listOf(e.localizedMessage ?: "")
+                )
             )
         }
     }

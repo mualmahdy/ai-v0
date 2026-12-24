@@ -1,5 +1,6 @@
 package com.example.application.budget
 
+import com.example.domain.core.uitext.ServiceMessageCodec
 import java.math.BigDecimal
 
 /**
@@ -58,33 +59,33 @@ object MoneyInput {
      */
     fun parseMicroUnits(text: String): Parsed {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return Parsed.Invalid("أدخل مبلغاً")
-        if (trimmed.startsWith("+")) return Parsed.Invalid("لا يُقبل محرف \"+\" — أدخل الرقم كما هو")
+        if (trimmed.isEmpty()) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_empty"))
+        if (trimmed.startsWith("+")) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_plus_rejected"))
         // Explicit rejection of the float sentinels Double parsing accepts.
         if (trimmed.equals("NaN", ignoreCase = true) ||
             trimmed.equals("Infinity", ignoreCase = true) ||
             trimmed.equals("-Infinity", ignoreCase = true)
         ) {
-            return Parsed.Invalid("قيمة غير رقمية (NaN/Infinity) — أدخل رقماً منتهياً")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_not_finite"))
         }
-        if (trimmed.any { it == ',' }) return Parsed.Invalid("استخدم النقطة (.) كفاصل عشري")
+        if (trimmed.any { it == ',' }) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_comma_decimal"))
         val value = try {
             BigDecimal(trimmed)
         } catch (_: NumberFormatException) {
-            return Parsed.Invalid("صيغة رقمية غير صالحة")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_invalid_number"))
         }
-        if (value.signum() < 0) return Parsed.Invalid("القيمة لا يمكن أن تكون سالبة")
+        if (value.signum() < 0) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_negative"))
         val decimals = if (value.scale() > 0) value.scale() else 0
         if (decimals > MAX_DECIMAL_PLACES) {
-            return Parsed.Invalid("دقة عشرية أكثر من $MAX_DECIMAL_PLACES خانات — الميكرو (10^-6) هو أصغر وحدة")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_precision", listOf(MAX_DECIMAL_PLACES)))
         }
         val micro = try {
             value.movePointRight(MICRO_SCALE).longValueExact()
         } catch (_: ArithmeticException) {
-            return Parsed.Invalid("القيمة خارج النطاق المدعوم (الحد الأقصى $MAX_WHOLE_UNITS وحدة نقدية)")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_out_of_range", listOf(MAX_WHOLE_UNITS)))
         }
         if (micro > MAX_MICRO_UNITS) {
-            return Parsed.Invalid("القيمة خارج النطاق المدعوم (الحد الأقصى $MAX_WHOLE_UNITS وحدة نقدية)")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_out_of_range", listOf(MAX_WHOLE_UNITS)))
         }
         return Parsed.Micro(micro)
     }
@@ -144,27 +145,27 @@ object FxRateInput {
 
     fun parse(text: String): Parsed {
         val trimmed = text.trim()
-        if (trimmed.isEmpty()) return Parsed.Invalid("أدخل معدل التحويل")
-        if (trimmed.startsWith("+")) return Parsed.Invalid("لا يُقبل محرف \"+\" — أدخل الرقم كما هو")
+        if (trimmed.isEmpty()) return Parsed.Invalid(ServiceMessageCodec.encode("fx_input_empty"))
+        if (trimmed.startsWith("+")) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_plus_rejected"))
         if (trimmed.equals("NaN", ignoreCase = true) ||
             trimmed.equals("Infinity", ignoreCase = true) ||
             trimmed.equals("-Infinity", ignoreCase = true)
         ) {
-            return Parsed.Invalid("قيمة غير رقمية (NaN/Infinity) — أدخل رقماً منتهياً")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_not_finite"))
         }
-        if (trimmed.any { it == ',' }) return Parsed.Invalid("استخدم النقطة (.) كفاصل عشري")
+        if (trimmed.any { it == ',' }) return Parsed.Invalid(ServiceMessageCodec.encode("money_input_comma_decimal"))
         val value = try {
             java.math.BigDecimal(trimmed)
         } catch (_: NumberFormatException) {
-            return Parsed.Invalid("صيغة رقمية غير صالحة")
+            return Parsed.Invalid(ServiceMessageCodec.encode("money_input_invalid_number"))
         }
-        if (value.signum() <= 0) return Parsed.Invalid("المعدل يجب أن يكون موجباً تماماً — الصفر والسالب ليسا معدل تحويل")
+        if (value.signum() <= 0) return Parsed.Invalid(ServiceMessageCodec.encode("fx_input_not_positive"))
         val decimals = if (value.scale() > 0) value.scale() else 0
         if (decimals > MAX_DECIMAL_PLACES) {
-            return Parsed.Invalid("دقة عشرية أكثر من $MAX_DECIMAL_PLACES خانة")
+            return Parsed.Invalid(ServiceMessageCodec.encode("fx_input_precision", listOf(MAX_DECIMAL_PLACES)))
         }
         if (value > java.math.BigDecimal(MAX_RATE)) {
-            return Parsed.Invalid("المعدل خارج النطاق المدعوم (الحد الأقصى $MAX_RATE)")
+            return Parsed.Invalid(ServiceMessageCodec.encode("fx_input_out_of_range", listOf(MAX_RATE)))
         }
         return Parsed.Rate(value.stripTrailingZeros().toPlainString())
     }
