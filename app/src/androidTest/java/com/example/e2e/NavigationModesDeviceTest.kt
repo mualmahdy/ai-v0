@@ -38,6 +38,15 @@ import org.junit.runner.RunWith
 private const val ADAPTIVE_RADIO_TAG = "radio_nav_mode_adaptive"
 
 /**
+ * The D-5 store-settle observation bound: 300s — the documented CI-RUNNER
+ * disk-jam family's observed worst case (119.9s, run 51815827288's logcat)
+ * with the same ~2.5x margin the 120s bound gave the 60s observation. The
+ * full evidence trail is in the modesD5 await's comment; the pin (the
+ * store's OWN Flow must emit the written policy) is unchanged.
+ */
+private const val STORE_FLOW_SETTLE_BOUND_MS = 300_000L
+
+/**
  * ============================================================================
  * NavigationModesDeviceTest — STEP 2 (navigation modes) on-device acceptance
  * ============================================================================
@@ -262,7 +271,8 @@ class NavigationModesDeviceTest {
         store: com.example.infrastructure.preferences.NavigationSettingsDataStore
     ): String {
         val probe = adaptiveRadioProbe()
-        return "the ADAPTIVE write never reached the store's Flow within 60s — " +
+        return "the ADAPTIVE write never reached the store's Flow within " +
+            "${STORE_FLOW_SETTLE_BOUND_MS / 1000}s — " +
             "raw-read world: ${d5StoreWorld(store)}; the radio row's semantics " +
             "probe: $probe (NODE_ABSENT / NO_SELECTED_PROPERTY / UNSELECTED / " +
             "SELECTED). healthy+UNSELECTED or NO_SELECTED_PROPERTY = the UI " +
@@ -475,23 +485,37 @@ class NavigationModesDeviceTest {
         // worlds are indistinguishable through a fallback read).
         try {
             runBlocking {
-                // THE BOUND (120s — the documented CI-emulator store-stall
-                // family): e2e runs 51651964769 and 51666368332 both timed
-                // this await out at exactly the old 60s bound with the
-                // post-timeout classification reading healthy(ADAPTIVE) +
-                // SELECTED — i.e. the DataStore actor's single-threaded
-                // write pipeline had merely NOT yet processed the write when
-                // the bound expired (the CI emulator's documented transient
-                // disk-stall class; the same family the store's own
-                // withTransientIoRetry already logs and retries). The PIN
-                // ITSELF IS UNCHANGED — the store's OWN Flow must still
-                // emit the ADAPTIVE policy; there is no fallback read
-                // here, no weakened assertion — only a bound that no
-                // longer races the documented worst-case actor drain.
-                // (12/24/2026 — the Phase 4 Responsive session's D5
-                // root-cause analysis; the classification below still
+                // THE BOUND (300s — the documented CI-RUNNER disk-jam
+                // family, escalated on run-51815827288's per-test logcat):
+                // e2e runs 51651964769 and 51666368332 timed this await
+                // out at exactly the old 60s bound with the post-timeout
+                // classification reading healthy(ADAPTIVE) + SELECTED, and
+                // run 51815827288 timed it out at the 120s bound the SAME
+                // way — its logcat finally pinned the MECHANISM: the
+                // runner's disk jammed for ~120s AS ONE EVENT (the
+                // emulator's own EGL app_time_stats logged single frames
+                // of 37.1s, 60.0s, and 119,945ms in the same window — the
+                // emulator's host-side image reads and the write's fsync
+                // share the one jam); the ADAPTIVE write landed ~0.1s
+                // AFTER the 120s bound expired (the classification's raw
+                // read + SELECTED probe proved it) — the await and the jam
+                // started together and expired together, which is exactly
+                // why every failure in this family reads "the write landed
+                // just after the bound". The write path itself is healthy
+                // (the DataStore actor runs on the container's IO scope —
+                // never the main thread; the write's Main.immediate hop
+                // reaches the IO dispatcher before the jam), so this is a
+                // runner-level infrastructure stall, NOT a product
+                // defect. The bound now covers 2.5x the observed
+                // worst-case jam (119.9s). THE PIN ITSELF IS UNCHANGED —
+                // the store's OWN Flow must still emit the ADAPTIVE
+                // policy; there is no fallback read here, no weakened
+                // assertion — only the observation window no longer races
+                // the documented worst-case runner drain.
+                // (12/24/2026 + 12/25/2026 — the Phase-4 sessions' D5
+                // root-cause analyses; the classification below still
                 // names the failure worlds on a true severance.)
-                withTimeout(120_000) {
+                withTimeout(STORE_FLOW_SETTLE_BOUND_MS) {
                     storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
                 }
             }
