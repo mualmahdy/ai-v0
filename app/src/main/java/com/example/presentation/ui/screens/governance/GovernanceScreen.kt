@@ -1,7 +1,9 @@
 package com.example.presentation.ui.screens.governance
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.presentation.ui.format.uiString
 import com.example.R
@@ -95,6 +98,7 @@ import com.example.presentation.viewmodel.GovernanceViewModel
  * dismissible recommendations and state-change history. All enum states are
  * rendered in Arabic; UNKNOWN is never faked (honesty contract).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun GovernanceScreen(
     viewModel: GovernanceViewModel,
@@ -185,7 +189,7 @@ fun GovernanceScreen(
                 )
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    val budgetDonut: @Composable () -> Unit = {
                         DonutChart(
                             fraction = budget?.utilizationRatio,
                             centerValue = if (budget?.hasNoAllocation == true) stringResource(R.string.gov_center_unallocated)
@@ -199,42 +203,61 @@ fun GovernanceScreen(
                                 else -> MaterialTheme.colorScheme.tertiary
                             }
                         )
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            if (budget == null) {
-                                InfoRow(stringResource(R.string.gov_status_label), stringResource(R.string.gov_budget_no_data))
-                            } else {
-                                InfoRow(
-                                    label = stringResource(R.string.gov_allocated),
-                                    value = displayMicroCurrency(
-                                        budget.allocation?.allocated?.amountMicro,
-                                        budget.currency
-                                    )
+                    }
+                    val budgetInfoRows: @Composable () -> Unit = {
+                        if (budget == null) {
+                            InfoRow(stringResource(R.string.gov_status_label), stringResource(R.string.gov_budget_no_data))
+                        } else {
+                            InfoRow(
+                                label = stringResource(R.string.gov_allocated),
+                                value = displayMicroCurrency(
+                                    budget.allocation?.allocated?.amountMicro,
+                                    budget.currency
                                 )
+                            )
+                            InfoRow(
+                                label = stringResource(R.string.gov_consumed),
+                                value = displayMicroCurrency(budget.consumed.amountMicro, budget.currency)
+                            )
+                            InfoRow(
+                                label = stringResource(R.string.gov_remaining),
+                                value = budget.remaining?.let { displayMicroCurrency(it.amountMicro, budget.currency) }
+                                    ?: stringResource(R.string.value_unknown)
+                            )
+                            InfoRow(
+                                label = stringResource(R.string.gov_spending_policy),
+                                value = budget.allocation?.let { policyText(it.policy.primaryAction().name) }
+                                    ?: stringResource(R.string.gov_no_policy)
+                            )
+                            if (budget.hasNoAllocation) {
                                 InfoRow(
-                                    label = stringResource(R.string.gov_consumed),
-                                    value = displayMicroCurrency(budget.consumed.amountMicro, budget.currency)
+                                    label = stringResource(R.string.gov_note),
+                                    value = stringResource(R.string.gov_no_ceiling_note)
                                 )
-                                InfoRow(
-                                    label = stringResource(R.string.gov_remaining),
-                                    value = budget.remaining?.let { displayMicroCurrency(it.amountMicro, budget.currency) }
-                                        ?: stringResource(R.string.value_unknown)
-                                )
-                                InfoRow(
-                                    label = stringResource(R.string.gov_spending_policy),
-                                    value = budget.allocation?.let { policyText(it.policy.primaryAction().name) }
-                                        ?: stringResource(R.string.gov_no_policy)
-                                )
-                                if (budget.hasNoAllocation) {
-                                    InfoRow(
-                                        label = stringResource(R.string.gov_note),
-                                        value = stringResource(R.string.gov_no_ceiling_note)
-                                    )
+                            }
+                            InfoRow(
+                                label = stringResource(R.string.gov_workspace_tokens),
+                                value = "${state.workspaceTokensConsumed}"
+                            )
+                        }
+                    }
+                    // Narrow layouts: the donut stacks above the utilization rows
+                    BoxWithConstraints {
+                        if (maxWidth < 460.dp) {
+                            Column {
+                                budgetDonut()
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Column {
+                                    budgetInfoRows()
                                 }
-                                InfoRow(
-                                    label = stringResource(R.string.gov_workspace_tokens),
-                                    value = "${state.workspaceTokensConsumed}"
-                                )
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                budgetDonut()
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    budgetInfoRows()
+                                }
                             }
                         }
                     }
@@ -413,7 +436,11 @@ fun GovernanceScreen(
                             Text(
                                 text = approval.toolName,
                                 style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.testTag("approval_tool_name")
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("approval_tool_name")
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -428,7 +455,8 @@ fun GovernanceScreen(
                                 text = approval.justification,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 3
+                                maxLines = 6,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                         }
@@ -457,7 +485,9 @@ fun GovernanceScreen(
                             Spacer(modifier = Modifier.width(6.dp))
                             TextButton(
                                 onClick = { viewModel.rejectSensitiveAction(approval.approvalId) },
-                                modifier = Modifier.testTag("btn_reject_request"),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_reject_request"),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
                             ) { Text(stringResource(R.string.gov_reject), style = MaterialTheme.typography.labelMedium) }
                         }
@@ -506,7 +536,11 @@ fun GovernanceScreen(
                             Text(
                                 text = grant.resourceId,
                                 style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.testTag("grant_resource")
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .testTag("grant_resource")
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -526,7 +560,8 @@ fun GovernanceScreen(
                                 ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (grant.expiresAtEpochMs != null) {
                             Text(
@@ -607,7 +642,8 @@ fun GovernanceScreen(
                                     (entry.resolvedBy?.let { stringResource(R.string.gov_resolved_by, it) } ?: ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -784,7 +820,7 @@ fun GovernanceScreen(
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             StatusBadge(
                                 text = healthText(status.health.name),
                                 tint = status.health.toTint()
@@ -802,8 +838,7 @@ fun GovernanceScreen(
                         Text(
                             text = status.rationale,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

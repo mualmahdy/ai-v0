@@ -238,6 +238,23 @@
     <string name="sidebar_compact_presentation">الشريط الجانبي في عرضه المضغوط لهذه المساحة — التوسيع غير متاح هنا</string>
     <string name="secondary_panel_expand">توسيع اللوحة الثانوية</string>
     <string name="secondary_panel_collapse">طي اللوحة الثانوية</string>
+    <!-- ============ PHASE 4 RESPONSIVE WORKSPACE — the drawer / overlay /
+         hidden affordances (bilingual AR/EN — the parity gate covers them). ============ -->
+    <!-- The primary sidebar's full HIDDEN state (zero docked width). -->
+    <string name="sidebar_hide">إخفاء الشريط الجانبي</string>
+    <!-- The START-side navigation drawer (compact SIDE widths + the hidden
+         state's recall affordance — always reachable, never reserving width). -->
+    <string name="sidebar_drawer_open">فتح قائمة التنقل</string>
+    <string name="sidebar_drawer_close">إغلاق قائمة التنقل</string>
+    <!-- Re-docking the sidebar from the drawer (restores the docked form). -->
+    <string name="sidebar_drawer_dock">تثبيت الشريط الجانبي</string>
+    <!-- The secondary panel's own full-hide affordance (transient — the
+         stored enable/collapse preferences are never touched by it). -->
+    <string name="secondary_panel_open">فتح اللوحة الثانوية</string>
+    <string name="secondary_panel_hide">إخفاء اللوحة الثانوية</string>
+    <!-- The END-side overlay form of the secondary panel (user-invoked only). -->
+    <string name="secondary_panel_overlay_close">إغلاق اللوحة الثانوية</string>
+    <string name="overlay_scrim_close">إغلاق الطبقة العائمة</string>
     <string name="secondary_panel_context_section">السياق الحالي</string>
     <string name="secondary_panel_pinned_section">أدوات مثبتة</string>
     <string name="secondary_panel_current_screen">الشاشة الحالية</string>
@@ -251,4 +268,7 @@
     <string name="secondary_panel_pinned_empty">لا توجد أدوات مثبتة — إدارة التثبيت غير متوفرة بعد</string>
     <string name="nav_destination_execution_detail">مركز التنفيذ</string>
     <string name="nav_destination_budget">الميزانية</string>
+    <!-- The provider card's overflow-menu affordance (the header's expand and
+         delete actions collapse into one menu on narrow widths). -->
+    <string name="prov_more_actions">خيارات إضافية</string>
 </resources>

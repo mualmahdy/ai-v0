@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
@@ -75,36 +77,37 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * ============================================================================
- * NavigationShellRoborazziMatrixTest — the PHASE 4 §10.E shell matrix
+ * NavigationShellRoborazziMatrixTest — the shell matrix (PHASE 4 §10.E +
+ * PHASE 4 RESPONSIVE's new cells)
  * ============================================================================
  *
- * The Phase 4 execution contract's screenshot matrix for the navigation
- * SHELL, over the REAL production wiring (one REAL AppContainer, every
- * feature VM through its production factory — the repo's standing test
- * contract), captured with Roborazzi at the mandated cells:
+ * The screenshot matrix for the navigation SHELL, over the REAL production
+ * wiring (one REAL AppContainer, every feature VM through its production
+ * factory — the repo's standing test contract), captured with Roborazzi:
  *
  *  - Compact (the bottom-bar presentation of the default ADAPTIVE policy);
- *  - Medium (the icon-only rail);
- *  - Expanded (the rail + the optional secondary panel);
+ *  - Medium (the mode's own rail + the secondary panel's TopBar recall —
+ *    the overlay offer of the mission's MEDIUM rule);
+ *  - EXPANDED ADAPTIVE in BOTH docked forms the mission's rule renders per
+ *    the stored preference («إظهار Rail أو Sidebar وفق التفضيلات»): the
+ *    220dp sidebar AND the 80dp rail, each with the optional panel;
  *  - Secondary HIDDEN by the Phase 4 space rule (SIDE @840dp with both
  *    bars expanded: 840 − 220 − 264 = 356 < 360 = M — the exact §6
  *    matrix's boundary lesson);
  *  - Secondary visible (SIDE @900dp: 900 − 220 − 264 = 416 ≥ 360);
  *  - Primary expanded AND collapsed (220dp / 80dp — the §10.B dimensions);
+ *  - PHASE 4 RESPONSIVE cells: the compact DRAWER (closed and OPEN), the
+ *    fully-HIDDEN primary (zero docked width, the persistent recall), and
+ *    the secondary panel's END-side OVERLAY open;
  *  - RTL and LTR faces of every cell (Start/End semantics — no physical
  *    Left/Right anywhere).
  *
  * Honest-capture rule (the repo's standing rule): no fabricated content —
  * the captures render the REAL shell over the REAL bootstrap state, and
  * the Pinned Items section keeps its honest empty state (the pinning
- * capability is deferred — no sample/pinned items are invented).
- *
- * Baseline-record note: the repo's Roborazzi convention runs
- * testDebugUnitTest in RECORD mode (the committed baseline set is
- * partial by design); these first captures are recorded by CI's run and
- * the reference baselines get committed after a visual review pass (the
- * same flow the other *MatrixTest surfaces' "first captures" notes
- * describe).
+ * capability is deferred — no sample/pinned items are invented). The
+ * responsive cells reach their states through the REAL affordances
+ * (the recall/hide/overlay buttons clicked before the capture).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -161,13 +164,17 @@ class NavigationShellRoborazziMatrixTest {
     /**
      * Composes the REAL shell with the given policy and captures it at
      * the CURRENT Robolectric qualifier's width (the @Config qualifiers
-     * below define each cell's width class).
+     * below define each cell's width class). [interact] — when provided —
+     * runs the REAL affordance clicks (drawer open, hide, overlay open)
+     * before the capture, so the responsive cells render through the same
+     * controls a user drives.
      */
     private fun captureShell(
         dir: String,
         fileName: String,
         policy: NavigationSettings,
-        direction: LayoutDirection
+        direction: LayoutDirection,
+        interact: (() -> Unit)? = null
     ) {
         val main = vm<MainViewModel>(MainViewModelFactory(appContainer))
         val tasks = vm<TasksViewModel>(TasksViewModelFactory(appContainer))
@@ -227,6 +234,7 @@ class NavigationShellRoborazziMatrixTest {
         composeTestRule.waitUntil(timeoutMillis = 30_000) {
             composeTestRule.onAllNodesWithTag("home_screen").fetchSemanticsNodes().isNotEmpty()
         }
+        interact?.invoke()
         composeTestRule.waitForIdle()
         composeTestRule.onRoot().captureRoboImage(filePath = "$dir/$fileName.png")
     }
@@ -258,7 +266,10 @@ class NavigationShellRoborazziMatrixTest {
     }
 
     // ------------------------------------------------------------------
-    // Medium — the icon-only rail, no secondary panel (the breakpoint rule)
+    // Medium — the mode's own rail + the secondary panel's TopBar recall
+    // (the overlay offer of the mission's MEDIUM rule: the enabled panel
+    // cannot dock at 700dp: 700 − 80 − 264 = 356... at MEDIUM the panel is
+    // breakpoint-gated entirely, so the recall is what the surface offers)
     // ------------------------------------------------------------------
 
     @Test
@@ -284,9 +295,35 @@ class NavigationShellRoborazziMatrixTest {
     }
 
     // ------------------------------------------------------------------
-    // Expanded — the rail + the optional secondary panel (the panel fits:
-    // 900 − 80 − 264 = 556 ≥ 360)
+    // EXPANDED ADAPTIVE — the mission's rule renders the STORED preference:
+    // the default EXPANDED preference shows the 220dp SIDEBAR + the panel
+    // (900 − 220 − 264 = 416 ≥ 360)…
     // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w900dp-h900dp")
+    fun shell_expanded_adaptive_sidebar_panel_ar_rtl() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_expanded_adaptive_sidebar_panel_ar_rtl",
+            policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true),
+            direction = LayoutDirection.Rtl
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w900dp-h900dp")
+    fun shell_expanded_adaptive_sidebar_panel_en_ltr() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_expanded_adaptive_sidebar_panel_en_ltr",
+            policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true),
+            direction = LayoutDirection.Ltr
+        )
+    }
+
+    // …and the stored RAIL preference shows the 80dp rail + the panel
+    // (900 − 80 − 264 = 556 ≥ 360).
 
     @Test
     @Config(sdk = [36], qualifiers = "ar-w900dp-h900dp")
@@ -294,7 +331,10 @@ class NavigationShellRoborazziMatrixTest {
         captureShell(
             dir = "src/test/screenshots/shell",
             fileName = "shell_expanded_adaptive_rail_panel_ar_rtl",
-            policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true),
+            policy = NavigationSettings.DEFAULT.copy(
+                secondaryPanelEnabled = true,
+                primarySidebarCollapsed = true
+            ),
             direction = LayoutDirection.Rtl
         )
     }
@@ -305,7 +345,10 @@ class NavigationShellRoborazziMatrixTest {
         captureShell(
             dir = "src/test/screenshots/shell",
             fileName = "shell_expanded_adaptive_rail_panel_en_ltr",
-            policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true),
+            policy = NavigationSettings.DEFAULT.copy(
+                secondaryPanelEnabled = true,
+                primarySidebarCollapsed = true
+            ),
             direction = LayoutDirection.Ltr
         )
     }
@@ -313,7 +356,8 @@ class NavigationShellRoborazziMatrixTest {
     // ------------------------------------------------------------------
     // Secondary HIDDEN by the Phase 4 space rule — SIDE @840dp with both
     // bars expanded: 840 − 220 − 264 = 356 < 360 = M (the §6 matrix's
-    // boundary lesson, captured on the REAL shell)
+    // boundary lesson, captured on the REAL shell — with the persistent
+    // TopBar recall the mission's §2.2 requires while it is hidden)
     // ------------------------------------------------------------------
 
     @Test
@@ -430,6 +474,175 @@ class NavigationShellRoborazziMatrixTest {
                 secondaryPanelEnabled = false
             ),
             direction = LayoutDirection.Ltr
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 RESPONSIVE — the compact SIDE DRAWER family:
+    // CLOSED (zero permanent width — the persistent TopBar recall is the
+    // only primary chrome) and OPEN (the Start-side panel + scrim over the
+    // workspace), both faces of the §2.1 contract on the REAL shell.
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w411dp-h891dp")
+    fun shell_side_compact_drawer_closed_ar_rtl() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_compact_drawer_closed_ar_rtl",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            direction = LayoutDirection.Rtl
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w411dp-h891dp")
+    fun shell_side_compact_drawer_closed_en_ltr() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_compact_drawer_closed_en_ltr",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            direction = LayoutDirection.Ltr
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w411dp-h891dp")
+    fun shell_side_compact_drawer_open_ar_rtl() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_compact_drawer_open_ar_rtl",
+            policy = NavigationSettings(mode = NavigationMode.SIDE),
+            direction = LayoutDirection.Rtl,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("nav_drawer_panel")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w411dp-h891dp")
+    fun shell_side_compact_drawer_open_en_ltr() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_compact_drawer_open_en_ltr",
+            policy = NavigationSettings(mode = NavigationMode.SIDE),
+            direction = LayoutDirection.Ltr,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("nav_drawer_panel")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 RESPONSIVE — the fully-HIDDEN primary (§2.1 at ≥600dp):
+    // the sidebar's width returns ENTIRELY to the workspace; the persistent
+    // TopBar recall stands in for the bar. Reached through the REAL hide
+    // affordance click.
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w900dp-h900dp")
+    fun shell_side_primary_hidden_ar_rtl() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_primary_hidden_ar_rtl",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = false
+            ),
+            direction = LayoutDirection.Rtl,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_sidebar_hide").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("main_nav_rail")
+                        .fetchSemanticsNodes().isEmpty()
+                }
+            }
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w900dp-h900dp")
+    fun shell_side_primary_hidden_en_ltr() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_primary_hidden_en_ltr",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = false
+            ),
+            direction = LayoutDirection.Ltr,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_sidebar_hide").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("main_nav_rail")
+                        .fetchSemanticsNodes().isEmpty()
+                }
+            }
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 RESPONSIVE — the secondary panel's END-side OVERLAY (§2.2):
+    // at 700dp the enabled panel cannot dock (the breakpoint rule) — the
+    // TopBar recall opens it as the overlay layer over the full-width
+    // workspace. Reached through the REAL recall click.
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "ar-w700dp-h900dp")
+    fun shell_side_secondary_overlay_open_ar_rtl() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_secondary_overlay_open_ar_rtl",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            direction = LayoutDirection.Rtl,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("secondary_overlay_panel")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "en-w700dp-h900dp")
+    fun shell_side_secondary_overlay_open_en_ltr() {
+        captureShell(
+            dir = "src/test/screenshots/shell",
+            fileName = "shell_side_secondary_overlay_open_en_ltr",
+            policy = NavigationSettings(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            ),
+            direction = LayoutDirection.Ltr,
+            interact = {
+                composeTestRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+                composeTestRule.waitUntil(timeoutMillis = 30_000) {
+                    composeTestRule.onAllNodesWithTag("secondary_overlay_panel")
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+            }
         )
     }
 }

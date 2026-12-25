@@ -3,8 +3,10 @@ package com.example.presentation
 import com.example.domain.core.ui.NavigationMode
 import com.example.domain.core.ui.NavigationSettings
 import com.example.presentation.ui.navigation.NavWidthClass
+import com.example.presentation.ui.navigation.PrimaryNavForm
 import com.example.presentation.ui.navigation.ShellGeometry
 import com.example.presentation.ui.navigation.ShellPresentation
+import com.example.presentation.ui.navigation.ShellUserRequests
 import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.ui.navigation.resolveShellLayout
 import org.junit.Assert.assertEquals
@@ -14,24 +16,25 @@ import org.junit.Test
 
 /**
  * ============================================================================
- * NavigationLayoutResolverTest — the PURE Step 2 + PHASE 4 layout matrix
+ * NavigationLayoutResolverTest — the PURE Step 2 + PHASE 4 + PHASE 4
+ * RESPONSIVE layout matrix
  * ============================================================================
  *
  * Pins [resolveShellLayout] — the single pure function that turns the
- * persisted navigation policy + the ACTUAL available shell width into
- * the shell's chrome layout — for every mode across the canonical
- * 600/840dp boundaries (D-14's INITIAL breakpoints: <600 / 600–839 / ≥840),
- * the compact SIDE adaptation, and — since PHASE 4 (the workspace-geometry
- * execution contract) — the SPACE RULE C = W − P − S ≥ M with the
+ * persisted navigation policy + the ACTUAL available shell width + the
+ * shell's TRANSIENT user requests into the shell's chrome layout — for
+ * every mode across the canonical 600/840dp boundaries (D-14's INITIAL
+ * breakpoints: <600 / 600–839 / ≥840, kept as-is per the Phase 4
+ * Responsive mission), the PHASE 4 space rule C = W − P − S ≥ M with the
  * components' REAL widths (220/80dp primary, 264/56dp secondary — the
- * same [ShellGeometry] constants the components render), including the
- * contract §6's mandatory acceptance matrix and the 319/320 / 359/360
- * content thresholds.
+ * same [ShellGeometry] constants the components render), and — since
+ * PHASE 4 RESPONSIVE WORKSPACE — the THREE independent primary states
+ * (EXPANDED / COLLAPSED rail / HIDDEN with the drawer recall) and the
+ * secondary panel's docked/overlay eligibility.
  *
  * These are plain JVM unit tests on purpose: the boundary math is the
  * contract; composition-level behavior over the REAL shell is pinned in
- * NavigationModesTest (including the §10.C in-composition width-change
- * test).
+ * NavigationModesTest.
  */
 class NavigationLayoutResolverTest {
 
@@ -66,12 +69,12 @@ class NavigationLayoutResolverTest {
             resolveShellLayout(NavigationSettings.DEFAULT, 1000).presentation
         )
         // The optional panel is OFF by default at every width.
-        assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 1000).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 1000).secondaryPanelDocked)
     }
 
     // ------------------------------------------------------------------
     // 2. BOTTOM mode: the bottom bar in EVERY width, never a side bar,
-    //    never the secondary panel
+    //    never the secondary panel, never its overlay
     // ------------------------------------------------------------------
 
     @Test
@@ -83,22 +86,25 @@ class NavigationLayoutResolverTest {
     }
 
     @Test
-    fun `BOTTOM mode never renders the secondary panel even when the preference is on`() {
+    fun `BOTTOM mode never renders the secondary panel nor offers its overlay even when the preference is on`() {
         val policy = NavigationSettings(
             mode = NavigationMode.BOTTOM,
             secondaryPanelEnabled = true
         )
-        assertFalse(resolveShellLayout(policy, 411).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(policy, 900).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(policy, 411).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(policy, 900).secondaryPanelDocked)
+        // The overlay is a Side/Adaptive-wide capability — never Bottom's.
+        assertFalse(resolveShellLayout(policy, 411).secondaryPanelOverlayAvailable)
+        assertFalse(resolveShellLayout(policy, 900).secondaryPanelOverlayAvailable)
     }
 
     // ------------------------------------------------------------------
-    // 3. SIDE mode: the side bar in every width; compact forces the
-    //    collapsed (icon-only) form; the panel needs ≥600dp
+    // 3. SIDE mode: docked forms from 600dp; the DRAWER form below it
+    //    (zero permanent width — no 80dp strip pretending to be hidden)
     // ------------------------------------------------------------------
 
     @Test
-    fun `SIDE mode renders the side bar at every width`() {
+    fun `SIDE mode renders the side-bar presentation at every width`() {
         val policy = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE)
         listOf(320, 599, 600, 839, 840, 1280).forEach { width ->
             assertEquals("width $width", ShellPresentation.SIDE_BAR, resolveShellLayout(policy, width).presentation)
@@ -106,38 +112,51 @@ class NavigationLayoutResolverTest {
     }
 
     @Test
-    fun `SIDE mode forces the collapsed icon-only primary bar below 600dp`() {
-        val policy = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
-        // The user's EXPANDED preference is overridden by width necessity…
-        assertTrue(resolveShellLayout(policy, 411).primarySidebarCollapsed)
-        // …and honored again from 600dp.
-        assertFalse(resolveShellLayout(policy, 600).primarySidebarCollapsed)
+    fun `PHASE4RESPONSIVE SIDE below 600dp renders the DRAWER form - zero permanent width`() {
+        // The mission §2.1: on narrow phones the bar becomes a Start-side
+        // drawer WITHOUT reserving any width («لا تترك شريطاً بعرض 80dp
+        // بحجة أنه مطوي»). The docked forms do not exist below 600dp.
+        val expanded = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
+        val collapsed = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = true)
+        listOf(320, 411, 599).forEach { width ->
+            assertEquals(
+                "width $width must render the drawer form",
+                PrimaryNavForm.DRAWER_OVERLAY,
+                resolveShellLayout(expanded, width).primaryForm
+            )
+            assertEquals(
+                "width $width must render the drawer form (collapse preference irrelevant)",
+                PrimaryNavForm.DRAWER_OVERLAY,
+                resolveShellLayout(collapsed, width).primaryForm
+            )
+            assertEquals(
+                "the drawer form reserves zero docked width",
+                0,
+                resolveShellLayout(expanded, width).primarySidebarWidthDp
+            )
+        }
     }
 
     @Test
-    fun `SIDE mode resizing from compact to medium restores the stored expanded preference - never a rewrite`() {
-        // A2 (final stabilization), the resize contract: the SAME stored
-        // policy resolves compact-forced below 600dp and live from 600dp —
-        // the resize itself changes nothing in the policy.
-        val policy = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
-        // Compact: forced icon-only (the compact-width rule is unchanged)…
-        assertTrue(resolveShellLayout(policy, 411).primarySidebarCollapsed)
-        // …the resize to medium restores the stored EXPANDED preference…
-        assertFalse(resolveShellLayout(policy, 600).primarySidebarCollapsed)
-        assertFalse(resolveShellLayout(policy, 840).primarySidebarCollapsed)
-        // …and the stored policy object itself was never mutated.
-        assertFalse(policy.primarySidebarCollapsed)
+    fun `SIDE mode honors the stored collapse preference from 600dp`() {
+        val expanded = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
+        val collapsed = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = true)
+        assertEquals(PrimaryNavForm.DOCKED_EXPANDED, resolveShellLayout(expanded, 600).primaryForm)
+        assertEquals(PrimaryNavForm.DOCKED_RAIL, resolveShellLayout(collapsed, 600).primaryForm)
+        assertEquals(PrimaryNavForm.DOCKED_EXPANDED, resolveShellLayout(expanded, 900).primaryForm)
+        assertEquals(PrimaryNavForm.DOCKED_RAIL, resolveShellLayout(collapsed, 900).primaryForm)
+        assertFalse(resolveShellLayout(expanded, 600).primarySidebarCollapsed)
+        assertTrue(resolveShellLayout(collapsed, 900).primarySidebarCollapsed)
     }
 
     @Test
     fun `the sidebar collapse control is actionable exactly where the stored preference is live`() {
         // A2: the expand control must never advertise an action it cannot
-        // perform. SIDE: actionable from 600dp (the stored preference is
-        // live), NOT actionable below 600dp (the icon-only form is forced
-        // by width necessity).
+        // perform. SIDE: live from 600dp (both docked forms); in the
+        // drawer form (below 600dp) there is nothing docked to expand.
         val side = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
         assertFalse(
-            "compact SIDE must disable the expand control (the form is forced)",
+            "compact SIDE has no docked bar to expand (the drawer IS the presentation)",
             resolveShellLayout(side, 411).primarySidebarCollapseControlEnabled
         )
         assertTrue(
@@ -148,54 +167,48 @@ class NavigationLayoutResolverTest {
             "SIDE at 900dp must offer a working collapse/expand control",
             resolveShellLayout(side, 900).primarySidebarCollapseControlEnabled
         )
-        // ADAPTIVE: the side presentation is ALWAYS the rail (the mode's
-        // own presentation) — the control is never actionable there, at
-        // BOTH medium and expanded widths.
+        // ADAPTIVE: the MEDIUM rail is the mode's own presentation — the
+        // control is never actionable there; at EXPANDED the mission's
+        // rule makes the stored preference live («إظهار Rail أو Sidebar
+        // وفق التفضيلات والمساحة») — the control works there.
         assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 700).primarySidebarCollapseControlEnabled)
-        assertFalse(resolveShellLayout(NavigationSettings.DEFAULT, 900).primarySidebarCollapseControlEnabled)
-    }
-
-    @Test
-    fun `SIDE mode honors the stored collapse preference from 600dp`() {
-        val expanded = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = false)
-        val collapsed = NavigationSettings(mode = NavigationMode.SIDE, primarySidebarCollapsed = true)
-        assertFalse(resolveShellLayout(expanded, 600).primarySidebarCollapsed)
-        assertTrue(resolveShellLayout(collapsed, 900).primarySidebarCollapsed)
+        assertTrue(resolveShellLayout(NavigationSettings.DEFAULT, 900).primarySidebarCollapseControlEnabled)
     }
 
     @Test
     fun `SIDE mode renders the secondary panel only when enabled AND at least 600dp AND the space rule holds`() {
         val enabled = NavigationSettings(mode = NavigationMode.SIDE, secondaryPanelEnabled = true)
         val disabled = NavigationSettings(mode = NavigationMode.SIDE, secondaryPanelEnabled = false)
-        assertFalse("compact hides the panel", resolveShellLayout(enabled, 599).secondaryPanelVisible)
+        assertFalse("compact hides the panel", resolveShellLayout(enabled, 599).secondaryPanelDocked)
         // PHASE 4: 600dp passes the width policy — but with BOTH bars in
         // their expanded forms (220 + 264) the workspace would keep only
         // 116dp < 320dp, so the space rule hides the panel (the exact
         // acceptance-matrix row 1).
         assertFalse(
             "600dp hides the panel for space (C=116<320)",
-            resolveShellLayout(enabled, 600).secondaryPanelVisible
+            resolveShellLayout(enabled, 600).secondaryPanelDocked
         )
         // 844dp is the first width where the fully-expanded pair fits
         // (844 − 220 − 264 = 360 = M).
         assertTrue(
             "844dp shows the panel (C=360>=360)",
-            resolveShellLayout(enabled, 844).secondaryPanelVisible
+            resolveShellLayout(enabled, 844).secondaryPanelDocked
         )
-        assertTrue("900dp shows the panel", resolveShellLayout(enabled, 900).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(disabled, 900).secondaryPanelVisible)
+        assertTrue("900dp shows the panel", resolveShellLayout(enabled, 900).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(disabled, 900).secondaryPanelDocked)
     }
 
     // ------------------------------------------------------------------
-    // 4. ADAPTIVE mode: bottom <600 / rail 600–839 / rail+panel ≥840,
-    //    all per the user's stored preferences
+    // 4. ADAPTIVE mode: bottom <600 / rail 600–839 / rail-or-sidebar ≥840
+    //    per the stored preference and the space rule
     // ------------------------------------------------------------------
 
     @Test
     fun `ADAPTIVE picks the bottom bar below 600dp`() {
         val policy = NavigationSettings.DEFAULT // ADAPTIVE
         assertEquals(ShellPresentation.BOTTOM_BAR, resolveShellLayout(policy, 599).presentation)
-        assertFalse(resolveShellLayout(policy, 599).secondaryPanelVisible)
+        assertEquals(PrimaryNavForm.NONE, resolveShellLayout(policy, 599).primaryForm)
+        assertFalse(resolveShellLayout(policy, 599).secondaryPanelDocked)
     }
 
     @Test
@@ -208,34 +221,61 @@ class NavigationLayoutResolverTest {
     @Test
     fun `ADAPTIVE renders the optional panel from 840dp per the stored preference`() {
         val enabled = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
-        // Medium: the side bar but NOT the panel (D-14: the optional
-        // panel is a WIDE-width capability of Adaptive).
-        assertFalse(resolveShellLayout(enabled, 839).secondaryPanelVisible)
-        // Expanded: the panel follows the preference.
-        assertTrue(resolveShellLayout(enabled, 840).secondaryPanelVisible)
-        // And the disabled preference keeps it hidden.
+        // Medium: the side bar but NOT the docked panel (the optional panel
+        // is a WIDE-width capability of Adaptive) — but with the preference
+        // on, the overlay is OFFERED (the mission's MEDIUM rule: «إمكانية
+        // استدعاء اللوحة الثانوية كـOverlay عند تفعيلها»).
+        assertFalse(resolveShellLayout(enabled, 839).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(enabled, 839).secondaryPanelOverlayAvailable)
+        // Expanded with the rail preference: the panel follows the
+        // preference (840 − 80 − 264 = 496 ≥ 360 → docks).
+        val railPref = enabled.copy(primarySidebarCollapsed = true)
+        assertTrue(resolveShellLayout(railPref, 840).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(railPref, 840).secondaryPanelOverlayAvailable)
+        // And the disabled preference keeps it hidden (and unoffered).
         val disabled = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = false)
-        assertFalse(resolveShellLayout(disabled, 840).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(disabled, 840).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(disabled, 840).secondaryPanelOverlayAvailable)
     }
 
     @Test
-    fun `ADAPTIVE renders the side bar in the ICON-ONLY rail form - the pre-Step-2 NavigationRail footprint`() {
-        // REGRESSION PIN (ChatInputAcceptanceTest's MEDIUM/EXPANDED
-        // layouts caught the expanded 220dp form stealing 140dp from the
-        // content): the adaptive side presentation is the rail — the
-        // exact presentation this shell shipped before Step 2 — at BOTH
-        // medium and expanded widths, regardless of the stored collapse
-        // preference (that toggle is a Side-mode setting; the Settings
-        // surface shows it only while Side Navigation is selected).
+    fun `PHASE4RESPONSIVE ADAPTIVE at MEDIUM is the mode's own rail - and the expanded preference is NOT live there`() {
+        // REGRESSION PIN (ChatInputAcceptanceTest's MEDIUM/EXPANDED layouts
+        // caught the expanded 220dp form stealing 140dp from the content):
+        // the adaptive MEDIUM presentation is the rail — the exact
+        // presentation this shell shipped before Step 2 — regardless of
+        // the stored collapse preference.
         val expandedPref = NavigationSettings.DEFAULT.copy(primarySidebarCollapsed = false)
-        assertTrue(
+        assertEquals(
             "medium adaptive must render the icon-only rail form",
-            resolveShellLayout(expandedPref, 700).primarySidebarCollapsed
+            PrimaryNavForm.DOCKED_RAIL,
+            resolveShellLayout(expandedPref, 700).primaryForm
         )
-        assertTrue(
-            "expanded adaptive must render the icon-only rail form",
-            resolveShellLayout(expandedPref, 900).primarySidebarCollapsed
+        assertTrue(resolveShellLayout(expandedPref, 700).primarySidebarCollapsed)
+        assertFalse(resolveShellLayout(expandedPref, 700).primarySidebarCollapseControlEnabled)
+    }
+
+    @Test
+    fun `PHASE4RESPONSIVE ADAPTIVE at EXPANDED shows rail OR sidebar per the stored preference`() {
+        // The mission's EXPANDED rule («إظهار Rail أو Sidebar وفق
+        // التفضيلات والمساحة»): at ≥840dp the stored collapse preference
+        // is live for ADAPTIVE too, and the collapse control is actionable
+        // in BOTH docked forms (collapsing writes the preference; the rail
+        // expands back through the same control).
+        val expandedPref = NavigationSettings.DEFAULT.copy(primarySidebarCollapsed = false)
+        val railPref = NavigationSettings.DEFAULT.copy(primarySidebarCollapsed = true)
+        assertEquals(
+            "expanded adaptive honors the stored EXPANDED preference",
+            PrimaryNavForm.DOCKED_EXPANDED,
+            resolveShellLayout(expandedPref, 900).primaryForm
         )
+        assertEquals(
+            "expanded adaptive honors the stored RAIL preference",
+            PrimaryNavForm.DOCKED_RAIL,
+            resolveShellLayout(railPref, 900).primaryForm
+        )
+        assertTrue(resolveShellLayout(expandedPref, 900).primarySidebarCollapseControlEnabled)
+        assertTrue(resolveShellLayout(railPref, 900).primarySidebarCollapseControlEnabled)
     }
 
     // ------------------------------------------------------------------
@@ -250,10 +290,11 @@ class NavigationLayoutResolverTest {
     }
 
     @Test
-    fun `the 840dp boundary enables the adaptive secondary panel exactly at 840`() {
-        val policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
-        assertFalse(resolveShellLayout(policy, 839).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 840).secondaryPanelVisible)
+    fun `the 840dp boundary enables the adaptive secondary panel exactly at 840 with the rail preference`() {
+        val policy = NavigationSettings.DEFAULT
+            .copy(secondaryPanelEnabled = true, primarySidebarCollapsed = true)
+        assertFalse(resolveShellLayout(policy, 839).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 840).secondaryPanelDocked)
     }
 
     @Test
@@ -265,8 +306,9 @@ class NavigationLayoutResolverTest {
     }
 
     // ------------------------------------------------------------------
-    // 6. A mode switch never changes the STORED preferences (the resolver
-    //    is a pure function — only the shell applies its output)
+    // 6. A mode switch or a user request never changes the STORED policy
+    //    (the resolver is a pure function — only the shell applies its
+    //    output)
     // ------------------------------------------------------------------
 
     @Test
@@ -280,7 +322,14 @@ class NavigationLayoutResolverTest {
         )
         resolveShellLayout(stored, 411)
         resolveShellLayout(stored, 1000)
-        assertEquals(stored, NavigationSettings(stored.mode, stored.lockTaskbar, stored.primarySidebarCollapsed, stored.secondaryPanelEnabled, stored.secondaryPanelCollapsed))
+        resolveShellLayout(stored, 900, ShellUserRequests(primaryHidden = true, secondaryHidden = true))
+        assertEquals(
+            stored,
+            NavigationSettings(
+                stored.mode, stored.lockTaskbar, stored.primarySidebarCollapsed,
+                stored.secondaryPanelEnabled, stored.secondaryPanelCollapsed
+            )
+        )
     }
 
     // ------------------------------------------------------------------
@@ -296,7 +345,9 @@ class NavigationLayoutResolverTest {
         val expectedPrimaryWidth: Int?,
         val expectedSecondaryWidth: Int?,
         val expectedContent: Int?,
-        val panelVisible: Boolean
+        val panelDocked: Boolean,
+        /** The stored collapse preference the row's P assumes. */
+        val primarySidebarCollapsed: Boolean = false
     )
 
     @Test
@@ -332,18 +383,29 @@ class NavigationLayoutResolverTest {
     }
 
     @Test
-    fun `PHASE4 the mandatory §6 acceptance matrix - all ten rows over the actual component dims`() {
+    fun `PHASE4 the mandatory §6 acceptance matrix - all rows over the actual component dims`() {
+        // Rows 1–8: SIDE (the collapse preference is live from 600dp, so
+        // the row's P comes from the STORED preference). Rows 9–10b:
+        // ADAPTIVE (medium: the rail is the mode's own; expanded: the
+        // stored preference is live per the mission's EXPANDED rule).
         val rows = listOf(
-            MatrixRow(NavigationMode.SIDE, 600, 220, 264, 116, false),
-            MatrixRow(NavigationMode.SIDE, 600, 220, 56, 324, true),
-            MatrixRow(NavigationMode.SIDE, 600, 80, 264, 256, false),
-            MatrixRow(NavigationMode.SIDE, 664, 80, 264, 320, true),
-            MatrixRow(NavigationMode.SIDE, 804, 220, 264, 320, true),
-            MatrixRow(NavigationMode.SIDE, 803, 220, 264, 319, false),
-            MatrixRow(NavigationMode.SIDE, 843, 220, 264, 359, false),
-            MatrixRow(NavigationMode.SIDE, 844, 220, 264, 360, true),
-            MatrixRow(NavigationMode.ADAPTIVE, 839, null, null, null, false),
-            MatrixRow(NavigationMode.ADAPTIVE, 840, 80, 264, 496, true)
+            MatrixRow(NavigationMode.SIDE, 600, 220, 264, 116, false, primarySidebarCollapsed = false),
+            MatrixRow(NavigationMode.SIDE, 600, 220, 56, 324, true, primarySidebarCollapsed = false),
+            MatrixRow(NavigationMode.SIDE, 600, 80, 264, 256, false, primarySidebarCollapsed = true),
+            MatrixRow(NavigationMode.SIDE, 664, 80, 264, 320, true, primarySidebarCollapsed = true),
+            MatrixRow(NavigationMode.SIDE, 804, 220, 264, 320, true, primarySidebarCollapsed = false),
+            MatrixRow(NavigationMode.SIDE, 803, 220, 264, 319, false, primarySidebarCollapsed = false),
+            MatrixRow(NavigationMode.SIDE, 843, 220, 264, 359, false, primarySidebarCollapsed = false),
+            MatrixRow(NavigationMode.SIDE, 844, 220, 264, 360, true, primarySidebarCollapsed = false),
+            // ADAPTIVE @ 839: MEDIUM — no docked panel (breakpoint row).
+            MatrixRow(NavigationMode.ADAPTIVE, 839, null, null, null, false, primarySidebarCollapsed = false),
+            // ADAPTIVE @ 840 EXPANDED with the RAIL preference: 496 → show.
+            MatrixRow(NavigationMode.ADAPTIVE, 840, 80, 264, 496, true, primarySidebarCollapsed = true),
+            // ADAPTIVE @ 840 EXPANDED with the EXPANDED preference: P=220 →
+            // C=356 < 360 → the space rule hides the panel (the SAME rule
+            // SIDE obeys — the preference decides the form; the space rule
+            // guards the workspace).
+            MatrixRow(NavigationMode.ADAPTIVE, 840, 220, 264, 356, false, primarySidebarCollapsed = false)
         )
         rows.forEachIndexed { index, row ->
             // The matrix itself is arithmetically consistent: C = W − P − S.
@@ -356,13 +418,7 @@ class NavigationLayoutResolverTest {
             }
             val policy = NavigationSettings(
                 mode = row.mode,
-                // The P the row expects: the stored collapse preference for
-                // SIDE, or the EXPANDED preference for ADAPTIVE (its rail
-                // footprint is the MODE's own, never the preference's —
-                // row 10's P=80 with a stored expanded preference pins it).
-                primarySidebarCollapsed =
-                    if (row.mode == NavigationMode.ADAPTIVE) false
-                    else row.expectedPrimaryWidth == ShellGeometry.PRIMARY_SIDEBAR_COLLAPSED_WIDTH_DP,
+                primarySidebarCollapsed = row.primarySidebarCollapsed,
                 secondaryPanelEnabled = true,
                 secondaryPanelCollapsed =
                     row.expectedSecondaryWidth == ShellGeometry.SECONDARY_PANEL_COLLAPSED_WIDTH_DP
@@ -370,14 +426,14 @@ class NavigationLayoutResolverTest {
             val layout = resolveShellLayout(policy, row.width)
             assertEquals(
                 "matrix row ${index + 1} (${row.mode} @ ${row.width}dp): panel decision",
-                row.panelVisible,
-                layout.secondaryPanelVisible
+                row.panelDocked,
+                layout.secondaryPanelDocked
             )
             if (row.expectedPrimaryWidth != null) {
                 assertEquals(
                     "matrix row ${index + 1}: P (the primary bar's effective width)",
                     row.expectedPrimaryWidth,
-                    ShellGeometry.primarySidebarWidthDp(layout.primarySidebarCollapsed)
+                    layout.primarySidebarWidthDp
                 )
                 assertEquals(
                     "matrix row ${index + 1}: S (the panel's required width)",
@@ -397,17 +453,17 @@ class NavigationLayoutResolverTest {
             primarySidebarCollapsed = true,
             secondaryPanelEnabled = true
         )
-        assertFalse(resolveShellLayout(policy, 663).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 664).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(policy, 663).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 664).secondaryPanelDocked)
     }
 
     @Test
     fun `PHASE4 the content threshold at EXPANDED - 359 hides the panel and 360 shows it`() {
         val policy = NavigationSettings(mode = NavigationMode.SIDE, secondaryPanelEnabled = true)
-        assertFalse(resolveShellLayout(policy, 842).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(policy, 843).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 844).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 845).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(policy, 842).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(policy, 843).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 844).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 845).secondaryPanelDocked)
     }
 
     @Test
@@ -420,8 +476,8 @@ class NavigationLayoutResolverTest {
         val collapsedPanel = expandedPanel.copy(secondaryPanelCollapsed = true)
         // 600dp with the primary expanded: 220 + 264 leaves 116 (hide);
         // 220 + 56 leaves 324 ≥ 320 (show — the §6 row-2 semantics).
-        assertFalse(resolveShellLayout(expandedPanel, 600).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(collapsedPanel, 600).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(expandedPanel, 600).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(collapsedPanel, 600).secondaryPanelDocked)
     }
 
     @Test
@@ -429,16 +485,16 @@ class NavigationLayoutResolverTest {
         val policy = NavigationSettings(mode = NavigationMode.SIDE, secondaryPanelEnabled = true)
         // 600dp: expanded primary leaves 116 (hide); collapsed primary 256
         // (still < 320 — hide; §6 row 3).
-        assertFalse(resolveShellLayout(policy, 600).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(policy, 600).secondaryPanelDocked)
         assertFalse(
-            resolveShellLayout(policy.copy(primarySidebarCollapsed = true), 600).secondaryPanelVisible
+            resolveShellLayout(policy.copy(primarySidebarCollapsed = true), 600).secondaryPanelDocked
         )
         // 664dp + collapsed primary: exactly 320 (show; §6 row 4).
         assertTrue(
-            resolveShellLayout(policy.copy(primarySidebarCollapsed = true), 664).secondaryPanelVisible
+            resolveShellLayout(policy.copy(primarySidebarCollapsed = true), 664).secondaryPanelDocked
         )
         // 804dp + expanded primary: exactly 320 (show; §6 row 5).
-        assertTrue(resolveShellLayout(policy, 804).secondaryPanelVisible)
+        assertTrue(resolveShellLayout(policy, 804).secondaryPanelDocked)
     }
 
     @Test
@@ -451,31 +507,32 @@ class NavigationLayoutResolverTest {
         )
         val before = stored.copy()
         // 600dp: the space rule fails (116 < 320) → the panel is hidden…
-        assertFalse(resolveShellLayout(stored, 600).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(stored, 600).secondaryPanelDocked)
         // …with NO preference rewrite (the resolver is pure — §7's rule).
         assertEquals(before, stored)
         // 844dp: the SAME stored policy shows the panel again…
-        assertTrue(resolveShellLayout(stored, 844).secondaryPanelVisible)
+        assertTrue(resolveShellLayout(stored, 844).secondaryPanelDocked)
         // …and back at 600dp it is hidden again — the hide is width-scoped,
         // never a persisted state change.
-        assertFalse(resolveShellLayout(stored, 600).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(stored, 600).secondaryPanelDocked)
         assertEquals(before, stored)
     }
 
     @Test
-    fun `PHASE4 ADAPTIVE never starves the workspace - the rail's 80dp keeps every expanded width comfortable`() {
+    fun `PHASE4 ADAPTIVE-with-rail never starves the workspace - every expanded width passes the space rule`() {
         // The rail's real 80dp footprint: from the 840dp breakpoint on,
         // the widest chrome pair (80 + 264) always leaves ≥ 496dp ≥ 360dp
         // — the space rule is satisfied at EVERY expanded width, so the
         // preference alone decides there (§6 row 10: 840 → 496 → show).
-        val policy = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
-        assertTrue(resolveShellLayout(policy, 840).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 841).secondaryPanelVisible)
-        assertTrue(resolveShellLayout(policy, 1_000).secondaryPanelVisible)
-        // And the medium class never hosts the panel (the breakpoint rule
-        // — §6 row 9: 839 → no panel).
-        assertFalse(resolveShellLayout(policy, 839).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(policy, 700).secondaryPanelVisible)
+        val policy = NavigationSettings.DEFAULT
+            .copy(secondaryPanelEnabled = true, primarySidebarCollapsed = true)
+        assertTrue(resolveShellLayout(policy, 840).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 841).secondaryPanelDocked)
+        assertTrue(resolveShellLayout(policy, 1_000).secondaryPanelDocked)
+        // And the medium class never hosts the DOCKED panel (the
+        // breakpoint rule — §6 row 9: 839 → no docked panel).
+        assertFalse(resolveShellLayout(policy, 839).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(policy, 700).secondaryPanelDocked)
     }
 
     @Test
@@ -487,8 +544,245 @@ class NavigationLayoutResolverTest {
             mode = NavigationMode.BOTTOM,
             secondaryPanelEnabled = true
         )
-        assertFalse(resolveShellLayout(policy, 411).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(policy, 840).secondaryPanelVisible)
-        assertFalse(resolveShellLayout(policy, 1_200).secondaryPanelVisible)
+        assertFalse(resolveShellLayout(policy, 411).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(policy, 840).secondaryPanelDocked)
+        assertFalse(resolveShellLayout(policy, 1_200).secondaryPanelDocked)
+    }
+
+    // ------------------------------------------------------------------
+    // 8. PHASE 4 RESPONSIVE — the TRANSIENT user requests (§2.1/§2.2):
+    //    the HIDDEN states, their preference purity, and the overlay
+    //    eligibility
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `PHASE4RESPONSIVE the transient primary HIDDEN request swaps any docked form for the drawer at every width`() {
+        // The user's full-hide: zero docked width at ANY width where a
+        // docked form existed — the drawer overlay becomes the primary
+        // navigation's reachable form («وسيلة الاستدعاء متاحة في جميع
+        // الحالات التي يكون فيها الشريط مخفياً»).
+        val side = NavigationSettings(mode = NavigationMode.SIDE)
+        val adaptive = NavigationSettings.DEFAULT // ADAPTIVE
+        ShellUserRequests(primaryHidden = true).let { hidden ->
+            listOf(600, 700, 840, 900, 1_200).forEach { width ->
+                assertEquals(
+                    "SIDE hidden at $width must render the drawer form",
+                    PrimaryNavForm.DRAWER_OVERLAY,
+                    resolveShellLayout(side, width, hidden).primaryForm
+                )
+                assertEquals(
+                    "SIDE hidden at $width reserves zero docked width",
+                    0,
+                    resolveShellLayout(side, width, hidden).primarySidebarWidthDp
+                )
+            }
+            // ADAPTIVE's medium rail and expanded sidebar hide the same
+            // way (the mission's MEDIUM rule: «إمكانية إخفاء مساحة
+            // التنقل الجانبي تماماً»; EXPANDED: «السماح بإخفاء كل لوحة
+            // بصورة مستقلة»).
+            assertEquals(
+                PrimaryNavForm.DRAWER_OVERLAY,
+                resolveShellLayout(adaptive, 700, hidden).primaryForm
+            )
+            assertEquals(
+                PrimaryNavForm.DRAWER_OVERLAY,
+                resolveShellLayout(adaptive, 900, hidden).primaryForm
+            )
+        }
+        // BELOW 600dp in SIDE the drawer is already the form — the hidden
+        // request changes nothing (and stays harmless).
+        assertEquals(
+            PrimaryNavForm.DRAWER_OVERLAY,
+            resolveShellLayout(side, 411, ShellUserRequests(primaryHidden = true)).primaryForm
+        )
+    }
+
+    @Test
+    fun `PHASE4RESPONSIVE the transient hidden request never rewrites the stored collapse preference`() {
+        val stored = NavigationSettings(
+            mode = NavigationMode.SIDE,
+            primarySidebarCollapsed = false,
+            secondaryPanelEnabled = true,
+            secondaryPanelCollapsed = true
+        )
+        val hidden = ShellUserRequests(primaryHidden = true, secondaryHidden = true)
+        // Hidden at a wide width: the drawer form renders, the stored
+        // preference is NOT rewritten (purity — §2.3: «إخفاء إحداهما لا
+        // يمسح تفضيلاتها»), and releasing the request restores the SAME
+        // docked form the preference dictates.
+        val whileHidden = resolveShellLayout(stored, 900, hidden)
+        assertEquals(PrimaryNavForm.DOCKED_EXPANDED, resolveShellLayout(stored, 900).primaryForm)
+        assertEquals(PrimaryNavForm.DRAWER_OVERLAY, whileHidden.primaryForm)
+        val afterRestore = resolveShellLayout(stored, 900, ShellUserRequests.NONE)
+        assertEquals(PrimaryNavForm.DOCKED_EXPANDED, afterRestore.primaryForm)
+        assertEquals(stored, NavigationSettings(stored.mode, stored.lockTaskbar, stored.primarySidebarCollapsed, stored.secondaryPanelEnabled, stored.secondaryPanelCollapsed))
+    }
+
+    @Test
+    fun `PHASE4RESPONSIVE the transient secondary HIDDEN request frees the panel's width without touching preferences`() {
+        val stored = NavigationSettings(
+            mode = NavigationMode.SIDE,
+            secondaryPanelEnabled = true,
+            secondaryPanelCollapsed = false
+        )
+        // 844dp: docked by default…
+        assertTrue(resolveShellLayout(stored, 844).secondaryPanelDocked)
+        // …the transient hide frees the full S for the workspace…
+        val hidden = resolveShellLayout(stored, 844, ShellUserRequests(secondaryHidden = true))
+        assertFalse(hidden.secondaryPanelDocked)
+        // …the overlay is OFFERED (the recall)…
+        assertTrue(hidden.secondaryPanelOverlayAvailable)
+        // …and releasing the request re-docks with the SAME preferences.
+        assertTrue(resolveShellLayout(stored, 844, ShellUserRequests.NONE).secondaryPanelDocked)
+        assertEquals(stored, stored.copy())
+    }
+
+    @Test
+    fun `PHASE4RESPONSIVE the overlay is offered exactly when the panel is enabled but NOT docked`() {
+        // SIDE: at every width the enabled-but-not-docked panel is
+        // overlay-eligible; the disabled panel is never offered; the
+        // docked panel is its own visible form (no duplicate layer).
+        val enabled = NavigationSettings(mode = NavigationMode.SIDE, secondaryPanelEnabled = true)
+        // Compact (width policy says no docking): overlay offered.
+        assertTrue(resolveShellLayout(enabled, 411).secondaryPanelOverlayAvailable)
+        // Space failure at 600dp (116 < 320): overlay offered.
+        assertTrue(resolveShellLayout(enabled, 600).secondaryPanelOverlayAvailable)
+        // Docked at 844dp: NOT offered (the docked panel IS the panel).
+        assertFalse(resolveShellLayout(enabled, 844).secondaryPanelOverlayAvailable)
+        // Disabled: never offered.
+        val disabled = enabled.copy(secondaryPanelEnabled = false)
+        assertFalse(resolveShellLayout(disabled, 411).secondaryPanelOverlayAvailable)
+        assertFalse(resolveShellLayout(disabled, 844).secondaryPanelOverlayAvailable)
+        // ADAPTIVE: compact never offers (the bottom presentation); medium
+        // offers when enabled (the mission's MEDIUM rule); expanded with
+        // the rail preference docks and stops offering.
+        val adaptiveEnabled = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
+        assertFalse(resolveShellLayout(adaptiveEnabled, 411).secondaryPanelOverlayAvailable)
+        assertTrue(resolveShellLayout(adaptiveEnabled, 700).secondaryPanelOverlayAvailable)
+        assertTrue(resolveShellLayout(adaptiveEnabled, 840).secondaryPanelOverlayAvailable)
+    }
+
+    // ------------------------------------------------------------------
+    // 9. PHASE 4 RESPONSIVE — the drawer / overlay PROPORTIONAL widths
+    //    («أبعاد متناسقة مع المساحة المتاحة» — never the fixed docked
+    //    widths forced onto a narrow shell)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `PHASE4RESPONSIVE the drawer width is the expanded form capped at 85 percent of the shell width`() {
+        // Wide shells get the label form's full 220dp…
+        assertEquals(220, ShellGeometry.primaryDrawerWidthDp(320))
+        assertEquals(220, ShellGeometry.primaryDrawerWidthDp(600))
+        assertEquals(220, ShellGeometry.primaryDrawerWidthDp(1_200))
+        // …narrow shells cap at 85%: 240dp → 204dp (a SIDE-compact shell).
+        assertEquals(204, ShellGeometry.primaryDrawerWidthDp(240))
+        // The exact crossover: 85% of 258 = 219.3 → 219 < 220; 259 → 220.
+        assertEquals(219, ShellGeometry.primaryDrawerWidthDp(258))
+        assertEquals(220, ShellGeometry.primaryDrawerWidthDp(259))
+        // Never below a comfortable floor at the narrowest phone shells.
+        assertTrue(ShellGeometry.primaryDrawerWidthDp(320) >= 220)
+    }
+
+    @Test
+    fun `PHASE4RESPONSIVE the secondary overlay width is the expanded form capped at 85 percent of the shell width`() {
+        assertEquals(264, ShellGeometry.secondaryOverlayWidthDp(320))
+        assertEquals(264, ShellGeometry.secondaryOverlayWidthDp(700))
+        assertEquals(264, ShellGeometry.secondaryOverlayWidthDp(1_200))
+        // 300dp shell → 255dp overlay (15% workspace stays visible).
+        assertEquals(255, ShellGeometry.secondaryOverlayWidthDp(300))
+        // 240dp shell → 204dp overlay.
+        assertEquals(204, ShellGeometry.secondaryOverlayWidthDp(240))
+    }
+
+    // ------------------------------------------------------------------
+    // 10. PHASE 4 RESPONSIVE — the full WIDTH LADDER (§8's target matrix:
+    //     320 / 360 / 375 / 393 / 411 / 430 / 599 / 600 / 700 / 839 /
+    //     840 / 900 / 1200+) × the three modes, table-driven
+    // ------------------------------------------------------------------
+
+    /** One ladder cell: the expected layout facts for one (mode, width). */
+    private data class LadderCell(
+        val mode: NavigationMode,
+        val width: Int,
+        val presentation: ShellPresentation,
+        val primaryForm: PrimaryNavForm,
+        val panelDocked: Boolean,
+        val overlayAvailable: Boolean
+    )
+
+    @Test
+    fun `PHASE4RESPONSIVE the width ladder x three modes resolves the full responsive shell`() {
+        // Defaults: panel ENABLED, primary stored EXPANDED (the maximal
+        // chrome demand — the ladder then exercises every hide decision).
+        fun policy(mode: NavigationMode) = NavigationSettings(
+            mode = mode,
+            secondaryPanelEnabled = true,
+            primarySidebarCollapsed = false
+        )
+        val cells = buildList {
+            // BOTTOM: the bar in every width, no side nav, no panel, no overlay.
+            listOf(320, 360, 411, 599, 600, 700, 839, 840, 900, 1200).forEach { w ->
+                add(LadderCell(NavigationMode.BOTTOM, w, ShellPresentation.BOTTOM_BAR, PrimaryNavForm.NONE, false, false))
+            }
+            // SIDE: compact widths → drawer (zero width); from 600 the
+            // expanded 220 docked form with the panel gated by the space
+            // rule (hidden below 844 → overlay offered).
+            listOf(320, 360, 375, 393, 411, 430, 599).forEach { w ->
+                add(LadderCell(NavigationMode.SIDE, w, ShellPresentation.SIDE_BAR, PrimaryNavForm.DRAWER_OVERLAY, false, true))
+            }
+            add(LadderCell(NavigationMode.SIDE, 600, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            add(LadderCell(NavigationMode.SIDE, 700, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            // 839dp is still MEDIUM (M=320): 839 − 220 − 264 = 355 ≥ 320 →
+            // the panel DOCKS; the moment the EXPANDED class begins (840,
+            // M=360) 356 < 360 hides it again — the stricter expanded
+            // floor takes over exactly at the class boundary.
+            add(LadderCell(NavigationMode.SIDE, 839, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            // 840 → C=356 < 360 (hide); 843 → C=359 < 360 (hide);
+            // 844 → C=360 = M (dock).
+            add(LadderCell(NavigationMode.SIDE, 840, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            add(LadderCell(NavigationMode.SIDE, 843, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            add(LadderCell(NavigationMode.SIDE, 844, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            add(LadderCell(NavigationMode.SIDE, 900, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            add(LadderCell(NavigationMode.SIDE, 1200, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            // ADAPTIVE: compact → bottom bar (no panel, no overlay);
+            // medium → the mode's own rail (no docked panel; overlay
+            // offered when enabled); expanded → the stored EXPANDED form
+            // (the mission's EXPANDED rule) with the panel space-gated
+            // (840/843 → C=356/359 → hide + overlay; 844+ → dock).
+            listOf(320, 360, 411, 599).forEach { w ->
+                add(LadderCell(NavigationMode.ADAPTIVE, w, ShellPresentation.BOTTOM_BAR, PrimaryNavForm.NONE, false, false))
+            }
+            listOf(600, 700, 839).forEach { w ->
+                add(LadderCell(NavigationMode.ADAPTIVE, w, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_RAIL, false, true))
+            }
+            add(LadderCell(NavigationMode.ADAPTIVE, 840, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            add(LadderCell(NavigationMode.ADAPTIVE, 843, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, false, true))
+            add(LadderCell(NavigationMode.ADAPTIVE, 844, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            add(LadderCell(NavigationMode.ADAPTIVE, 900, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+            add(LadderCell(NavigationMode.ADAPTIVE, 1200, ShellPresentation.SIDE_BAR, PrimaryNavForm.DOCKED_EXPANDED, true, false))
+        }
+        cells.forEach { cell ->
+            val layout = resolveShellLayout(policy(cell.mode), cell.width)
+            assertEquals(
+                "ladder ${cell.mode} @ ${cell.width}dp: presentation",
+                cell.presentation,
+                layout.presentation
+            )
+            assertEquals(
+                "ladder ${cell.mode} @ ${cell.width}dp: primary form",
+                cell.primaryForm,
+                layout.primaryForm
+            )
+            assertEquals(
+                "ladder ${cell.mode} @ ${cell.width}dp: panel docked",
+                cell.panelDocked,
+                layout.secondaryPanelDocked
+            )
+            assertEquals(
+                "ladder ${cell.mode} @ ${cell.width}dp: overlay offered",
+                cell.overlayAvailable,
+                layout.secondaryPanelOverlayAvailable
+            )
+        }
     }
 }

@@ -588,17 +588,28 @@ class NavigationModesTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w411dp-h891dp")
-    fun `MODES-02c Side Navigation on a compact width renders the icon-only bar - never a bottom bar`() {
+    fun `MODES-02c Side Navigation on a compact width renders the drawer - zero permanent width - never a bottom bar`() {
+        // PHASE 4 RESPONSIVE (§2.1): on narrow phones the bar becomes the
+        // Start-side DRAWER — «دون حجز عرض دائم» — with the persistent
+        // TopBar menu button as the recall. No 80dp strip pretending to be
+        // hidden, no bottom bar, no docked rail at all.
         composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
-        awaitTag("main_nav_rail")
+        assertTagAbsent("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
-        // FINAL STABILIZATION (A2): the width-forced collapsed form offers
-        // NO ENABLED expand action — the control renders DISABLED with
-        // honest compact-presentation semantics (it cannot expand below
-        // 600dp, and it never rewrites the stored preference). A clickable
-        // no-op that flips the stored preference while the resolver keeps
-        // the bar collapsed is exactly the defect this pins away.
-        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+        // THE PERSISTENT RECALL: the TopBar menu button is always available
+        // while the primary navigation is in the drawer family.
+        awaitTag("btn_open_nav_drawer")
+        // Opening it renders the drawer panel + the scrim (the content
+        // behind is not touchable) — the destinations are inside it.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        awaitTag("nav_drawer_scrim")
+        // Navigating from the drawer works AND closes it (§2.1: «يؤدي
+        // اختيار وجهة إلى إغلاق القائمة الجانبية تلقائياً»).
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        assertTagAbsent("nav_drawer_panel")
+        assertTagAbsent("nav_drawer_scrim")
     }
 
     @Test
@@ -611,26 +622,30 @@ class NavigationModesTest {
                 primarySidebarCollapsed = false
             )
         )
-        awaitTag("main_nav_rail")
-        // …but the compact width forces the icon-only form (the width
-        // rule is unchanged), with a DISABLED expand control…
-        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
-        // …and the STORED preference is never rewritten by the forced
-        // state — no artificial preference change may land in the store
-        // when the requested visual action cannot occur.
+        // …but the compact width renders the DRAWER form (zero permanent
+        // width) — the docked form does not exist below 600dp at all, so
+        // there is no expand control composed either (nothing docked to
+        // expand — never a clickable no-op)…
+        assertTagAbsent("main_nav_rail")
+        assertTagAbsent("btn_sidebar_expand")
+        assertTagAbsent("btn_sidebar_collapse")
+        awaitTag("btn_open_nav_drawer")
+        // …and the STORED preference is never rewritten by the width — no
+        // artificial preference change may land in the store when the
+        // requested visual action cannot occur.
         val stored = navStore.loadSettings()
         assertEquals(NavigationMode.SIDE, stored.mode)
         assertFalse("the stored expanded preference must be untouched by the compact width", stored.primarySidebarCollapsed)
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
-    fun `MODES-02e the adaptive rail presentation offers no enabled expand action`() {
-        // ADAPTIVE at expanded width: the icon-only rail is the mode's OWN
+    @Config(sdk = [36], qualifiers = "w700dp-h900dp")
+    fun `MODES-02e the adaptive MEDIUM rail presentation offers no enabled expand action`() {
+        // ADAPTIVE at MEDIUM width: the icon-only rail is the mode's OWN
         // presentation (the pre-Step-2 NavigationRail footprint, pinned by
         // NavigationLayoutResolverTest) — its expand control is disabled
-        // exactly like compact SIDE: never a no-op affordance, and never a
-        // preference write (that toggle is a Side-mode setting).
+        // there: never a no-op affordance, and never a preference write
+        // (that toggle is a Side-mode setting at medium).
         composeShell() // default ADAPTIVE
         awaitTag("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
@@ -802,13 +817,40 @@ class NavigationModesTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h700dp")
-    fun `MODES-04d Adaptive at exactly 840dp renders the optional secondary panel`() {
+    fun `MODES-04d Adaptive at exactly 840dp with the EXPANDED preference - space hides the panel`() {
+        // PHASE 4 RESPONSIVE (the mission's EXPANDED rule): at exactly 840dp
+        // the EXPANDED class begins (M=360). With the stored EXPANDED
+        // preference (P=220): C = 840 − 220 − 264 = 356 < 360 → the panel
+        // is NOT docked; the persistent TopBar recall offers the overlay
+        // instead. The preference decides the FORM; the space rule guards
+        // the workspace — the §6 matrix's row-11 lesson.
         composeShell(
-            preset = NavigationSettings.DEFAULT.copy(secondaryPanelEnabled = true)
+            preset = NavigationSettings.DEFAULT.copy(
+                secondaryPanelEnabled = true,
+                primarySidebarCollapsed = false
+            )
+        )
+        awaitTag("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        assertTagAbsent("secondary_panel")
+        awaitTag("btn_open_secondary_panel")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h700dp")
+    fun `MODES-04d2 Adaptive at exactly 840dp with the RAIL preference docks the panel`() {
+        // The SAME width with the stored RAIL preference (P=80):
+        // C = 840 − 80 − 264 = 496 ≥ 360 → the panel docks (§6 row 10) —
+        // and no overlay recall is offered while the panel is docked.
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                secondaryPanelEnabled = true,
+                primarySidebarCollapsed = true
+            )
         )
         awaitTag("main_nav_rail")
         awaitTag("secondary_panel")
-        assertTagAbsent("main_bottom_nav")
+        assertTagAbsent("btn_open_secondary_panel")
     }
 
     // ------------------------------------------------------------------
@@ -874,9 +916,12 @@ class NavigationModesTest {
         composeShell()
         awaitTag("main_bottom_nav") // default adaptive at compact width
         switchModeViaSettings(NavigationMode.SIDE)
-        // The live re-shell (same composition): the side bar appears.
-        awaitTag("main_nav_rail")
+        // The live re-shell (same composition). PHASE 4 RESPONSIVE: at
+        // this compact width the SIDE mode renders the DRAWER family (zero
+        // permanent width) with the persistent TopBar recall.
+        awaitTag("btn_open_nav_drawer")
         assertTagAbsent("main_bottom_nav")
+        assertTagAbsent("main_nav_rail")
         // The write landed in the store (the Settings path IS the store
         // — MainActivity's exact wiring, composed here).
         assertEquals(NavigationMode.SIDE, navStore.loadSettings().mode)
@@ -892,9 +937,13 @@ class NavigationModesTest {
         // file renders the STORED mode, never the default. The
         // file-across-instances persistence itself is pinned in
         // NavigationSettingsDataStoreTest.
+        // PHASE 4 RESPONSIVE: at this compact width the STORED SIDE mode
+        // renders the DRAWER family (zero permanent width) — the restart
+        // semantics pin is the side-bar PRESENTATION with the persistent
+        // recall (never the default's bottom bar).
         composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
-        awaitTag("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
+        awaitTag("btn_open_nav_drawer")
     }
 
     // ------------------------------------------------------------------
@@ -926,10 +975,12 @@ class NavigationModesTest {
         switchModeViaSettings(NavigationMode.SIDE)
         // THE CONTRACT: the re-shell is chrome-only — the CURRENT screen
         // (Settings, itself a secondary on top of the explorer) is still
-        // the destination, and the bottom bar became a side bar.
+        // the destination. PHASE 4 RESPONSIVE: at this compact width the
+        // SIDE mode renders the DRAWER family (zero permanent width) with
+        // its persistent TopBar recall.
         awaitTag("screen_settings")
-        awaitTag("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
+        awaitTag("btn_open_nav_drawer")
 
         // And the BACK STACK survived the mode switch: back pops to the
         // explorer (its entry source), then to المزيد — never home.
@@ -1053,8 +1104,14 @@ class NavigationModesTest {
             val sessionBefore = studioVm.state.value.activeSessionId
 
             // Switch modes twice (through the REAL Settings surface).
+            // PHASE 4 RESPONSIVE: at this compact width the SIDE mode
+            // renders the drawer family (the persistent recall stands in
+            // for the docked bar).
             switchModeViaSettings(NavigationMode.SIDE)
-            awaitTag("main_nav_rail")
+            // Await the async re-shell FIRST (the write travels the store
+            // flow), THEN pin the side-bar presentation's chrome.
+            awaitTag("btn_open_nav_drawer")
+            assertTagAbsent("main_bottom_nav")
             switchModeViaSettings(NavigationMode.BOTTOM)
             awaitTag("main_bottom_nav")
 
@@ -1293,6 +1350,254 @@ class NavigationModesTest {
         composeRule.onNodeWithTag("btn_secondary_expand").performClick()
         awaitTag("btn_secondary_collapse")
         assertTagWidthDp("secondary_panel", 264)
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 4 RESPONSIVE WORKSPACE — the drawer / hidden / overlay matrix
+    // (the mission's §2/§7: full hide with persistent recall, the overlay
+    // layers, back-closes-topmost, tap-outside closes, independence, and
+    // the screens' survival through every layer cycle)
+    // ------------------------------------------------------------------
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h891dp")
+    fun `MODES-13 compact SIDE drawer - the scrim tap and Back close it before any navigation`() {
+        // §2.1/§7: the scrim closes the drawer; Back closes the drawer
+        // BEFORE the navigation back («زر Back يغلقها قبل الرجوع إلى وجهة
+        // سابقة»); and a real destination is reachable behind the closed
+        // drawer again.
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("btn_open_nav_drawer")
+        // Navigate somewhere real first so Back has a destination to pop.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+
+        // Reopen the drawer: the scrim is composed and the content behind
+        // is untouchable while it stands.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_scrim")
+
+        // BACK closes the DRAWER — NOT the projects screen (the layer
+        // outranks the navigation back; the destination stays composed).
+        pressSystemBack()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("nav_drawer_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // And the real navigation back works again after the layers closed.
+        pressSystemBack()
+        awaitTag("home_screen")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-14 the wide sidebar fully hides to ZERO width and docks back with every preference intact`() {
+        // §2.1 at ≥600dp: the HIDDEN state — the bar's reserved width goes
+        // to ZERO (the workspace reclaims it), the persistent TopBar menu
+        // button appears, and the drawer's dock affordance re-anchors the
+        // SAME docked form (the stored preferences are never rewritten).
+        composeShell(preset = NavigationSettings.DEFAULT.copy(mode = NavigationMode.SIDE))
+        awaitTag("main_nav_rail")
+        assertTagWidthDp("main_nav_rail", 220)
+        // Navigate somewhere real first — the screen must survive every
+        // layer cycle.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+
+        // THE FULL HIDE: the bar disappears COMPLETELY (no 80dp strip), the
+        // workspace takes the full width, and the recall button appears.
+        composeRule.onNodeWithTag("btn_sidebar_hide").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("main_nav_rail").fetchSemanticsNodes().isEmpty()
+        }
+        awaitTag("btn_open_nav_drawer")
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // The transient hide NEVER rewrites the stored preferences.
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertFalse("the stored expanded preference must survive the hide", stored.primarySidebarCollapsed)
+            assertEquals(NavigationMode.SIDE, stored.mode)
+        }
+
+        // The recall opens the DRAWER; the dock affordance re-anchors the
+        // bar at its docked 220dp form; the same screen is still composed.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        awaitTag("btn_sidebar_dock")
+        composeRule.onNodeWithTag("btn_sidebar_dock").performClick()
+        awaitTag("main_nav_rail")
+        assertTagWidthDp("main_nav_rail", 220)
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+        // The bar itself stays usable for navigation after the dock.
+        composeRule.onNodeWithTag("nav_tab_home").performClick()
+        awaitTag("home_screen")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w700dp-h900dp")
+    fun `MODES-15 the secondary overlay - user-invoked only - never steals workspace width - back and scrim close it`() {
+        // §2.2 at a width where the panel cannot dock: the enabled panel
+        // becomes overlay-ELIGIBLE; the TopBar recall opens it as the
+        // END-side layer; the workspace never loses width; Back and the
+        // scrim close it; the destination is unchanged through the cycle.
+        // 700dp is below the dock threshold (C = 700 − 220 − 264 = 216 <
+        // 320) — the overlay is the honest offer there.
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("main_nav_rail")
+        // The panel is NOT docked (the space rule) — but the recall is.
+        assertTagAbsent("secondary_panel")
+        awaitTag("btn_open_secondary_panel")
+        // Navigate somewhere real first — the screen must survive the layer.
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+
+        // Open the overlay: the layer renders WITHOUT reserving any width
+        // (the docked rail keeps its exact 220dp — the workspace is not
+        // squeezed by the overlay).
+        composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+        awaitTag("secondary_overlay_panel")
+        awaitTag("secondary_overlay_scrim")
+        assertTagWidthDp("main_nav_rail", 220)
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // BACK closes the TOPMOST layer (the overlay) — the destination is
+        // untouched, and the navigation back is NOT consumed.
+        pressSystemBack()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("secondary_overlay_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // Reopen and close through the scrim tap («النقر خارجها يغلقها»).
+        composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+        awaitTag("secondary_overlay_scrim")
+        composeRule.onNodeWithTag("secondary_overlay_scrim").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("secondary_overlay_panel").fetchSemanticsNodes().isEmpty()
+        }
+        // And the real navigation back still works afterwards.
+        pressSystemBack()
+        awaitTag("home_screen")
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
+    fun `MODES-15b the docked secondary panel fully hides and restores with every preference intact`() {
+        // §2.2: the user can hide the panel without any reserved width
+        // left; the stored enable/collapse preferences are independent of
+        // the momentary visibility; the TopBar recall re-docks it.
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 264)
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+
+        // The panel's own HIDE affordance: zero reserved width.
+        composeRule.onNodeWithTag("btn_secondary_hide").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("secondary_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+        // The stored preferences are INDEPENDENT of the transient hide.
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertTrue("the stored enable preference must survive the hide", stored.secondaryPanelEnabled)
+            assertFalse("the stored expanded preference must survive the hide", stored.secondaryPanelCollapsed)
+        }
+
+        // The TopBar recall re-DOCKS the panel (900dp has the space) with
+        // the same stored form (264dp).
+        awaitTag("btn_open_secondary_panel")
+        composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+        awaitTag("secondary_panel")
+        assertTagWidthDp("secondary_panel", 264)
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w900dp-h700dp")
+    fun `MODES-16 the two panels hide and restore fully independently of each other`() {
+        // §2.3: hiding the primary never touches the secondary (and vice
+        // versa) — width, visibility and preferences all independent.
+        composeShell(
+            preset = NavigationSettings.DEFAULT.copy(
+                mode = NavigationMode.SIDE,
+                secondaryPanelEnabled = true
+            )
+        )
+        awaitTag("main_nav_rail")
+        awaitTag("secondary_panel")
+
+        // Hide the PRIMARY only: the secondary keeps its docked 264dp and
+        // its visibility — only the primary's width returns to the workspace.
+        composeRule.onNodeWithTag("btn_sidebar_hide").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("main_nav_rail").fetchSemanticsNodes().isEmpty()
+        }
+        assertTagWidthDp("secondary_panel", 264)
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertFalse(stored.primarySidebarCollapsed)
+            assertTrue(stored.secondaryPanelEnabled)
+        }
+
+        // Restore the primary through the drawer's dock affordance; then
+        // hide the SECONDARY only — the primary keeps its 220dp.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        composeRule.onNodeWithTag("btn_sidebar_dock").performClick()
+        awaitTag("main_nav_rail")
+        assertTagWidthDp("main_nav_rail", 220)
+
+        composeRule.onNodeWithTag("btn_secondary_hide").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("secondary_panel").fetchSemanticsNodes().isEmpty()
+        }
+        assertTagWidthDp("main_nav_rail", 220)
+        runBlocking {
+            val stored = navStore.loadSettings()
+            assertFalse(stored.primarySidebarCollapsed)
+            assertTrue(stored.secondaryPanelEnabled)
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h600dp")
+    fun `MODES-17 adaptive EXPANDED respects the collapse preference - the control is live and writes the store`() {
+        // The mission's EXPANDED rule: «إظهار Rail أو Sidebar وفق
+        // التفضيلات والمساحة». At ≥840dp the stored preference is live for
+        // ADAPTIVE: the default EXPANDED form renders 220dp with a working
+        // control; collapsing writes the preference and lands on the real
+        // 80dp rail; expanding restores 220dp.
+        composeShell() // default ADAPTIVE, stored expanded preference
+        awaitTag("main_nav_rail")
+        assertTagWidthDp("main_nav_rail", 220)
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
+        awaitTag("btn_sidebar_expand")
+        assertTagWidthDp("main_nav_rail", 80)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { it.primarySidebarCollapsed } }
+        }
+        composeRule.onNodeWithTag("btn_sidebar_expand").performClick()
+        awaitTag("btn_sidebar_collapse")
+        assertTagWidthDp("main_nav_rail", 220)
+        runBlocking {
+            withTimeout(30_000) { navStore.settings.first { !it.primarySidebarCollapsed } }
+        }
     }
 
     // ------------------------------------------------------------------

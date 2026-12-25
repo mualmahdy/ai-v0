@@ -6,7 +6,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +69,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.network.NetworkPolicy
@@ -110,6 +113,7 @@ import com.example.presentation.viewmodel.SettingsViewModel
  * العربية / English) over the per-API language mechanism.
  * All category testTags are pinned (SettingsCategoriesTest).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -319,7 +323,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(
                                     AppLockTimeout.S30 to stringResource(R.string.settings_cat_privacy_lock_timeout_s30),
                                     AppLockTimeout.M1 to stringResource(R.string.settings_cat_privacy_lock_timeout_m1),
@@ -698,7 +702,8 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.set_semantic_status_label),
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (semanticModelReady) {
                             StatusBadge(
@@ -750,10 +755,20 @@ fun SettingsScreen(
                     expanded = expandedCategory == "workspace",
                     onToggle = { expandedCategory = if (expandedCategory == "workspace") null else "workspace" },
                     trailing = {
-                        TextButton(onClick = { createWorkspaceOpen = true }) {
+                        // No weight here: a RowScope.weight(0f) is ILLEGAL in
+                        // Compose (weight must be > 0) — the natural-width
+                        // button plus the 1-line ellipsized label keeps the
+                        // weighted title Column safe from starvation.
+                        TextButton(
+                            onClick = { createWorkspaceOpen = true }
+                        ) {
                             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.set_workspace_new))
+                            Text(
+                                stringResource(R.string.set_workspace_new),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 ) {
@@ -963,7 +978,7 @@ private fun SettingsCategory(
     tag: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     Card(
@@ -1012,7 +1027,8 @@ private fun SettingsCategory(
                         text = summary,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -1186,6 +1202,7 @@ private fun PolicyGroupHeader(icon: ImageVector, title: String) {
 }
 
 /** Redesigned workspace row: structured info + active badge + chevron. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun WorkspaceCard(
     workspaceName: String,
@@ -1218,7 +1235,9 @@ private fun WorkspaceCard(
                         text = workspaceName,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f, fill = false)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     if (isActive) {
@@ -1239,11 +1258,12 @@ private fun WorkspaceCard(
                         text = workspaceDescription,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StatusBadge(networkPolicyLabel, MaterialTheme.colorScheme.secondary, filled = false)
                     StatusBadge(projectLabel, MaterialTheme.colorScheme.outline, filled = false)
                 }

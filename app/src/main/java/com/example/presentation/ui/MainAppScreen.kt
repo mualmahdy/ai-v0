@@ -1,5 +1,6 @@
 package com.example.presentation.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +79,9 @@ import com.example.domain.core.ui.NavigationSettings
 import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.uiStringDecoded
 import com.example.presentation.ui.components.DiagnosticBanner
+import com.example.presentation.ui.navigation.PrimaryNavForm
+import com.example.presentation.ui.navigation.ShellGeometry
+import com.example.presentation.ui.navigation.ShellUserRequests
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.ui.navigation.destinationLabelRes
@@ -85,8 +89,12 @@ import com.example.presentation.ui.navigation.resolveShellLayout
 import com.example.presentation.ui.navigation.ShellPresentation
 import com.example.presentation.ui.navigation.topLevelDestinations
 import com.example.presentation.ui.shell.AppBottomNavigationBar
+import com.example.presentation.ui.shell.NavDrawerRecallButton
+import com.example.presentation.ui.shell.PrimaryNavDrawerOverlay
 import com.example.presentation.ui.shell.PrimarySideBar
 import com.example.presentation.ui.shell.SecondaryPanel
+import com.example.presentation.ui.shell.SecondaryPanelOverlay
+import com.example.presentation.ui.shell.SecondaryPanelRecallButton
 import com.example.presentation.ui.screens.activity.UnifiedActivityFeedScreen
 import com.example.presentation.ui.screens.dashboard.DashboardScreen
 import com.example.presentation.ui.screens.home.HomeScreen
@@ -473,7 +481,62 @@ fun MainAppScreen(
         // W as integer dp, floored — a fractional dp tail belongs to the
         // content, never to the chrome's decision.
         val shellAvailableWidthDp = maxWidth.value.toInt()
-        val shellLayout = resolveShellLayout(navigationSettings, shellAvailableWidthDp)
+
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE WORKSPACE — the TRANSIENT shell UI state
+        // (the mission's §2: the momentary open/close/hidden states are UI
+        // state, NEVER DataStore keys; the persisted policy stays exactly
+        // the five-key NavigationSettings):
+        //   - primarySidebarHidden: the user's full-HIDE request for the
+        //     docked primary sidebar (zero reserved width; the TopBar menu
+        //     button re-opens the navigation as the drawer overlay). The
+        //     stored collapse preference is NEVER touched by it.
+        //   - secondaryHiddenByUser: the same transient hide for the docked
+        //     secondary panel (its stored enable/collapse preferences are
+        //     independent of it — §2.2/§2.3).
+        //   - drawerOpen / secondaryOverlayOpen: the OVERLAY layers' open
+        //     flags (rememberSaveable — they survive rotation/recreation
+        //     and reset on process death, the documented ephemeral class).
+        // All four reset coherently below (LaunchedEffect) when the layout
+        // stops supporting them — never a stale layer over a re-shelled
+        // composition.
+        // ------------------------------------------------------------------
+        var primarySidebarHidden by rememberSaveable { mutableStateOf(false) }
+        var secondaryHiddenByUser by rememberSaveable { mutableStateOf(false) }
+        var drawerOpen by rememberSaveable { mutableStateOf(false) }
+        var secondaryOverlayOpen by rememberSaveable { mutableStateOf(false) }
+
+        val shellLayout = resolveShellLayout(
+            navigationSettings,
+            shellAvailableWidthDp,
+            ShellUserRequests(
+                primaryHidden = primarySidebarHidden,
+                secondaryHidden = secondaryHiddenByUser
+            )
+        )
+
+        // A docked primary form exists at THIS width (>=600dp) — the
+        // drawer's dock affordance is honest exactly there; below it the
+        // compact drawer IS the presentation and no dock promise is
+        // offered (D-14 §0.2's "inapplicable options are never shown").
+        val primaryDockableAtThisWidth = shellAvailableWidthDp >= 600
+
+        // THE RESTORE HYPOTHETICAL (pure — one decision source): would the
+        // secondary panel dock at THIS width if the user's transient hide
+        // were released? Drives the TopBar recall button's honest behavior:
+        // restore DOCKED where docking is possible, open the OVERLAY layer
+        // where the space rule (or the width policy) says it is not.
+        val secondaryWouldDockIfRestored = resolveShellLayout(
+            navigationSettings,
+            shellAvailableWidthDp,
+            ShellUserRequests(primaryHidden = primarySidebarHidden, secondaryHidden = false)
+        ).secondaryPanelDocked
+
+        // PHASE 4 RESPONSIVE (§7.5): whether ANY overlay layer (the drawer
+        // or the secondary overlay) is currently open — drives the
+        // Scaffold-content back interceptor below (see its
+        // registration-order note).
+        val anyOverlayLayerOpen = secondaryOverlayOpen || drawerOpen
 
         // The Bottom Navigation "Lock Taskbar" runtime state (D-14 mode 1):
         // EPHEMERAL by design (rememberSaveable — survives rotation, resets
@@ -583,7 +646,38 @@ fun MainAppScreen(
                     // top of whatever screen opened it, so back returns to
                     // THAT screen (its previous behavior popped to home from
                     // every context — journeys J11).
-                    onOpenSettings = { navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS) }
+                    onOpenSettings = { navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS) },
+                    // PHASE 4 RESPONSIVE (§2.1): the persistent drawer recall
+                    // — composed exactly when the primary navigation renders
+                    // in the drawer family (compact SIDE widths or the
+                    // transient hidden state): «يجب أن يستطيع المستخدم
+                    // استدعاء الشريط المخفي من زر واضح ومتاح دائماً».
+                    showNavDrawerRecall =
+                        shellLayout.presentation == ShellPresentation.SIDE_BAR &&
+                            shellLayout.primaryForm == PrimaryNavForm.DRAWER_OVERLAY,
+                    onOpenNavDrawer = { drawerOpen = true },
+                    // PHASE 4 RESPONSIVE (§2.2): the secondary panel's recall
+                    // — composed exactly when the panel is enabled but not
+                    // docked (space failure, width policy, or the transient
+                    // hide): «يجب أن تستطيع المستخدم إخفاء اللوحة دون أن
+                    // تبقى مساحة محجوزة لها» cuts both ways — a persistent
+                    // recall when it is not visible.
+                    showSecondaryPanelRecall = shellLayout.secondaryPanelOverlayAvailable,
+                    onOpenSecondaryPanel = {
+                        if (secondaryWouldDockIfRestored) {
+                            // Restoring docks the panel back beside the
+                            // workspace (the same stored preferences, the same
+                            // stored form — the transient hide is simply
+                            // released).
+                            secondaryHiddenByUser = false
+                        } else {
+                            // The space rule (or the width policy) says the
+                            // panel cannot dock at this width — open it as
+                            // the END-side overlay layer instead (zero
+                            // workspace width consumed; user-invoked only).
+                            secondaryOverlayOpen = true
+                        }
+                    }
                 )
             },
             bottomBar = {
@@ -633,7 +727,19 @@ fun MainAppScreen(
                 // STORED preference through the settings lambda and never
                 // touches the NavHost (the content Box below keeps its
                 // composition and state).
-                if (shellLayout.presentation == ShellPresentation.SIDE_BAR) {
+                //
+                // PHASE 4 RESPONSIVE (§2.1 — the three independent states): the
+                // DOCKED forms (rail/expanded) render here; the third state
+                // (HIDDEN — the transient [primarySidebarHidden] request, or
+                // compact widths where the DRAWER replaces the old forced
+                // 80dp rail) renders NOTHING here — the sidebar's width
+                // goes to ZERO and the workspace reclaims it, with the
+                // TopBar menu button as the persistent recall.
+                if (
+                    shellLayout.presentation == ShellPresentation.SIDE_BAR &&
+                    (shellLayout.primaryForm == PrimaryNavForm.DOCKED_RAIL ||
+                        shellLayout.primaryForm == PrimaryNavForm.DOCKED_EXPANDED)
+                ) {
                     PrimarySideBar(
                         destinations = topLevelDestinations,
                         currentRoute = currentRoute,
@@ -656,6 +762,11 @@ fun MainAppScreen(
                                 )
                             )
                         },
+                        // PHASE 4 RESPONSIVE: the full-HIDE affordance — the
+                        // transient request, never a preference write. The
+                        // bar stops reserving ANY width; the TopBar menu
+                        // button re-opens the navigation as the drawer.
+                        onHide = { primarySidebarHidden = true },
                         onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
                         labelFor = { labelRes -> stringResource(labelRes) }
                     )
@@ -747,13 +858,22 @@ fun MainAppScreen(
                 // RTL, right in LTR) through Start/End semantics, mirroring
                 // the primary bar at Start. Renders only when the resolver
                 // says the layout supports it (SIDE mode ≥600dp, ADAPTIVE
-                // ≥840dp) AND the stored enable preference is on. The panel
-                // is a CONTEXTUAL surface (current destination / workspace /
-                // project + pinned tools) — never a navigation system: it has
-                // no navigation affordances, and its independent collapse
-                // never touches the NavHost's composition (layout sibling).
+                // ≥840dp) AND the stored enable preference is on AND the
+                // PHASE 4 space rule holds AND the user's transient hide is
+                // not standing. The panel is a CONTEXTUAL surface (current
+                // destination / workspace / project + pinned tools) — never a
+                // navigation system: it has no navigation affordances, and
+                // its independent collapse never touches the NavHost's
+                // composition (layout sibling).
+                //
+                // PHASE 4 RESPONSIVE (§2.2): when it cannot dock (space rule,
+                // width policy, or the transient hide) the panel is NOT
+                // composed here at all — its width returns to the workspace
+                // and the TopBar recall button re-offers it (docked where
+                // docking is possible, else as the END-side OVERLAY layer —
+                // user-invoked only, composed below).
                 // ------------------------------------------------------------------
-                if (shellLayout.secondaryPanelVisible) {
+                if (shellLayout.secondaryPanelDocked) {
                     SecondaryPanel(
                         collapsed = navigationSettings.secondaryPanelCollapsed,
                         onToggleCollapsed = {
@@ -763,10 +883,130 @@ fun MainAppScreen(
                                 )
                             )
                         },
+                        // PHASE 4 RESPONSIVE: the full-HIDE affordance — the
+                        // transient request, never a preference write (the
+                        // stored enable/collapse preferences are untouched;
+                        // §2.2/§2.3 independence).
+                        onHide = { secondaryHiddenByUser = true },
                         currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
                         workspaceName = activeWorkspace?.name
                             ?: stringResource(com.example.R.string.topbar_workspace_fallback),
                         projectName = projectsState.currentProject?.name
+                    )
+                }
+
+                // PHASE 4 RESPONSIVE (§7.5): the overlay layers' BACK
+                // INTERCEPTOR — composed AFTER the Row that hosts the
+                // NavHost, inside the Scaffold's SAME content
+                // subcomposition, so its back callback registers AFTER the
+                // NavHost's PredictiveBackHandler and outranks it while a
+                // layer is open (the full-shell layers themselves stay
+                // siblings of the Scaffold below — zero content width is
+                // consumed by this interceptor; it renders nothing).
+                OverlayLayersBackInterceptor(
+                    enabled = anyOverlayLayerOpen,
+                    onCloseTopmostLayer = {
+                        when {
+                            secondaryOverlayOpen -> secondaryOverlayOpen = false
+                            drawerOpen -> drawerOpen = false
+                        }
+                    }
+                )
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE — the coherent-state resets: a layer the
+        // re-shelled layout no longer supports never lingers as a stale
+        // overlay (e.g. a drawer left open across a mode switch to Bottom,
+        // or a secondary overlay left open after the panel re-docked on a
+        // width change). Pure state hygiene — no navigation, no screen
+        // state, no preference is touched.
+        // ------------------------------------------------------------------
+        LaunchedEffect(shellLayout.presentation) {
+            if (shellLayout.presentation != ShellPresentation.SIDE_BAR) {
+                drawerOpen = false
+                secondaryOverlayOpen = false
+            }
+        }
+        LaunchedEffect(shellLayout.secondaryPanelDocked, shellLayout.primaryForm) {
+            if (shellLayout.secondaryPanelDocked) {
+                // The panel re-docked (width returned) — the overlay form is
+                // redundant: close it (the docked panel IS the panel).
+                secondaryOverlayOpen = false
+            }
+            if (shellLayout.primaryForm != PrimaryNavForm.DRAWER_OVERLAY) {
+                drawerOpen = false
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE — the OVERLAY LAYERS themselves (§2.1/§2.2):
+        // composed only in the layouts that support them; both layers sit
+        // ABOVE the Scaffold as its siblings inside this BoxWithConstraints
+        // — never inside the content Row, so opening them can NEVER
+        // re-measure, re-compose or dispose the NavHost's content (the
+        // Step 1 back-stack guarantee, extended to the overlay layers).
+        // ------------------------------------------------------------------
+        if (shellLayout.presentation == ShellPresentation.SIDE_BAR) {
+            // The START-side navigation drawer: the primary navigation's
+            // overlay form (compact SIDE widths + the hidden state's
+            // recall). Selecting a destination routes through the SAME
+            // single coordinator AND closes the drawer (§2.1: «يؤدي اختيار
+            // وجهة إلى إغلاق القائمة الجانبية تلقائياً في وضع Drawer»);
+            // docking re-anchors the docked sidebar (clearing the transient
+            // hidden request — never a preference write).
+            if (shellLayout.primaryForm == PrimaryNavForm.DRAWER_OVERLAY) {
+                PrimaryNavDrawerOverlay(
+                    visible = drawerOpen,
+                    drawerWidthDp = ShellGeometry.primaryDrawerWidthDp(shellAvailableWidthDp),
+                    destinations = topLevelDestinations,
+                    currentRoute = currentRoute,
+                    onNavigateToTopLevel = { route ->
+                        navCoordinator.navigateToTopLevel(route)
+                        drawerOpen = false
+                    },
+                    onDock = {
+                        primarySidebarHidden = false
+                        drawerOpen = false
+                    },
+                    onDismiss = { drawerOpen = false },
+                    labelFor = { labelRes -> stringResource(labelRes) },
+                    canDock = primaryDockableAtThisWidth
+                )
+            }
+
+            // The END-side secondary panel overlay: the user-invoked layer
+            // for the panel that cannot dock at this width. It wraps the
+            // SAME SecondaryPanel component (one panel, never a second
+            // implementation) with the proportional overlay width; its
+            // collapse toggle keeps writing the SAME stored preference;
+            // closing the layer never touches any state but its own open
+            // flag.
+            if (shellLayout.secondaryPanelOverlayAvailable) {
+                SecondaryPanelOverlay(
+                    visible = secondaryOverlayOpen,
+                    overlayWidthDp = ShellGeometry.secondaryOverlayWidthDp(shellAvailableWidthDp),
+                    onDismiss = { secondaryOverlayOpen = false }
+                ) {
+                    SecondaryPanel(
+                        collapsed = navigationSettings.secondaryPanelCollapsed,
+                        onToggleCollapsed = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(
+                                    secondaryPanelCollapsed = !navigationSettings.secondaryPanelCollapsed
+                                )
+                            )
+                        },
+                        // The overlay form has its own close affordance — a
+                        // second hide button would be a duplicate control.
+                        hideControlEnabled = false,
+                        currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
+                        workspaceName = activeWorkspace?.name
+                            ?: stringResource(com.example.R.string.topbar_workspace_fallback),
+                        projectName = projectsState.currentProject?.name,
+                        width = ShellGeometry.secondaryOverlayWidthDp(shellAvailableWidthDp).dp,
+                        panelTag = "secondary_panel_in_overlay"
                     )
                 }
             }
@@ -1235,11 +1475,31 @@ private fun WorkspaceTopBar(
     activeWorkspaceId: String?,
     onSwitchWorkspace: (String) -> Unit,
     onCreateWorkspace: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    /** PHASE 4 RESPONSIVE: show the persistent drawer recall (menu button). */
+    showNavDrawerRecall: Boolean = false,
+    /** PHASE 4 RESPONSIVE: opens the navigation drawer overlay. */
+    onOpenNavDrawer: () -> Unit = {},
+    /** PHASE 4 RESPONSIVE: show the secondary panel's persistent recall. */
+    showSecondaryPanelRecall: Boolean = false,
+    /** PHASE 4 RESPONSIVE: re-offers the secondary panel (docked or overlay). */
+    onOpenSecondaryPanel: () -> Unit = {}
 ) {
     var switcherOpen by remember { mutableStateOf(false) }
 
     TopAppBar(
+        // PHASE 4 RESPONSIVE (§2.1): the persistent drawer recall — the
+        // START-edge menu button, present exactly when the primary
+        // navigation renders in the drawer family (compact SIDE widths or
+        // the transient hidden state). A 48dp IconButton with an honest
+        // content description; tapping opens the drawer overlay; it NEVER
+        // hides itself while the navigation is undocked («يجب أن تبقى وسيلة
+        // الاستدعاء متاحة في جميع الحالات التي يكون فيها الشريط مخفياً»).
+        navigationIcon = {
+            if (showNavDrawerRecall) {
+                NavDrawerRecallButton(onOpen = onOpenNavDrawer)
+            }
+        },
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1339,6 +1599,14 @@ private fun WorkspaceTopBar(
             }
         },
         actions = {
+            // PHASE 4 RESPONSIVE (§2.2): the secondary panel's persistent
+            // recall — the END-edge button, present exactly when the panel
+            // is enabled but not docked. Dock-restoring where the space
+            // rule allows, overlay-opening where it does not — the honest
+            // affordance either way, before the status chip.
+            if (showSecondaryPanelRecall) {
+                SecondaryPanelRecallButton(onOpen = onOpenSecondaryPanel)
+            }
             StatusChip(
                 label = if (activeLlmCount > 0) {
                     stringResource(com.example.R.string.topbar_active_intelligence, activeLlmCount)
@@ -1538,4 +1806,20 @@ internal fun shouldShowBottomNavigationBar(
     if (!isCompact) return false
     if (imeBottomPx <= 0) return true
     return imeBottomPx < navigationBarBottomPx
+}
+
+/**
+ * PHASE 4 RESPONSIVE (§7.5): the overlay layers' back interceptor — see
+ * MainAppScreen's registration-order note. A dedicated composable (vs an
+ * inline BackHandler at the shell's top level) because the callback must
+ * register AFTER the NavHost's PredictiveBackHandler inside the Scaffold's
+ * content subcomposition to outrank it on the back dispatcher's stack while
+ * a layer is open. Renders nothing; holds no state.
+ */
+@Composable
+private fun OverlayLayersBackInterceptor(
+    enabled: Boolean,
+    onCloseTopmostLayer: () -> Unit
+) {
+    BackHandler(enabled = enabled, onBack = onCloseTopmostLayer)
 }

@@ -260,12 +260,16 @@ private fun ContextChip(
             }
             Spacer(modifier = Modifier.width(6.dp))
             Text(
+                // F-15 (responsive): the label yields — the trailing arrow
+                // and its spacers are reserved first, then the label
+                // ellipsizes into whatever width remains.
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             Spacer(modifier = Modifier.width(2.dp))
             Icon(

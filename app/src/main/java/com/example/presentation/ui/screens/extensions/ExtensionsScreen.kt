@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.extension.SkillState
@@ -170,7 +171,8 @@ fun ExtensionsScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             StatusBadge(
@@ -214,8 +216,7 @@ fun ExtensionsScreen(
                             Text(
                                 text = stringResource(R.string.ext_mcp_tools, server.exposedTools.joinToString { it.name }),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 2
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -267,7 +268,8 @@ fun ExtensionsScreen(
                                     text = skill.name,
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "v${skill.version} • ${skill.category}",
@@ -286,7 +288,8 @@ fun ExtensionsScreen(
                             text = skill.description,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedButton(
@@ -337,7 +340,8 @@ fun ExtensionsScreen(
                                 text = stringResource(R.string.ext_plugin_meta, plugin.trustLevel, plugin.declaredTools.joinToString().ifBlank { "—" }),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Switch(

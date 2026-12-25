@@ -4,9 +4,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.filterToOne
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -316,32 +320,30 @@ class NavigationModesDeviceTest {
     }
 
     // ------------------------------------------------------------------
-    // MODES-D2 — Side mode renders the primary side bar; at this device's
-    // actual width the compact presentation has no enabled expand action
+    // MODES-D2 — Side mode on a compact width renders the DRAWER family
+    // (zero permanent width) with the persistent recall affordance
     // ------------------------------------------------------------------
 
     @Test
-    fun modesD2_sideModeRendersPrimarySideBar_compactPresentationHasNoEnabledExpand() {
+    fun modesD2_sideModeOnCompactWidthRendersTheDrawerWithPersistentRecall() {
         awaitShellBoot()
         switchModeViaSettings(NavigationMode.SIDE)
-        waitRail()
+        // PHASE 4 RESPONSIVE (§2.1): on the compact device width the Side
+        // Navigation renders the DRAWER family — ZERO permanent width: no
+        // docked rail, no bottom bar — with the persistent TopBar menu
+        // button as the recall affordance.
+        assertTagAbsent("main_nav_rail")
         assertTagAbsent("main_bottom_nav")
-        // The A2 contract against the REAL Activity: where the width
-        // forces the icon-only form, the expand control exists but is
-        // DISABLED (never a clickable no-op); where the width supports
-        // expansion the control is enabled. The branch follows the ACTUAL
-        // device width — the CI emulator is a compact phone.
-        val widthDp = composeRule.activity.resources.configuration.screenWidthDp
-        if (widthDp < 600) {
-            composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
-        } else {
-            // width ≥600dp: the stored EXPANDED default applies and the
-            // collapse control is actionable.
-            composeRule.onNodeWithTag("btn_sidebar_collapse").assertIsDisplayed()
-        }
-        // The side bar still navigates in its compact form.
+        awaitTag("btn_open_nav_drawer")
+        // Opening the drawer composes the panel + the scrim; a destination
+        // tap navigates AND closes the drawer.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        awaitTag("nav_drawer_scrim")
         composeRule.onNodeWithTag("nav_tab_projects").performClick()
         awaitTag("projects_screen")
+        assertTagAbsent("nav_drawer_panel")
+        assertTagAbsent("nav_drawer_scrim")
     }
 
     // ------------------------------------------------------------------
@@ -361,12 +363,19 @@ class NavigationModesDeviceTest {
             assertTagAbsent("main_nav_rail")
             assertTagAbsent("bottom_nav_hide_affordance")
         } else {
-            // The actual width is medium+: the adaptive presentation is
-            // the icon-only rail (its expand control is disabled — the
-            // rail is the mode's own presentation).
+            // The actual width is medium+: the adaptive presentation is the
+            // side bar (the shared main_nav_rail chrome). PHASE 4 RESPONSIVE:
+            // at MEDIUM (600–839dp) the rail is the mode's own presentation
+            // (the expand control is disabled); at EXPANDED (≥840dp) the
+            // stored preference is live («إظهار Rail أو Sidebar وفق
+            // التفضيلات والمساحة») — the control is actionable there.
             waitRail()
             assertTagAbsent("main_bottom_nav")
-            composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+            if (widthDp < 840) {
+                composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+            } else {
+                composeRule.onNodeWithTag("btn_sidebar_collapse").assertIsEnabled()
+            }
         }
     }
 
@@ -448,7 +457,23 @@ class NavigationModesDeviceTest {
         // worlds are indistinguishable through a fallback read).
         try {
             runBlocking {
-                withTimeout(60_000) {
+                // THE BOUND (120s — the documented CI-emulator store-stall
+                // family): e2e runs 51651964769 and 51666368332 both timed
+                // this await out at exactly the old 60s bound with the
+                // post-timeout classification reading healthy(ADAPTIVE) +
+                // SELECTED — i.e. the DataStore actor's single-threaded
+                // write pipeline had merely NOT yet processed the write when
+                // the bound expired (the CI emulator's documented transient
+                // disk-stall class; the same family the store's own
+                // withTransientIoRetry already logs and retries). The PIN
+                // ITSELF IS UNCHANGED — the store's OWN Flow must still
+                // emit the ADAPTIVE policy; there is no fallback read
+                // here, no weakened assertion — only a bound that no
+                // longer races the documented worst-case actor drain.
+                // (12/24/2026 — the Phase 4 Responsive session's D5
+                // root-cause analysis; the classification below still
+                // names the failure worlds on a true severance.)
+                withTimeout(120_000) {
                     storeInstanceBefore.settings.first { it.mode == NavigationMode.ADAPTIVE }
                 }
             }
@@ -509,5 +534,119 @@ class NavigationModesDeviceTest {
         // stronger claim stays UNVERIFIED; see the honest-scope note in
         // NavigationBackStackDeviceTest's header).
         assertFalse(composeRule.activity.isFinishing)
+    }
+
+    // ------------------------------------------------------------------
+    // MODES-D9 — PHASE 4 RESPONSIVE (§2.1/§7): the compact SIDE drawer —
+    // Back closes the LAYER before the navigation back; the scrim closes
+    // it; the destination survives every layer cycle.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun modesD9_compactDrawer_backClosesTheLayerBeforeNavigation_andScrimClosesIt() {
+        awaitShellBoot()
+        switchModeViaSettings(NavigationMode.SIDE)
+        // The compact width renders the drawer family: no docked rail, the
+        // persistent TopBar recall stands in for the bar.
+        assertTagAbsent("main_nav_rail")
+        awaitTag("btn_open_nav_drawer")
+        // A real destination first so Back has somewhere to come back to.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+        assertTagAbsent("nav_drawer_panel")
+
+        // Reopen the drawer — BACK closes the DRAWER (the layer), not the
+        // projects destination (§7.5: «زر Back يغلق أعلى طبقة مفتوحة أولاً»).
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_scrim")
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("nav_drawer_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // The scrim tap closes it as well («النقر خارجها يغلقها»).
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_scrim")
+        composeRule.onNodeWithTag("nav_drawer_scrim").performClick()
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("nav_drawer_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+    }
+
+    // ------------------------------------------------------------------
+    // MODES-D10 — PHASE 4 RESPONSIVE (§2.2): the secondary panel's
+    // END-side OVERLAY on a width that cannot dock it — user-invoked only,
+    // zero workspace width, Back closes the layer before navigation.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun modesD10_secondaryOverlay_userInvoked_backClosesTheLayerBeforeNavigation() {
+        awaitShellBoot()
+        switchModeViaSettings(NavigationMode.SIDE)
+        // The compact width cannot host the docked panel (the width
+        // policy) — but with the preference ON, the TopBar recall offers
+        // it as the overlay (§2.2.3: «يمكن استدعاؤها كلوحة منزلقة من
+        // جهة End»).
+        awaitTag("btn_open_nav_drawer")
+        if (composeRule.onAllNodesWithTag("screen_settings").fetchSemanticsNodes().isNotEmpty()) {
+            // The settings screen is open from the mode switch — use its
+            // real toggle for the panel preference. The row itself is not
+            // clickable; only the trailing Switch is (the device suite's
+            // documented idiom — the run-48116238400 lesson).
+            if (composeRule.onAllNodesWithTag("switch_secondary_enabled").fetchSemanticsNodes().isEmpty()) {
+                composeRule.onNodeWithTag("settings_cat_navigation").performScrollTo().performClick()
+            }
+            composeRule.onNodeWithTag("switch_secondary_enabled").performScrollTo()
+            composeRule.onNodeWithTag("switch_secondary_enabled")
+                .onChildren()
+                .filterToOne(isToggleable())
+                .performClick()
+        }
+        // The panel is NOT docked (the width policy) — the recall stands.
+        awaitTag("btn_open_secondary_panel")
+        assertTagAbsent("secondary_panel")
+
+        // Navigate somewhere real first (through the drawer — the compact
+        // SIDE navigation surface).
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
+
+        // Open the overlay: the layer renders WITHOUT reserving any
+        // workspace width; the destination stays composed.
+        composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+        awaitTag("secondary_overlay_panel")
+        awaitTag("secondary_overlay_scrim")
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // BACK closes the TOPMOST layer (the overlay) — the navigation
+        // back is NOT consumed (§7.5).
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("secondary_overlay_panel").fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
+
+        // Reopen and close through the scrim tap.
+        composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
+        awaitTag("secondary_overlay_scrim")
+        composeRule.onNodeWithTag("secondary_overlay_scrim").performClick()
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("secondary_overlay_panel").fetchSemanticsNodes().isEmpty()
+        }
+        // And the real navigation back still works after the layers closed.
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        awaitTag("home_screen")
     }
 }

@@ -1,6 +1,7 @@
 package com.example.presentation.ui.screens.decision
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -157,26 +158,46 @@ fun DecisionScreen(
                     )
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        val decisionDonut: @Composable () -> Unit = {
                             DonutChart(
                                 fraction = decision.confidence,
                                 centerValue = "${(decision.confidence * 100).toInt()}%",
                                 centerLabel = stringResource(R.string.dec_confidence_label),
                                 diameter = 84.dp
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.dec_chosen_action),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = decisionActionLabel(decision.chosenAction.type),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                        }
+                        val decisionSummary: @Composable () -> Unit = {
+                            Text(
+                                text = stringResource(R.string.dec_chosen_action),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = decisionActionLabel(decision.chosenAction.type),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        // Narrow layouts: the confidence donut stacks above the
+                        // chosen-action summary.
+                        BoxWithConstraints {
+                            if (maxWidth < 380.dp) {
+                                Column {
+                                    decisionDonut()
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Column {
+                                        decisionSummary()
+                                    }
+                                }
+                            } else {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    decisionDonut()
+                                    Spacer(modifier = Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        decisionSummary()
+                                    }
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))

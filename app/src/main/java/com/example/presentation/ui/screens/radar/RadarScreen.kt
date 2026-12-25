@@ -3,6 +3,7 @@ package com.example.presentation.ui.screens.radar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.evolution.EvolutionStage
@@ -68,6 +70,7 @@ import com.example.presentation.viewmodel.RadarViewModel
  * approval outcomes render contextually next to the candidates they
  * concern).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun RadarScreen(
     viewModel: RadarViewModel,
@@ -233,7 +236,10 @@ fun RadarScreen(
                             Text(
                                 text = stringResource(R.string.rad_source, item.sourceName),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline
+                                color = MaterialTheme.colorScheme.outline,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                         Spacer(modifier = Modifier.height(6.dp))
@@ -250,8 +256,7 @@ fun RadarScreen(
                         )
                         item.extractedCapability?.let { profile ->
                             Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 StatusBadge(
@@ -287,6 +292,7 @@ fun RadarScreen(
 // Candidate card with the full lifecycle actions
 // ---------------------------------------------------------------------------
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun CandidateCard(
     candidate: com.example.domain.core.evolution.EvolutionCandidate,
@@ -312,7 +318,8 @@ private fun CandidateCard(
                         text = candidate.title,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = stringResource(R.string.rad_candidate_type_conf, candidate.targetType, (candidate.confidence * 100).toInt()),
@@ -332,12 +339,13 @@ private fun CandidateCard(
                     text = candidate.description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 StatusBadge(
                     text = if (candidate.securityAuditPassed) stringResource(R.string.rad_audit_passed) else stringResource(R.string.rad_audit_not_passed),
                     tint = if (candidate.securityAuditPassed) MaterialTheme.colorScheme.tertiary

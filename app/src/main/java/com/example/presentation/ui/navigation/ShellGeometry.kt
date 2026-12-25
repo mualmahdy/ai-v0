@@ -81,6 +81,43 @@ object ShellGeometry {
         val contentWidthDp = availableWidthDp - primarySidebarWidthDp - secondaryPanelWidthDp
         return contentWidthDp >= minimumContentWidthDp(widthClass)
     }
+
+    // ==================================================================
+    // PHASE 4 — RESPONSIVE WORKSPACE (drawer / overlay proportions)
+    // ==================================================================
+    // The docked widths above are the FIXED forms (the acceptance
+    // contract's numbers). The drawer and the end-side overlay are NOT
+    // docked chrome: they float ABOVE the workspace and take ZERO
+    // permanent width. Their widths are therefore PROPORTIONAL to the
+    // space the shell actually has (the mission's rule: «يجب ألا تمنع
+    // إضافة سلوك Drawer وOverlay من استخدام أبعاد متناسقة مع المساحة
+    // المتاحة») — never a fixed 220/264dp forced onto a 320dp phone.
+    // Pure arithmetic on purpose: JVM-unit-testable without composition.
+
+    /** The overlay layer may claim at most this fraction of the shell width. */
+    private const val OVERLAY_WIDTH_FRACTION_PERCENT = 85
+
+    /**
+     * The primary navigation DRAWER's width: the expanded label form's
+     * 220dp, capped by 85% of the shell's actual width — the drawer on a
+     * 320dp phone is 220dp (68%), on a 240dp SIDE-compact shell 204dp,
+     * and it never exceeds the form it would dock as.
+     */
+    fun primaryDrawerWidthDp(availableWidthDp: Int): Int =
+        PRIMARY_SIDEBAR_EXPANDED_WIDTH_DP.coerceAtMost(
+            availableWidthDp * OVERLAY_WIDTH_FRACTION_PERCENT / 100
+        )
+
+    /**
+     * The SECONDARY panel's overlay width: its expanded 264dp form capped
+     * by 85% of the shell's actual width (248dp on a 292dp SIDE-compact
+     * shell — the workspace keeps 15% visible context instead of being
+     * fully covered).
+     */
+    fun secondaryOverlayWidthDp(availableWidthDp: Int): Int =
+        SECONDARY_PANEL_EXPANDED_WIDTH_DP.coerceAtMost(
+            availableWidthDp * OVERLAY_WIDTH_FRACTION_PERCENT / 100
+        )
 }
 
 /** The Compose-facing twins (derived from the one Int source of truth). */

@@ -2,6 +2,8 @@ package com.example.presentation.ui.screens.activity
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.SectionHeader
@@ -74,6 +76,7 @@ import com.example.presentation.viewmodel.ActivityViewModel
  * (its owner — the per-execution trace binding + the workspace-scoped
  * audit window left the MainViewModel with the extraction).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UnifiedActivityFeedScreen(
     viewModel: ActivityViewModel,
@@ -100,26 +103,26 @@ fun UnifiedActivityFeedScreen(
 
     Column(modifier = modifier.testTag("screen_unified_activity")) {
         // ---- Filters ----
-        // (D-16) the filter chips resolve ONCE here at composition time —
-        // the LazyRow's content lambda is a LazyListScope (NOT a composable
-        // scope), so the resources resolve in the composable scope above it
-        // and the list below reads the already-resolved values.
+        // (D-16) the filter chips resolve ONCE here at composition time and
+        // the flow below reads the already-resolved values. (A-1) the
+        // LazyRow became a FlowRow — the chips now WRAP onto a second line
+        // on narrow widths instead of scrolling off-screen.
         val filters = listOf(
             stringResource(R.string.act_tab_all, executionTrace.size + auditEvents.size),
             stringResource(R.string.act_tab_executions, executionTrace.size),
             stringResource(R.string.act_tab_audit, auditEvents.size)
         )
-        LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = 16.dp, vertical = 6.dp
-            ),
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(filters.size) { index ->
+            filters.forEachIndexed { index, filter ->
                 FilterChip(
                     selected = filterIndex == index,
                     onClick = { filterIndex = index },
-                    label = { Text(filters[index], style = MaterialTheme.typography.labelSmall) },
+                    label = { Text(filter, style = MaterialTheme.typography.labelSmall) },
                     modifier = Modifier.testTag("activity_filter_$index")
                 )
             }
@@ -223,7 +226,10 @@ fun UnifiedActivityFeedScreen(
                                                 node.actionType
                                             ),
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.weight(1f))
                                         node.durationMs?.let {
@@ -238,14 +244,16 @@ fun UnifiedActivityFeedScreen(
                                         text = node.summary,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     node.observationSummary?.let {
                                         Text(
                                             text = it,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -293,7 +301,10 @@ fun UnifiedActivityFeedScreen(
                                         Text(
                                             text = event.action,
                                             style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(modifier = Modifier.weight(1f))
                                         StatusBadge(
@@ -308,14 +319,16 @@ fun UnifiedActivityFeedScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     if (event.reason.isNotBlank()) {
                                         Text(
                                             text = event.reason,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline,
-                                            maxLines = 2
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Text(

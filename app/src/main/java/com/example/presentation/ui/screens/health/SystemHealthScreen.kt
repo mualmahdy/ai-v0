@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.presentation.ui.components.EmptyState
@@ -183,7 +184,8 @@ fun SystemHealthScreen(
                                     stringResource(R.string.health_task_no_prompt)
                                 },
                                 style = MaterialTheme.typography.titleSmall,
-                                maxLines = 2,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("interrupted_prompt")
                             )
                             Spacer(modifier = Modifier.height(4.dp))
@@ -194,7 +196,8 @@ fun SystemHealthScreen(
                                 ) + (execution.workspaceId?.let { " • $it" } ?: ""),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Row {

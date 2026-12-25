@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.example.R
@@ -460,7 +461,6 @@ fun BarChartRenderer(points: List<ChartPoint>, modifier: Modifier = Modifier) {
     val labelSpace = 46.dp
     Column(modifier = modifier.fillMaxWidth()) {
         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val chartWidth = maxWidth
             Canvas(modifier = Modifier.fillMaxWidth().height(chartHeight)) {
                 val barAreaWidth = size.width - labelSpace.toPx()
                 val barCount = points.size
@@ -501,13 +501,16 @@ fun BarChartRenderer(points: List<ChartPoint>, modifier: Modifier = Modifier) {
                         text = formatChartValue(point.value),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = point.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = labelColor,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -564,13 +567,16 @@ fun LineChartRenderer(points: List<ChartPoint>, modifier: Modifier = Modifier) {
                             text = formatChartValue(point.value),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = point.label,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 } else {

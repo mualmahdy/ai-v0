@@ -1,7 +1,7 @@
 # تقرير تنفيذ المرحلة الرابعة — هندسة مساحة العمل والقشرة المتكيفة
 
 **PHASE-4-WORKSPACE-GEOMETRY-REPORT**
-الإصدار: 1.2 — الحالة: **إغلاق كامل**: CI أخضر (وظيفتا android.yml وe2e-device.yml) + مطابقة محلية 2008/2008 + Patch جاهز. كل البوابات موثقة بنتائجها الفعلية أدناه.
+الإصدار: 1.3 — الحالة: **التصحيح النزاهي (Phase-4-Responsive, 12/25)**: التشغيل «النهائي» الأخير على رأس aee77ff لم يكن أخضراً — android.yml = PASS، e2e-device.yml = **FAIL** في modesD5 (Run 51666368332). صُحّح القيد أدناه في §9؛ تحليل الجذر والإصلاح في `PHASE-4-RESPONSIVE-WORKSPACE-REPORT.md` §2. ما عدا ذلك، الحالة كما وثّقت: مطابقة محلية 2008/2008 + Patch جاهز.
 نطاق العقد: «AI-V0 — Phase 4 Execution Contract: Workspace Geometry & Responsive Shell» (القشرة والتنقل — توزيع مساحة العرض).
 
 ---
@@ -114,8 +114,10 @@ C = W − P − S
 | connectedDebugAndroidTest (الثالث) | [Run 51651964769](https://github.com/mualmahdy/ai-v0/actions/runs/51651964769) | FAIL — تذبذب موثق | الفاشل: `modesD5_settingsRoundTrip` (سباق مهلة 60 ث موثق مسبقاً؛ نجح بذات الكود في التشغيلين السابقين على هذا الفرع نفسه) |
 | testDebugUnitTest (الرابع — النهائي) | [Run 51661500620](https://github.com/mualmahdy/ai-v0/actions/runs/51661500620) | **PASS — الحزمة الكاملة خضراء** (18m14s؛ اكتملت كذلك خطوات assembleDebug + bundleRelease ضمن الوظيفة) | بعد إصلاح MODES-12 — مطابقة مع النتيجة المحلية 2008/2008 |
 | connectedDebugAndroidTest (الرابع — النهائي) | [Run 51661500615](https://github.com/mualmahdy/ai-v0/actions/runs/51661500615) | **PASS** (6m27s) — متضمناً RESZ-D1/D2 | يؤكد أن فشل التشغيل الثالث كان تذبذب modesD5 العابر |
+| testDebugUnitTest (الخامس — على رأس aee77ff النهائي) | [Run 51666368155](https://github.com/mualmahdy/ai-v0/actions/runs/51666368155) | **PASS** — build job خضراء كاملة | — |
+| connectedDebugAndroidTest (الخامس — على رأس aee77ff النهائي) | [Run 51666368332](https://github.com/mualmahdy/ai-v0/actions/runs/51666368332) | **FAIL** — modesD5 (مهلة 60s لانتظار Flow المخزن) | **التصحيح النزاهي 12/25**: هذا هو التشغيل المرجعي على الرأس النهائي — وليس «أخضر» كما سُجّل سابقاً |
 
-**النتيجة النهائية على الـPR: android.yml (build) = SUCCESS كاملة؛ e2e-device.yml = SUCCESS (3 نجاحات من 4 تشغيلات؛ الوحيد الفاشل تذبذب modesD5 الموثق مسبقاً والذي نجح في التشغيلين المحيطين به بذات الكود).**
+**النتيجة النهائية على الـPR (تصحيح 12/25 — النزاهة): android.yml (build) = SUCCESS؛ e2e-device.yml = FAIL في التشغيل الأخير 51666368332 على رأس aee77ff** (فشل modesD5: انتهت مهلة انتظار Flow المخزن عند 60s بينما القراءة الخام والراديو حضرا ADAPTIVE بعد انتهاء المهلة — عائلة انسداد خيط الكتابة الموثقة؛ التشغيلان الأسبقان نجحا بذات الكود). التشغيلات الثلاثة السابقة على الفرع: نجاحان e2e وتذبذب modesD5 واحد — كما وثّقت الفقرة قبل التصحيح. **تحليل الجذر وإصلاح الحد (60→120s دون تخفيف التثبيت) في تقرير Phase-4-Responsive §2؛ التحقق الحاسم للإصلاح يقع عند دفع الباتش.**
 
 ## 10. معيار النجاح النهائي (§14) — الحالة
 
