@@ -8,8 +8,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -405,8 +408,17 @@ class NavigationModesDeviceTest {
         // THE CONTRACT: the re-shell is chrome-only — the CURRENT
         // destination (Settings, itself a secondary) is still composed…
         awaitTag("screen_settings")
-        // …the shell re-shelled to the side bar presentation…
-        waitRail()
+        // …the shell re-shelled to the SIDE presentation. PHASE 4
+        // RESPONSIVE (§2.1 — the run-51740983929 lesson): at this suite's
+        // COMPACT width the side presentation IS the drawer family — zero
+        // docked width, no bottom bar, the persistent TopBar recall stands
+        // in for the bar. The recall IS the re-shell observation that
+        // proves the SIDE write landed (a docked rail never composes below
+        // 600dp anymore; the 220/80dp docked forms stay pinned by
+        // NavigationModesWideDeviceTest at the wide width classes).
+        assertTagAbsent("main_nav_rail")
+        assertTagAbsent("main_bottom_nav")
+        awaitTag("btn_open_nav_drawer")
         // …the workspace context is untouched…
         assertEquals(workspaceBefore, app.appContainer.workspaceRuntimeService.activeWorkspace.value?.id)
         // …and the BACK STACK survived the mode switch: back pops to
@@ -427,7 +439,13 @@ class NavigationModesDeviceTest {
         val storeInstanceBefore = app.navigationSettings
         // The full mode round trip through the REAL Settings surface.
         switchModeViaSettings(NavigationMode.SIDE)
-        waitRail()
+        // PHASE 4 RESPONSIVE (§2.1 — the run-51740983929 lesson): the SIDE
+        // leg's re-shell observation at this compact width is the DRAWER
+        // family (zero docked width) with its persistent TopBar recall —
+        // the proof the write landed; a docked rail never composes below
+        // 600dp anymore (the docked forms stay pinned by the Wide suite).
+        assertTagAbsent("main_nav_rail")
+        awaitTag("btn_open_nav_drawer")
         switchModeViaSettings(NavigationMode.BOTTOM)
         waitBottomBar()
         switchModeViaSettings(NavigationMode.ADAPTIVE)
@@ -572,7 +590,17 @@ class NavigationModesDeviceTest {
         // The scrim tap closes it as well («النقر خارجها يغلقها»).
         composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
         awaitTag("nav_drawer_scrim")
-        composeRule.onNodeWithTag("nav_drawer_scrim").performClick()
+        // THE SCRIM-TAP IDIOM (the run-51740983929 lesson): performClick()
+        // injects at the node's CENTER — and on this suite's narrow panel
+        // the START-side drawer (min(220dp, 85%·W)) COVERS that center
+        // point, so a center click lands on the drawer's destination rows
+        // (a navigation), never on the scrim itself. The tap must be
+        // injected on the scrim's OWN visible area — near the END edge,
+        // clear of the panel — which dismisses the layer (the suite's
+        // documented en-US/LTR locale: the drawer anchors the left edge).
+        composeRule.onNodeWithTag("nav_drawer_scrim").performTouchInput {
+            click(position = Offset(x = visibleSize.width * 0.92f, y = visibleSize.height * 0.5f))
+        }
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithTag("nav_drawer_panel").fetchSemanticsNodes().isEmpty()
         }
@@ -636,10 +664,18 @@ class NavigationModesDeviceTest {
         }
         composeRule.onNodeWithTag("projects_screen").assertIsDisplayed()
 
-        // Reopen and close through the scrim tap.
+        // Reopen and close through the scrim tap. The same scrim-center
+        // lesson (run-51740983929): the END-side overlay panel
+        // (min(264dp, 85%·W)) covers the scrim's CENTER on this narrow
+        // panel — a center click lands on the panel's own content (the
+        // panel consumes the tap and the layer stays open). The tap is
+        // injected on the scrim's own visible area near the START edge —
+        // clear of the panel — which dismisses the layer.
         composeRule.onNodeWithTag("btn_open_secondary_panel").performClick()
         awaitTag("secondary_overlay_scrim")
-        composeRule.onNodeWithTag("secondary_overlay_scrim").performClick()
+        composeRule.onNodeWithTag("secondary_overlay_scrim").performTouchInput {
+            click(position = Offset(x = visibleSize.width * 0.08f, y = visibleSize.height * 0.5f))
+        }
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithTag("secondary_overlay_panel").fetchSemanticsNodes().isEmpty()
         }
