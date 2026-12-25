@@ -500,14 +500,31 @@ class NavigationModesTest {
         awaitTag("bottom_nav_recall")
         // Switch to ADAPTIVE through the REAL Settings surface.
         switchModeViaSettings(NavigationMode.ADAPTIVE)
+        // The flip travels the REAL async path (radio → the IO-scope
+        // savePolicy → the store's flow → the re-shell recomposition) —
+        // the same load-order family MODES-01g documents below and the
+        // run-51811100582 MODES-07 lesson pinned: on the CI runner's slow
+        // DataStore disk the re-shell can land AFTER the radio click's
+        // idle point, and these chrome transitions have no positive node
+        // to await (the bar stays composed across this flip) — so observe
+        // them through the file's own bounded-wait absence idiom (the
+        // MODES-13/14/15 precedent), never an instant probe that races
+        // the recomposition. Green this round by timing luck; the family
+        // fix removes the luck.
         // THE A1 CONTRACT: the compact bottom presentation of ADAPTIVE is
         // a responsive presentation of Adaptive — pinned by definition.
         // It must NOT inherit Bottom's hide affordance…
-        assertTagAbsent("bottom_nav_hide_affordance")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("bottom_nav_hide_affordance")
+                .fetchSemanticsNodes().isEmpty()
+        }
         // …and it must NOT inherit Bottom's hidden state: the full bar is
         // back and the recall handle is gone.
         awaitTag("main_bottom_nav")
-        assertTagAbsent("bottom_nav_recall")
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithTag("bottom_nav_recall")
+                .fetchSemanticsNodes().isEmpty()
+        }
         // Adaptive compact remains VISIBLE AND USABLE after the switch:
         // the bar still navigates through the single coordinator.
         composeRule.onNodeWithTag("nav_tab_projects").performClick()
@@ -979,8 +996,23 @@ class NavigationModesTest {
         // SIDE mode renders the DRAWER family (zero permanent width) with
         // its persistent TopBar recall.
         awaitTag("screen_settings")
-        assertTagAbsent("main_bottom_nav")
+        // CI round-5 (run 51811100582): the absence pin below raced the
+        // flip's REAL async path (radio click → savePolicy on the IO scope
+        // → the store's flow → the re-shell recomposition) — the same
+        // load-order family MODES-01g documents below and modesD5 pinned on
+        // the device side: on the CI runner's slow DataStore disk the write
+        // lands AFTER the radio click's idle point, so the bottom
+        // presentation was still composed at the probe's instant (the
+        // whole gate's sole failure: "node main_bottom_nav must NOT be
+        // composed", 0.268s — never a timeout). Observe the re-shell's
+        // POSITIVE evidence first (the drawer family's persistent TopBar
+        // recall — the exact MODES-06 idiom that stays green on CI), THEN
+        // pin the bottom bar's absence: both compose in the SAME
+        // recomposition, so the pin is deterministic once the recall is up.
+        // No assertion is added, removed, or weakened — the observation
+        // ORDER alone is corrected.
         awaitTag("btn_open_nav_drawer")
+        assertTagAbsent("main_bottom_nav")
 
         // And the BACK STACK survived the mode switch: back pops to the
         // explorer (its entry source), then to المزيد — never home.
