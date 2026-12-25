@@ -30,7 +30,7 @@
 
 ## 3. القرارات الهندسية (المهمة §2–§5، مع توثيق مغايرات عن قواعد D-14 الفرعية)
 
-1. **الأنموذج الثلاثي المستقل للأساسية** (EXPANDED 220 / COLLAPSED 80 / HIDDEN 0+Drawer) — الحالة المخفية والدرج = حالة UI عابرة (`rememberSaveable`) في القشرة؛ **لا مفاتيح DataStore جديدة، لا Room، لا ViewModel جديد** (احترام حرفي لقيد البنية).
+1. **الأنموذج الثلاثي المستقل للأسادية** (EXPANDED 220 / COLLAPSED 80 / HIDDEN 0+Drawer) — الحالة المخفية والدرج = حالة UI عابرة (`rememberSaveable`) في القشرة؛ **لا مفاتيح DataStore جديدة، لا Room، لا ViewModel جديد** (احترام حرفي لقيد البنية).
 2. **الدرج (Drawer) من جهة Start**: هو شكل الأساسية تحت 600dp في SIDE (إلغاء ريل الـ80dp المفروض قديماً — أمر المهمة §2.1)، وهو سطح الاسترجاع عند الإخفاء ≥600dp. زر قائمة دائم في TopBar (Start) متى كان التنقل في عائلة الدرج. العرض متناسب: `min(220dp, 85% W)`.
 3. **ال Overlay الثانوي من جهة End**: متاح حيث القاعدة `C = W − P − S ≥ M` (أو سياسة العرض) تمنع التثبيت؛ يفتح **بطلب المستخدم فقط** (زر Workspaces دائم في TopBar/End متى كانت اللوحة مفعّلة وغير مثبتة). عند توفّر المساحة يستعيد الزر التثبيت مباشرة (فرضية نقية عبر المحلل نفسه). العرض: `min(264dp, 85% W)`. صفر اقتطاع من عرض مساحة العمل.
 4. **ADAPTIVE-EXPANDED يتبع التفضيل** («إظهار Rail أو Sidebar وفق التفضيلات والمساحة» — نص المهمة): ريل 80 أو شريط 220 حسب `primarySidebarCollapsed` المخزّن، وزر الطي/التوسيع **حي** في كلا الشكلين عند ≥840dp. (مغايرة موثقة لقاعدة A2 الفرعية القديمة «الريل دائماً في ADAPTIVE» — مصدرها أمر المهمة الأحدث؛ البوابات المحدثة تثبّت السلوك الجديد.) MEDIUM يبقى ريل النمط الذاتي (زر معطّل).
@@ -78,7 +78,7 @@
 | القشرة/المشراك | HomeScreen, DashboardScreen(More), UnifiedActivityFeedScreen, WorkspaceComponents | أزرار CTA بوزن متساوٍ؛ بطاقات الإحصاء عمودية؛ `GridCells.Adaptive`؛ `heightIn` بدل height الثابت؛ FlowRow للمرشحات؛ SectionHeader يعيد ترتيب العناصر <460dp؛ MetricBar/StatusBadge مؤمنة |
 | الاستوديو | ChatWorkspace, SmartArtifactCanvas, ConversationTimelineView, ChatSheets, ChatComposer, ChatHeader, TechnicalRenderers | صفوف القيم بوزن + Ellipsis؛ رأس Artifact سطران + FlowRow للست أزرار؛ SessionRow سطران (أزرار 48dp)؛ chips بـ FlowRow؛ الملحن يخفي الميك تحت 360dp؛ أزرار المحادثة FlowRow |
 | مساحة العمل | ProjectsScreen, FilesScreen, KnowledgeScreen, TasksScreen, ExecutionDetailScreen, WorkspaceExplorerScreen | سطر الملاحظة+الأزرار عمودي؛ عناوين/مسارات Ellipsis؛ KeyValueRow بنِسَب بدل 110dp ثابت؛ حذف take(160/140/120/80)؛ FlowRow لأزرار الملفات وchips الاعتماد (إصلاح وظيفي: إظهار كل الخطوات)؛ مراجعة تمرير قوائم الحوارات |
-| الحكومة والباقي | GovernanceScreen, RadarScreen, DecisionScreen, ExtensionsScreen, ProviderServiceManagerScreen, SettingsScreen, SystemHealthScreen, StudioComponents, PhoneStorageBrowserSheet | Donut+InfoRow عمودي <460dp؛ إحصاءات الميزانية 2×2 <480dp؛ نماذج الأسعار/الصرف عمودية <460dp؛ badges بـ FlowRow؛ رأس ProviderCard بقائمة تجاوز؛ رأس الموارد سطران؛ بطاقات ActionChip بلا ارتفاع 34 ثابت |
+| الحكومة والباقي | GovernanceScreen, BudgetScreen, RadarScreen, DecisionScreen, ExtensionsScreen, ProviderServiceManagerScreen, SettingsScreen, SystemHealthScreen, StudioComponents, PhoneStorageBrowserSheet | Donut+InfoRow عمودي <460dp؛ إحصاءات الميزانية 2×2 <480dp؛ نماذج الأسعار/الصرف عمودية <460dp؛ badges بـ FlowRow؛ رأس ProviderCard بقائمة تجاوز؛ رأس الموارد سطران؛ بطاقات ActionChip بلا ارتفاع 34 ثابت |
 
 قاعدة الإصلاح المتبعة في كل مكان: التفاف/وزن/إعادة تنظيم بدل Ellipsis كأداة وحيدة؛ Ellipsis فقط حيث الحذف مقصود؛ لا أعرض أفقي قسري على شاشة كاملة؛ أهداف لمس ≥48dp (أزيلت كل size(26/28/30dp) من الأزرار).
 
@@ -131,7 +131,7 @@
 
 1. **connectedDebugAndroidTest محلياً**: بلا KVM في بيئة الوكيل — NOT RUN؛ التحقق يقع على CI عند الدفع (وسيغطي الاختبارات الجديدة D9/D10/Wide-D9).
 2. Roborazzi baselines: **سُجِّلت فعلياً (75 ملف PNG — منها 23 لقطة قشرة responsive جديدة) ورُوجعت بصرياً وتُثبَّت في الالتزام الواحد**: المراجعة شملت خلايا المفتاح (الدرج مفتوح RTL/LTR — تحليل بكسلات موضوعي أثبت تثبيته على حافة Start الصحيحة في الاتجاهين رغم قراءة آلية أولية مخالفة دُحضت بالبكسلات؛ الأساسية المخفية؛ الـ Overlay الثانوي على حافة End في الاتجاهين؛ الشريط الموسّر 220dp) — لا أعمدة أحادية الرمز ولا قصّ مرئي في اللقطات المراجَعة. وضع «التحقق» أعيد تشغيله كاملاً فوق الأسس المسجلة (`--rerun-tasks`) — أخضر.
-3. قيود بيئة الوكيل أثناء هذه الجلسة (موثقة للنزاهة): حظر 429 من Maven Central عبر IP مشترك — عولج بمِرآر Google الرسمي عبر init-script **خارج** المستودع (لا تغيير في ملفات البناء)؛ JDK محمول تحت `work/jdk21` (النظام JRE فقط).
+3. قيود بيئة الوكيل أثناء هذه الجلسة (موثقة للنزاهة): حظر 429 من Maven Central عبر IP مشترك — عولج بمِرآة Google الرسمي عبر init-script **خارج** المستودع (لا تغيير في ملفات البناء)؛ JDK محمول تحت `work/jdk21` (النظام JRE فقط).
 
 ---
 
@@ -152,6 +152,33 @@
 **حادثتا النقل (النزاهة، عائلة incident-16 نفسها)**: الدفعة الوسيطة 718584b حُملت وبتش آلي فبقيت الملف أجزاء استيراد فقط برسالة مؤقتة — رُدَّ كاملاً بالبايت في 4347312 (278 سطراً) ثم دُفع رفيقه `NavigationModesDeviceTest` كاملاً (eebae94) — البوابة البايتية (المقارنة بالمحتوى المُحقَّق محلياً والمُصرَّف) أقامت كل ملف قبل اعتماده.
 
 **الإصلاح الخماسي دُفع بهذه الالتزامات الثلاثة**؛ كل اختبارات androidTest تُبنى محلياً (compileDebugAndroidTestKotlin أخضر على الصيغة النهائية — الاستيرادات الثلاثة الجديدة وidiom الحقن الموضعي مُصرَّفة ومُتحقق منها)؛ خطوات الجودة الأخرى (compile/assemble/bundle) كما في §12.
+
+---
+
+## 16. جولة CI الثالثة (التشغيلان 51783331584/579 على رأس 0616e4f — الجذر المُعاد إنتاجه محلياً وإصلاحه: `GridItemSpan(2)` في شبكة أحادية العمود)
+
+**النتيجة**: أربعة من إصلاحات الأخماس نجحت (D4/D5/D9/D10 خضراء في 51783331579) — بقي nav09/10 وحيد الفشل، وبقيت بوابة الوحدات حمراء بلا اسم معلن. **الجذر المُكتشف والمعاد إنتاجه محلياً بالكامل**: لوحة CI الافتراضية (AVD بلا --device) عرضها الفعلي ~320dp — عند هذا العرض تنكمش شبكة «المزيد» (`GridCells.Adaptive(160)` مع contentPadding أفقي 32dp → 288dp داخلية) إلى **عمود واحد**، ورأس المجموعة ذو `GridItemSpan(2)` **لا يتسع سطر العمود الواحد** فيؤجّله مُوزّع الأعمدة إلى الأبد — **الشبكة كلها لا تُركِّب شيئاً** (لا انهيار، لا عناصر: سكرولية فارغة). أُثبت ذلك بمسبر JVM محلي (w320dp: `header=0, explorer=0, knowledge=0…` مقابل w427dp: كل شيء مُركَّب) وباختبار A/B مضبوط بمعاملات الشبكة الحقيقية (span-2 → صفر عناصر؛ `maxLineSpan` → كل العناصر).
+
+**الإصلاح المنتج** (923d7a7): الرؤوس الثلاثة في `DashboardScreen` أصبحت `GridItemSpan(maxLineSpan)` — الصف الكامل عند أي عدد أعمدة (سلوكان متطابقان عند العمودين، وصف كامل صحيح عند العمود الواحد) — عيب كامن حقيقي على كل هاتف 320dp لا على CI وحدها. **الدبوس الجديد** (508aad0): اختبار في `MoreGroupsTest` عند `w320dp-h640dp` يثبت تركيب أول إطار للتصنيف (الإحصاءات + رأس المجموعة الأولى + أول بطاقتين) — رُدَّ محلياً أخضر (3/3 في الصنف) مع الإصلاح؛ وحاول التشغيل الكامل للجناح (2033 اختباراً) قُتل بيئياً (OOM الدايمون على صندوق 4GB) بعد تجاوز التجميع — الفروق عن الشجرة المُحقَّقة مرتين (2032/2032) ثلاثة فقط: تغيير المنتج المثبت بالـA/B، الدبوس الأخضر، وسطر توثيق — لا مساس بأي مصدر آخر.
+
+**قناة اسم الفشل في بوابة الوحدات — محضّرة للمالك (قيد صريح)**: حُضّر تعديل android.yml ليُصدر خطوة «Summarize test failures» تعليقات `::error title=Unit failing test` علنية (نفس نمط e2e-device.yml المثبت) — **لكن قناة الدفع (تكامل GitHub) لا تملك صلاحية كتابة ملفات `.github/workflows/`** (403 Resource not accessible by integration) فرُفض الدفع. على المالك تطبيق التعديل يدوياً: في خطوة «Summarize test failures» (android.yml)، بعد حلقة جمع `failures` مباشرة وقبل `lines = []`، إدراج ما يلي:
+
+```python
+        def annotate(value):
+            return (value.replace("%", "%25")
+                         .replace("\r", "%0D")
+                         .replace("\n", "%0A"))
+        for classname, name, tag, message in failures[:10]:
+            test_id = f"{classname}.{name}"
+            print("::error title=Unit failing test::"
+                + annotate(test_id + " | " + message[:300]))
+        if not failures:
+            print("::error title=Unit step failed with no JUnit records::"
+                "No failing tests were recorded under app/build/test-results — "
+                "infrastructure failure (compile/OOM/worker death), not an assertion.")
+```
+
+حتى يُطبَّق المالك التعديل، يبقى اسم الاختبار الفاشل في بوابة الوحدات مرئياً للمالك المسجل فقط (ملخص التشغيل «Failing tests (N)» أو أرشيف test-reports) — لا تخفيف ولا تعديل على أي تثبيت في هذه الجولة.
 
 ---
 
