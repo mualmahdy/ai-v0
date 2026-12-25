@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
@@ -44,6 +45,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -386,6 +390,7 @@ private fun ProviderCard(
     viewModel: ProvidersViewModel
 ) {
     var expanded by remember { mutableStateOf(true) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
     val providerResources = resources.filter { it.providerId == provider.id }
     val enabledCount = providerResources.count { it.lifecycleState == ResourceLifecycleState.ENABLED }
 
@@ -430,22 +435,57 @@ private fun ProviderCard(
                             )
                         }
                 )
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                        contentDescription = if (expanded) stringResource(R.string.prov_hide)
-                        else stringResource(R.string.prov_expand)
-                    )
-                }
-                IconButton(
-                    onClick = { viewModel.deleteProvider(provider.id) },
-                    modifier = Modifier.testTag("btn_delete_provider_" + provider.id)
-                ) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = stringResource(R.string.prov_delete),
-                        tint = MaterialTheme.colorScheme.error
-                    )
+                // The two header icon buttons collapse into ONE overflow
+                // menu (narrow widths: the title column keeps its guaranteed
+                // share). The expand toggle and the delete action keep their
+                // existing semantics — the delete tag rides the menu item.
+                Box {
+                    IconButton(onClick = { providerMenuExpanded = true }) {
+                        Icon(
+                            Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.prov_more_actions)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = providerMenuExpanded,
+                        onDismissRequest = { providerMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(if (expanded) stringResource(R.string.prov_hide) else stringResource(R.string.prov_expand))
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null
+                                )
+                            },
+                            onClick = {
+                                expanded = !expanded
+                                providerMenuExpanded = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.prov_delete),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            },
+                            onClick = {
+                                viewModel.deleteProvider(provider.id)
+                                providerMenuExpanded = false
+                            },
+                            modifier = Modifier.testTag("btn_delete_provider_" + provider.id)
+                        )
+                    }
                 }
             }
 
@@ -513,6 +553,7 @@ private fun ProviderAvatar(provider: com.example.domain.core.provider.Provider) 
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ServiceRow(
     provider: com.example.domain.core.provider.Provider,
@@ -552,7 +593,7 @@ private fun ServiceRow(
 
             if (config != null) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ActionChip(
                         text = stringResource(R.string.prov_test_connection),
                         icon = Icons.Default.CheckCircle,
@@ -626,7 +667,6 @@ private fun ActionChip(
         shape = RoundedCornerShape(10.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = Modifier
-            .height(34.dp)
             .let { m -> tag?.let { m.testTag(it) } ?: m }
     ) {
         if (loading) {
@@ -635,7 +675,12 @@ private fun ActionChip(
             Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
         }
         Spacer(modifier = Modifier.width(4.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium)
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -746,55 +791,59 @@ private fun ResourceRecordCard(
         shape = RoundedCornerShape(14.dp),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(12.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = resource.metadata["offeringId"]?.toString() ?: resource.resourceId.value,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = stringResource(
-                        R.string.prov_resource_meta,
-                        resource.resourceType.toString(),
-                        resource.configurationVersion
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = resource.metadata["offeringId"]?.toString() ?: resource.resourceId.value,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.prov_resource_meta,
+                            resource.resourceType.toString(),
+                            resource.configurationVersion
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                HealthBadge(health = resource.healthStatus)
+                Spacer(modifier = Modifier.width(6.dp))
+                LifecycleBadge(state = resource.lifecycleState)
             }
-            HealthBadge(health = resource.healthStatus)
-            Spacer(modifier = Modifier.width(6.dp))
-            LifecycleBadge(state = resource.lifecycleState)
-
-            Spacer(modifier = Modifier.width(8.dp))
-            if (resource.lifecycleState == ResourceLifecycleState.ENABLED) {
+            // The lifecycle actions move to their own line so the record's
+            // identity and badges never fight them for width.
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (resource.lifecycleState == ResourceLifecycleState.ENABLED) {
+                    ActionChip(
+                        text = stringResource(R.string.prov_disable),
+                        icon = Icons.Default.Api,
+                        loading = false,
+                        enabled = true,
+                        onClick = { viewModel.disableResource(resource.resourceId.value) }
+                    )
+                } else if (resource.runtimeSupported) {
+                    ActionChip(
+                        text = stringResource(R.string.prov_enable),
+                        icon = Icons.Default.CheckCircle,
+                        loading = false,
+                        enabled = true,
+                        onClick = { viewModel.enableResource(resource.resourceId.value) }
+                    )
+                }
                 ActionChip(
-                    text = stringResource(R.string.prov_disable),
-                    icon = Icons.Default.Api,
+                    text = stringResource(R.string.prov_revalidate),
+                    icon = Icons.Default.Refresh,
                     loading = false,
                     enabled = true,
-                    onClick = { viewModel.disableResource(resource.resourceId.value) }
-                )
-            } else if (resource.runtimeSupported) {
-                ActionChip(
-                    text = stringResource(R.string.prov_enable),
-                    icon = Icons.Default.CheckCircle,
-                    loading = false,
-                    enabled = true,
-                    onClick = { viewModel.enableResource(resource.resourceId.value) }
+                    onClick = { viewModel.validateResource(resource.resourceId.value) }
                 )
             }
-            ActionChip(
-                text = stringResource(R.string.prov_revalidate),
-                icon = Icons.Default.Refresh,
-                loading = false,
-                enabled = true,
-                onClick = { viewModel.validateResource(resource.resourceId.value) }
-            )
         }
     }
 }
@@ -1054,11 +1103,12 @@ private fun PresetSelectionPanel(onSelect: (ProviderPreset) -> Unit) {
  * when the endpoint published one. This is the "show the user every
  * available capability" surface.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ModelCapabilityChips(offering: com.example.domain.core.provider.offering.ServiceOffering) {
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxWidth()
     ) {
         offering.supportedCapabilities.forEach { capability ->
             Surface(
@@ -1089,6 +1139,7 @@ private fun ModelCapabilityChips(offering: com.example.domain.core.provider.offe
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun WizardConfigForm(
     preset: ProviderPreset,
@@ -1212,9 +1263,9 @@ private fun WizardConfigForm(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.horizontalScroll(rememberScrollState())
+                modifier = Modifier.fillMaxWidth()
             ) {
                 preset.suggestedModels.forEach { model ->
                     Surface(

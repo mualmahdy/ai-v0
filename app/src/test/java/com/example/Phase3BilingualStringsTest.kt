@@ -140,6 +140,13 @@ class Phase3BilingualStringsTest {
         // Shell chrome affordances (Step 2 components).
         "bottom_nav_hide", "bottom_nav_recall",
         "sidebar_collapse", "sidebar_expand", "sidebar_compact_presentation",
+        // PHASE 4 RESPONSIVE WORKSPACE: the drawer / overlay / hidden
+        // affordances (the same shell-chrome family — bilingual parity is
+        // part of the wave's contract).
+        "sidebar_hide",
+        "sidebar_drawer_open", "sidebar_drawer_close", "sidebar_drawer_dock",
+        "secondary_panel_open", "secondary_panel_hide",
+        "secondary_panel_overlay_close", "overlay_scrim_close",
         // Secondary panel.
         "secondary_panel_workspace", "secondary_panel_project", "secondary_panel_no_project",
         "secondary_panel_current_screen", "secondary_panel_context_section",

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +44,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.application.execution.ExecutionInspectionService
@@ -157,7 +159,7 @@ fun ExecutionDetailScreen(
                             fontFamily = FontFamily.Monospace,
                             modifier = Modifier
                                 .testTag("artifact_preview_text")
-                                .height(320.dp)
+                                .heightIn(min = 160.dp, max = 320.dp)
                                 .verticalScroll(rememberScrollState())
                         )
                     } else {
@@ -210,9 +212,11 @@ private fun IdentityCard(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = snap.task.goal.ifBlank { snap.task.rawPrompt }.take(120),
+                text = snap.task.goal.ifBlank { snap.task.rawPrompt },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -404,10 +408,11 @@ private fun StepsCard(snap: ExecutionInspectionService.ExecutionDetailSnapshot) 
                         )
                         step.outputSummary?.let {
                             Text(
-                                text = it.take(160),
+                                text = it,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -502,9 +507,10 @@ private fun ApprovalsCard(snap: ExecutionInspectionService.ExecutionDetailSnapsh
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = approval.prompt.take(140),
+                        text = approval.prompt,
                         style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -623,7 +629,8 @@ private fun ArtifactsCard(
                                 text = artifact.name,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = stringResource(
@@ -689,12 +696,16 @@ private fun KeyValueRow(key: String, value: String) {
             text = "$key:",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(110.dp)
+            modifier = Modifier.weight(0.38f, fill = false),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(0.62f),
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

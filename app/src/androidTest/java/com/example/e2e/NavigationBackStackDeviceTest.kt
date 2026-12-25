@@ -90,6 +90,18 @@ class NavigationBackStackDeviceTest {
         composeRule.waitUntil(timeoutMillis = 60_000) {
             composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
         }
+        // THE LAZY-COMPOSITION SETTLE (the run-51740983929 lesson — the
+        // same class the grid's own JVM suite, MoreGroupsTest, documents):
+        // waitUntil polls WITHOUT idle-syncing, so the dashboard_screen tag
+        // exists the moment the destination composes while the
+        // LazyVerticalGrid's entry cards compose one frame later, at the
+        // first layout pass. Probing for the cards in that gap races the
+        // grid's lazy composition: the swipe loop starts on an empty tree,
+        // and by the time the grid settles the first swipe has already
+        // scrolled the top-group cards ABOVE the viewport — unreachable by
+        // any further upward swipes. Settle the frame first, THEN probe:
+        // the top-group cards are always inside the FIRST lazy viewport.
+        composeRule.waitForIdle()
         var swipes = 0
         while (swipes < 12 &&
             composeRule.onAllNodesWithTag(entryTag).fetchSemanticsNodes().isEmpty()

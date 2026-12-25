@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -427,6 +429,7 @@ private fun RenderTimelineEntry(
 }
 
 /** One USER message bubble + its real actions (Copy, Edit — §10). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UserMessage(
     entry: ChatEntry.User,
@@ -509,7 +512,12 @@ private fun UserMessage(
                 }
             }
         }
-        Row {
+        // F-13 (responsive): the action row flows — actions wrap onto a
+        // second line instead of starving on narrow panes.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(top = 2.dp)
+        ) {
             MessageAction(
                 label = stringResource(R.string.chat_tl_action_copy),
                 icon = Icons.Default.ContentCopy,
@@ -537,6 +545,7 @@ private fun UserMessage(
  * footer (the collapsed lifecycle — tokens/duration/events), collapsible
  * sources (§15), and its real actions (Copy / Regenerate / Retry — §10).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssistantMessage(
     entry: ChatEntry.Assistant,
@@ -566,20 +575,29 @@ private fun AssistantMessage(
                 Text(
                     // PHASE 3 (Wave 2): blank name ⇒ the localized default
                     // assistant name; real names stay as data.
+                    // F-04 (responsive): the name is the flexible one — the
+                    // trailing status pill is reserved first, then the name
+                    // ellipsizes into whatever remains.
                     text = entry.agentName.ifBlank {
                         stringResource(R.string.chat_vm_default_agent)
                     },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (failed) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (entry.agentRole.isNotBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = entry.agentRole,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -653,7 +671,12 @@ private fun AssistantMessage(
             )
 
             // ---- Message actions (§10): real callbacks only ----
-            Row(modifier = Modifier.padding(top = 2.dp)) {
+            // F-13 (responsive): the action row flows — actions wrap onto
+            // further lines instead of starving on narrow panes.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 2.dp)
+            ) {
                 MessageAction(
                     label = stringResource(R.string.chat_tl_action_copy),
                     icon = Icons.Default.ContentCopy,
@@ -883,11 +906,16 @@ private fun CapabilityResultMessage(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
+                    // F-05 (responsive): the kind label yields to the status
+                    // pill — it ellipsizes instead of pushing the pill out.
                     text = capabilityKindLabel(entry.kind),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (failed) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 when {
@@ -1006,6 +1034,8 @@ private fun ApprovalBlockMessage(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
+                    // F-06 (responsive): the state label yields to the risk
+                    // pill — it ellipsizes instead of pushing the pill out.
                     text = when (entry.state) {
                         ApprovalBlockState.PENDING -> stringResource(R.string.chat_tl_approval_state_pending)
                         ApprovalBlockState.APPROVED -> stringResource(R.string.chat_tl_approval_state_approved)
@@ -1018,7 +1048,10 @@ private fun ApprovalBlockMessage(
                         ApprovalBlockState.REJECTED -> MaterialTheme.colorScheme.error
                         ApprovalBlockState.PENDING -> MaterialTheme.colorScheme.tertiary
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
+                    },
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 StatusPill(text = stringResource(R.string.chat_tl_risk_level, entry.riskLevel), color = MaterialTheme.colorScheme.tertiary)
@@ -1255,6 +1288,7 @@ fun ExecutionLifecycleView(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                     }

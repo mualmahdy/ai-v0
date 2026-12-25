@@ -2,6 +2,8 @@ package com.example.presentation.ui.screens.studio
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.presentation.state.ChatArtifactRef
@@ -71,6 +74,7 @@ import com.example.presentation.state.isTextuallyPreviewable
  * artifact renders as selectable monospace. The preview cap lives in the
  * ViewModel (a visible truncation notice, never a silent cut).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SmartArtifactCanvas(
     artifact: ChatArtifactRef?,
@@ -127,73 +131,86 @@ internal fun SmartArtifactCanvas(
                 )
             } else {
                 // ---- The canvas header: identity + the three actions ----
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (selected.type.equals("FOLDER", ignoreCase = true)) {
-                            Icons.Default.Folder
-                        } else {
-                            Icons.AutoMirrored.Filled.InsertDriveFile
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = selected.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                // F-03 (responsive): two-line header — the identity Row keeps
+                // its weight(1f) name column, and the SIX 48dp actions flow
+                // onto their own row so they never starve the name at pane
+                // widths. All artifact_* testTags are unchanged.
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (selected.type.equals("FOLDER", ignoreCase = true)) {
+                                Icons.Default.Folder
+                            } else {
+                                Icons.AutoMirrored.Filled.InsertDriveFile
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Text(
-                            text = "${selected.mimeType} • ${displayFileSize(selected.sizeBytes)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selected.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${selected.mimeType} • ${displayFileSize(selected.sizeBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
-                    IconButton(
-                        onClick = { content?.let { clipboard.setText(AnnotatedString(it)) } },
-                        enabled = !content.isNullOrEmpty(),
-                        modifier = Modifier.testTag("artifact_copy")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(top = 4.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.chat_artifact_copy_content_cd))
-                    }
-                    IconButton(
-                        onClick = onEdit,
-                        modifier = Modifier.testTag("artifact_request_edit")
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.chat_artifact_request_edit_cd))
-                    }
-                    // CLOSURE §8 (version lifecycle): the versions surface —
-                    // history + rollback for THIS artifact.
-                    IconButton(
-                        onClick = { versionsOpen = true },
-                        modifier = Modifier.testTag("artifact_versions")
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = stringResource(R.string.chat_artifact_versions_cd))
-                    }
-                    // FIW Stage 1: the export cycle — a REAL save-to-device
-                    // through SAF (byte-exact, works for binary artifacts too).
-                    IconButton(
-                        onClick = onExport,
-                        modifier = Modifier.testTag("artifact_export")
-                    ) {
-                        Icon(Icons.Default.SaveAlt, contentDescription = stringResource(R.string.chat_artifact_export_cd))
-                    }
-                    // FIW Stage 1: the share cycle — a REAL file stream through
-                    // the FileProvider (never a text-only fake for binaries).
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.testTag("artifact_share")
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = stringResource(R.string.chat_artifact_share_cd))
-                    }
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("artifact_close")
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chat_artifact_close_cd))
+                        IconButton(
+                            onClick = { content?.let { clipboard.setText(AnnotatedString(it)) } },
+                            enabled = !content.isNullOrEmpty(),
+                            modifier = Modifier.testTag("artifact_copy")
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.chat_artifact_copy_content_cd))
+                        }
+                        IconButton(
+                            onClick = onEdit,
+                            modifier = Modifier.testTag("artifact_request_edit")
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.chat_artifact_request_edit_cd))
+                        }
+                        // CLOSURE §8 (version lifecycle): the versions surface —
+                        // history + rollback for THIS artifact.
+                        IconButton(
+                            onClick = { versionsOpen = true },
+                            modifier = Modifier.testTag("artifact_versions")
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = stringResource(R.string.chat_artifact_versions_cd))
+                        }
+                        // FIW Stage 1: the export cycle — a REAL save-to-device
+                        // through SAF (byte-exact, works for binary artifacts too).
+                        IconButton(
+                            onClick = onExport,
+                            modifier = Modifier.testTag("artifact_export")
+                        ) {
+                            Icon(Icons.Default.SaveAlt, contentDescription = stringResource(R.string.chat_artifact_export_cd))
+                        }
+                        // FIW Stage 1: the share cycle — a REAL file stream through
+                        // the FileProvider (never a text-only fake for binaries).
+                        IconButton(
+                            onClick = onShare,
+                            modifier = Modifier.testTag("artifact_share")
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = stringResource(R.string.chat_artifact_share_cd))
+                        }
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("artifact_close")
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.chat_artifact_close_cd))
+                        }
                     }
                 }
 
@@ -428,13 +445,15 @@ internal fun ArtifactCard(
                     text = artifact.name,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "${artifact.mimeType} • ${displayFileSize(artifact.sizeBytes)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Text(

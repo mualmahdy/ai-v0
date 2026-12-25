@@ -2,6 +2,7 @@ package com.example.presentation.ui.screens.tasks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.agent.AgentRole
@@ -92,6 +94,7 @@ private data class BuilderStep(
     val dependencies: Set<String>
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TasksScreen(
     // ADR-6 slice 7: the AGENT CATALOG composes on the agents feature VM
@@ -218,7 +221,10 @@ fun TasksScreen(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         ExecutionMode.entries.forEach { mode ->
                             FilterChip(
                                 selected = mode == executionMode,
@@ -431,6 +437,7 @@ fun TasksScreen(
 // Step editor
 // ---------------------------------------------------------------------------
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun StepEditorCard(
     index: Int,
@@ -472,7 +479,7 @@ private fun StepEditorCard(
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = onMoveUp, enabled = !isFirst, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onMoveUp, enabled = !isFirst) {
                     Icon(
                         Icons.Default.ArrowUpward,
                         contentDescription = stringResource(R.string.tasks_move_up_cd),
@@ -480,7 +487,7 @@ private fun StepEditorCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onMoveDown, enabled = !isLast, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = onMoveDown, enabled = !isLast) {
                     Icon(
                         Icons.Default.ArrowDownward,
                         contentDescription = stringResource(R.string.tasks_move_down_cd),
@@ -488,7 +495,7 @@ private fun StepEditorCard(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onRemove, modifier = Modifier.size(28.dp).testTag("btn_remove_step_${step.id}")) {
+                IconButton(onClick = onRemove, modifier = Modifier.testTag("btn_remove_step_${step.id}")) {
                     Icon(
                         Icons.Default.Remove,
                         contentDescription = stringResource(R.string.tasks_remove_step_cd),
@@ -614,8 +621,11 @@ private fun StepEditorCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    candidates.take(4).forEach { candidate ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    candidates.forEach { candidate ->
                         FilterChip(
                             selected = candidate.id in step.dependencies,
                             onClick = { onToggleDependency(candidate.id) },
@@ -683,7 +693,8 @@ private fun WorkflowReportCard(report: com.example.domain.core.workflow.Workflow
                     Text(
                         text = stringResource(R.string.tasks_report_goal, report.goal),
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         // (TL-05) the duration and the token count render
@@ -809,7 +820,8 @@ private fun WorkflowLibraryCard(
                                         text = def.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         // (TL-05) the counts render locale digits
@@ -827,7 +839,7 @@ private fun WorkflowLibraryCard(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(onClick = { onLoad(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { onLoad(def.workflowId.value) }) {
                                     Icon(
                                         Icons.Default.AccountTree,
                                         contentDescription = stringResource(R.string.tasks_lib_edit_cd),
@@ -835,7 +847,7 @@ private fun WorkflowLibraryCard(
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                IconButton(onClick = { onRun(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { onRun(def.workflowId.value) }) {
                                     Icon(
                                         Icons.Default.PlayArrow,
                                         contentDescription = stringResource(R.string.tasks_lib_run_cd),
@@ -843,7 +855,7 @@ private fun WorkflowLibraryCard(
                                         tint = MaterialTheme.colorScheme.tertiary
                                     )
                                 }
-                                IconButton(onClick = { onClone(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { onClone(def.workflowId.value) }) {
                                     Icon(
                                         Icons.Default.Add,
                                         contentDescription = stringResource(R.string.tasks_lib_clone_cd),
@@ -851,7 +863,7 @@ private fun WorkflowLibraryCard(
                                         tint = MaterialTheme.colorScheme.secondary
                                     )
                                 }
-                                IconButton(onClick = { onDelete(def.workflowId.value) }, modifier = Modifier.size(30.dp)) {
+                                IconButton(onClick = { onDelete(def.workflowId.value) }) {
                                     Icon(
                                         Icons.Default.Delete,
                                         contentDescription = stringResource(R.string.tasks_lib_delete_cd),
@@ -916,7 +928,8 @@ private fun ResumableWorkflowsCard(
                             text = wf.plan.goal.ifBlank { wf.workflowId.value },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = stringResource(
@@ -1009,7 +1022,8 @@ private fun TaskBoardCard(
                             text = row.title.ifBlank { row.id },
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = taskRowSubline(row),
@@ -1020,7 +1034,7 @@ private fun TaskBoardCard(
                     if (onOpenExecutionDetail != null) {
                         IconButton(
                             onClick = { onOpenExecutionDetail(row.id) },
-                            modifier = Modifier.size(28.dp).testTag("btn_open_execution_detail_${row.id}")
+                            modifier = Modifier.testTag("btn_open_execution_detail_${row.id}")
                         ) {
                             Icon(
                                 Icons.Default.Timeline,

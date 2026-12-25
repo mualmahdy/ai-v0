@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.resource.ResourceLifecycleState
@@ -941,7 +942,9 @@ fun ChatWorkspace(
                     onValueChange = { if (it.length <= 80) draftTitle = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.chat_ws_rename_session_label)) },
-                    modifier = Modifier.testTag("rename_session_field")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_session_field")
                 )
             },
             confirmButton = {
@@ -1235,62 +1238,73 @@ private fun SessionRow(
             .fillMaxWidth()
             .testTag("session_item_${session.id.value}")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(10.dp)
-        ) {
-            Icon(
-                if (session.mode == com.example.domain.core.session.ChatMode.QUICK_CHAT) {
-                    Icons.Default.PlayArrow
-                } else {
-                    Icons.Default.Psychology
-                },
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = session.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Text(
-                    text = stringResource(
-                        R.string.chat_ws_session_stats,
-                        session.turnCount,
-                        session.totalTokensConsumed,
-                        timeFormat.format(Date(session.lastActiveAtEpochMs))
-                    ) + (session.modelDisplayName?.let { " • $it" } ?: ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onRename, modifier = Modifier.testTag("btn_rename_session_${session.id.value}")) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    Icons.Default.Edit,
-                    contentDescription = stringResource(R.string.chat_ws_rename_session_cd, session.title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (session.mode == com.example.domain.core.session.ChatMode.QUICK_CHAT) {
+                        Icons.Default.PlayArrow
+                    } else {
+                        Icons.Default.Psychology
+                    },
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
                 )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = session.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.chat_ws_session_stats,
+                            session.turnCount,
+                            session.totalTokensConsumed,
+                            timeFormat.format(Date(session.lastActiveAtEpochMs))
+                        ) + (session.modelDisplayName?.let { " • $it" } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            IconButton(onClick = onExport, modifier = Modifier.testTag("btn_export_session_${session.id.value}")) {
-                Icon(
-                    Icons.Default.Share,
-                    contentDescription = stringResource(R.string.chat_ws_export_session_cd, session.title),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Default.DeleteSweep,
-                    contentDescription = stringResource(R.string.chat_ws_delete_session_cd, session.title),
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(18.dp)
-                )
+            // F-02 (responsive): the three 48dp actions live on a second row so
+            // the title/stats column is never starved by unweighted buttons.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                IconButton(onClick = onRename, modifier = Modifier.testTag("btn_rename_session_${session.id.value}")) {
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.chat_ws_rename_session_cd, session.title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onExport, modifier = Modifier.testTag("btn_export_session_${session.id.value}")) {
+                    Icon(
+                        Icons.Default.Share,
+                        contentDescription = stringResource(R.string.chat_ws_export_session_cd, session.title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                // F-20 (test coverage): the delete action now carries the
+                // btn_delete_session_${id} tag like its siblings.
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("btn_delete_session_${session.id.value}")) {
+                    Icon(
+                        Icons.Default.DeleteSweep,
+                        contentDescription = stringResource(R.string.chat_ws_delete_session_cd, session.title),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
@@ -1401,16 +1415,22 @@ private fun ChatContextPane(
 @Composable
 private fun ContextRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        // F-01 (responsive): the label keeps its natural width; the VALUE is
+        // the flexible one so a long value wraps/ellipsizes instead of
+        // pushing the label out of the pane.
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f, fill = false),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

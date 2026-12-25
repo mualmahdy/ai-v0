@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.core.rag.KnowledgePersistenceState
 import com.example.presentation.ui.components.BusyIndicator
@@ -269,9 +270,9 @@ private fun KnowledgeBaseTab(
                                 text = stringResource(R.string.know_context_title),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
-                            Spacer(modifier = Modifier.weight(1f))
                             StatusBadge(
                                 text = stringResource(
                                     R.string.know_context_chunks,
@@ -322,6 +323,7 @@ private fun KnowledgeBaseTab(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -383,7 +385,8 @@ private fun KnowledgeBaseTab(
                                 text = doc.title,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = stringResource(R.string.know_doc_meta, doc.totalChunks, doc.mimeType),
@@ -640,7 +643,8 @@ private fun MemoryTab(
                         Text(
                             text = memory.content,
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

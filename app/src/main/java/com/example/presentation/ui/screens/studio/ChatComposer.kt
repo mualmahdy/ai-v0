@@ -2,6 +2,7 @@ package com.example.presentation.ui.screens.studio
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -314,139 +315,150 @@ fun ChatComposer(
                 }
             }
             // ---- §7 + UNIFICATION: the INPUT ROW — [+] hub | field | voice | send ----
-            Row(verticalAlignment = Alignment.Bottom) {
-                // The [+] capability-hub entry (UNIFICATION HOTFIX): one door
-                // for attachments AND every conversation capability, always
-                // tappable — the hub's own rows carry the honest per-row
-                // availability + reasons (the previously gated + ALSO
-                // duplicated the hub above the field; one entry now).
-                val quickAttachDescription = stringResource(R.string.chat_composer_capabilities_cd)
-                Surface(
-                    onClick = onQuickAttach,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .semantics { contentDescription = quickAttachDescription }
-                        .testTag("btn_quick_attach")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    placeholder = { Text(stringResource(R.string.chat_composer_message_hint)) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 56.dp)
-                        .heightIn(max = 168.dp)
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && event.isCtrlPressed) {
-                                if (value.isNotBlank() && !isExecuting) onSend()
-                                true
-                            } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && isExecuting) {
-                                onCancel()
-                                true
-                            } else {
-                                false
-                            }
+            // F-09 (responsive): the input row measures its available width —
+            // below 360dp the non-functional mic placeholder (and its spacer)
+            // is dropped so the FIELD keeps usable width on narrow panes; at
+            // 360dp and above the honest "unavailable" placeholder stays.
+            BoxWithConstraints {
+                val voicePlaceholderVisible = maxWidth >= 360.dp
+                Row(verticalAlignment = Alignment.Bottom) {
+                    // The [+] capability-hub entry (UNIFICATION HOTFIX): one door
+                    // for attachments AND every conversation capability, always
+                    // tappable — the hub's own rows carry the honest per-row
+                    // availability + reasons (the previously gated + ALSO
+                    // duplicated the hub above the field; one entry now).
+                    val quickAttachDescription = stringResource(R.string.chat_composer_capabilities_cd)
+                    Surface(
+                        onClick = onQuickAttach,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = quickAttachDescription }
+                            .testTag("btn_quick_attach")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        .testTag("prompt_text_field"),
-                    shape = RoundedCornerShape(16.dp),
-                    maxLines = 5,
-                    trailingIcon = if (value.isNotEmpty() && !isExecuting) {
-                        {
-                            androidx.compose.material3.IconButton(
-                                onClick = onClearDraft,
-                                modifier = Modifier.testTag("btn_clear_draft")
-                            ) {
+                    }
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        placeholder = { Text(stringResource(R.string.chat_composer_message_hint)) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 56.dp)
+                            .heightIn(max = 168.dp)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Enter && event.isCtrlPressed) {
+                                    if (value.isNotBlank() && !isExecuting) onSend()
+                                    true
+                                } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape && isExecuting) {
+                                    onCancel()
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .testTag("prompt_text_field"),
+                        shape = RoundedCornerShape(16.dp),
+                        maxLines = 5,
+                        trailingIcon = if (value.isNotEmpty() && !isExecuting) {
+                            {
+                                androidx.compose.material3.IconButton(
+                                    onClick = onClearDraft,
+                                    modifier = Modifier.testTag("btn_clear_draft")
+                                ) {
+                                    Icon(
+                                        Icons.Default.DeleteSweep,
+                                        contentDescription = stringResource(R.string.chat_composer_clear_draft_cd),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    // ---- §3/§7: the VOICE placeholder — speech has no runtime
+                    // execution path in this version, so the mic stays VISIBLE
+                    // (reduced opacity, NO click action) with the honest reason
+                    // in its accessibility label. UNAVAILABLE ≠ HIDDEN. (It is
+                    // non-interactive by design — no touch target is required,
+                    // and the semantics node stays discoverable.)
+                    // F-09 (responsive): composed ONLY when the row has width
+                    // to spare (≥ 360dp) — on narrower panes the field wins.
+                    if (voicePlaceholderVisible) {
+                        val voiceUnavailableDescription = stringResource(R.string.chat_composer_voice_unavailable_cd)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .semantics {
+                                    contentDescription = voiceUnavailableDescription
+                                }
+                                .testTag("voice_input_placeholder")
+                        ) {
+                            Icon(
+                                Icons.Default.Mic,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+
+                    // FUNCTIONAL CLOSURE (§15): attachment-ONLY sends are refused —
+                    // Vision is not operational, so "chips without a question" is
+                    // a meaningless request. The send button requires TEXT; the
+                    // ViewModel enforces the same rule (defense in depth).
+                    val canSend = value.isNotBlank() && !isExecuting
+                    if (isExecuting) {
+                        Surface(
+                            onClick = onCancel,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("cancel_execution_button")
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    Icons.Default.DeleteSweep,
-                                    contentDescription = stringResource(R.string.chat_composer_clear_draft_cd),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.chat_composer_stop_execution_cd),
+                                    tint = MaterialTheme.colorScheme.error
                                 )
                             }
                         }
                     } else {
-                        null
-                    }
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // ---- §3/§7: the VOICE placeholder — speech has no runtime
-                // execution path in this version, so the mic stays VISIBLE
-                // (reduced opacity, NO click action) with the honest reason
-                // in its accessibility label. UNAVAILABLE ≠ HIDDEN. (It is
-                // non-interactive by design — no touch target is required,
-                // and the semantics node stays discoverable.)
-                val voiceUnavailableDescription = stringResource(R.string.chat_composer_voice_unavailable_cd)
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .semantics {
-                            contentDescription = voiceUnavailableDescription
-                        }
-                        .testTag("voice_input_placeholder")
-                ) {
-                    Icon(
-                        Icons.Default.Mic,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-
-                // FUNCTIONAL CLOSURE (§15): attachment-ONLY sends are refused —
-                // Vision is not operational, so "chips without a question" is
-                // a meaningless request. The send button requires TEXT; the
-                // ViewModel enforces the same rule (defense in depth).
-                val canSend = value.isNotBlank() && !isExecuting
-                if (isExecuting) {
-                    Surface(
-                        onClick = onCancel,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("cancel_execution_button")
-                    ) {
-                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.chat_composer_stop_execution_cd),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                } else {
-                    Surface(
-                        onClick = { if (canSend) onSend() },
-                        shape = CircleShape,
-                        color = if (canSend) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("execute_prompt_button")
-                    ) {
-                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = stringResource(R.string.chat_composer_send_cd),
-                                tint = if (canSend) MaterialTheme.colorScheme.onPrimary
-                                else MaterialTheme.colorScheme.outline
-                            )
+                        Surface(
+                            onClick = { if (canSend) onSend() },
+                            shape = CircleShape,
+                            color = if (canSend) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("execute_prompt_button")
+                        ) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = stringResource(R.string.chat_composer_send_cd),
+                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary
+                                    else MaterialTheme.colorScheme.outline
+                                )
+                            }
                         }
                     }
                 }

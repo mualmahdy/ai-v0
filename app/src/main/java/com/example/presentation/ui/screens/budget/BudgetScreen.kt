@@ -2,8 +2,11 @@ package com.example.presentation.ui.screens.budget
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,6 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.presentation.ui.format.uiString
 import com.example.R
@@ -441,25 +446,33 @@ private fun AuthorityCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Narrow layouts: the four equation stats reflow into a 2x2
+                    // grid so each money value keeps >= 2x width at any size.
+                    val statLimit: @Composable RowScope.() -> Unit = {
                         BalanceStat(
                             icon = Icons.Default.Savings,
                             label = stringResource(R.string.budget_stat_limit),
                             value = displayMicroCurrency(balance?.limitMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    val statPosted: @Composable RowScope.() -> Unit = {
                         BalanceStat(
                             icon = Icons.Default.Payments,
                             label = stringResource(R.string.budget_stat_posted),
                             value = displayMicroCurrency(balance?.postedEffectsMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    val statHolds: @Composable RowScope.() -> Unit = {
                         BalanceStat(
                             icon = Icons.Default.LockClock,
                             label = stringResource(R.string.budget_stat_holds),
                             value = displayMicroCurrency(balance?.activeHoldRemainingMicroUnits, policy?.currency ?: "USD"),
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                    val statAvailable: @Composable RowScope.() -> Unit = {
                         BalanceStat(
                             icon = Icons.Default.CheckCircle,
                             label = stringResource(R.string.budget_stat_available),
@@ -467,6 +480,27 @@ private fun AuthorityCard(
                             modifier = Modifier.weight(1f),
                             highlight = true
                         )
+                    }
+                    BoxWithConstraints {
+                        if (maxWidth < 480.dp) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    statLimit()
+                                    statPosted()
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    statHolds()
+                                    statAvailable()
+                                }
+                            }
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                statLimit()
+                                statPosted()
+                                statHolds()
+                                statAvailable()
+                            }
+                        }
                     }
                     Text(
                         text = stringResource(R.string.budget_authority_overage, policy?.overagePolicy ?: "—"),
@@ -521,6 +555,7 @@ private fun AuthorityCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun BudgetEditorCard(
     state: com.example.presentation.viewmodel.BudgetViewModel.BudgetUiState,
@@ -580,7 +615,7 @@ private fun BudgetEditorCard(
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     com.example.application.budget.BudgetLedgerService.OVERAGE_HARD_LIMIT to stringResource(R.string.budget_overage_hard),
                     com.example.application.budget.BudgetLedgerService.OVERAGE_SOFT_LIMIT to stringResource(R.string.budget_overage_soft),
@@ -741,7 +776,9 @@ private fun PricingManagementCard(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Narrow layouts: the two prices pair up and the currency code
+            // drops to its own full-width line.
+            val inputPriceField: @Composable RowScope.() -> Unit = {
                 OutlinedTextField(
                     value = inputPriceInput,
                     onValueChange = { inputPriceInput = it },
@@ -751,6 +788,8 @@ private fun PricingManagementCard(
                         .weight(1f)
                         .testTag("pricing_form_input_price")
                 )
+            }
+            val outputPriceField: @Composable RowScope.() -> Unit = {
                 OutlinedTextField(
                     value = outputPriceInput,
                     onValueChange = { outputPriceInput = it },
@@ -760,15 +799,40 @@ private fun PricingManagementCard(
                         .weight(1f)
                         .testTag("pricing_form_output_price")
                 )
-                OutlinedTextField(
-                    value = currencyInput,
-                    onValueChange = { currencyInput = it },
-                    label = { Text(stringResource(R.string.budget_currency_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .width(88.dp)
-                        .testTag("pricing_form_currency")
-                )
+            }
+            BoxWithConstraints {
+                if (maxWidth < 460.dp) {
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            inputPriceField()
+                            outputPriceField()
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = currencyInput,
+                            onValueChange = { currencyInput = it },
+                            label = { Text(stringResource(R.string.budget_currency_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pricing_form_currency")
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        inputPriceField()
+                        outputPriceField()
+                        OutlinedTextField(
+                            value = currencyInput,
+                            onValueChange = { currencyInput = it },
+                            label = { Text(stringResource(R.string.budget_currency_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .width(88.dp)
+                                .testTag("pricing_form_currency")
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             OutlinedTextField(
@@ -906,7 +970,11 @@ private fun PricingEntryCard(entry: com.example.domain.core.budget.PricingEntry)
                         stringResource(R.string.budget_pricing_user_config_badge)
                     } else entry.provenance,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 96.dp)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
             }
         }
@@ -959,7 +1027,9 @@ private fun FxManagementCard(
                 modifier = Modifier.testTag("fx_form_honesty_note")
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Narrow layouts: from/to pair up and the rate takes its own
+            // full-width line.
+            val fxFromField: @Composable RowScope.() -> Unit = {
                 OutlinedTextField(
                     value = fromInput,
                     onValueChange = { fromInput = it },
@@ -969,6 +1039,8 @@ private fun FxManagementCard(
                         .weight(1f)
                         .testTag("fx_form_from")
                 )
+            }
+            val fxToField: @Composable RowScope.() -> Unit = {
                 OutlinedTextField(
                     value = toInput,
                     onValueChange = { toInput = it },
@@ -978,15 +1050,40 @@ private fun FxManagementCard(
                         .weight(1f)
                         .testTag("fx_form_to")
                 )
-                OutlinedTextField(
-                    value = rateInput,
-                    onValueChange = { rateInput = it },
-                    label = { Text(stringResource(R.string.budget_fx_rate_label)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("fx_form_rate")
-                )
+            }
+            BoxWithConstraints {
+                if (maxWidth < 460.dp) {
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            fxFromField()
+                            fxToField()
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text(stringResource(R.string.budget_fx_rate_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("fx_form_rate")
+                        )
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        fxFromField()
+                        fxToField()
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text(stringResource(R.string.budget_fx_rate_label)) },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("fx_form_rate")
+                        )
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1138,7 +1235,10 @@ private fun FxRuleCard(rule: com.example.application.budget.FxRuleManagementServ
                         com.example.application.budget.FxRuleManagementService.RuleApplicability.EXPIRED -> stringResource(R.string.budget_fx_applicability_expired)
                     },
                     style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
+                        .widthIn(max = 96.dp)
                         .padding(horizontal = 6.dp, vertical = 1.dp)
                         .testTag("fx_rule_applicability")
                 )
@@ -1244,25 +1344,33 @@ private fun PeriodBalanceCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Narrow layouts: the four equation stats reflow into a 2x2 grid
+            // so each money value keeps >= 2x width at any size.
+            val statLimit: @Composable RowScope.() -> Unit = {
                 BalanceStat(
                     icon = Icons.Default.Savings,
                     label = stringResource(R.string.budget_stat_limit),
                     value = displayMicroCurrency(row.limitMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
+            }
+            val statPosted: @Composable RowScope.() -> Unit = {
                 BalanceStat(
                     icon = Icons.Default.Payments,
                     label = stringResource(R.string.budget_stat_posted),
                     value = displayMicroCurrency(row.postedEffectsMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
+            }
+            val statHolds: @Composable RowScope.() -> Unit = {
                 BalanceStat(
                     icon = Icons.Default.LockClock,
                     label = stringResource(R.string.budget_stat_holds),
                     value = displayMicroCurrency(row.remainingHoldMicroUnits, stringResource(R.string.budget_micro_unit)),
                     modifier = Modifier.weight(1f)
                 )
+            }
+            val statAvailable: @Composable RowScope.() -> Unit = {
                 BalanceStat(
                     icon = Icons.Default.CheckCircle,
                     label = stringResource(R.string.budget_stat_available),
@@ -1270,6 +1378,27 @@ private fun PeriodBalanceCard(
                     modifier = Modifier.weight(1f),
                     highlight = true
                 )
+            }
+            BoxWithConstraints {
+                if (maxWidth < 480.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            statLimit()
+                            statPosted()
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            statHolds()
+                            statAvailable()
+                        }
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        statLimit()
+                        statPosted()
+                        statHolds()
+                        statAvailable()
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(8.dp))
             UtilizationLine(
@@ -1368,7 +1497,9 @@ private fun BalanceStat(
                 text = value,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = label,
@@ -1414,7 +1545,10 @@ private fun LedgerEntryRow(entry: com.example.infrastructure.persistence.entitie
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = if (entry.availableEffectMicroUnits >= 0) MaterialTheme.colorScheme.onSurface
-            else MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.error,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(min = 72.dp)
         )
     }
 }
@@ -1455,7 +1589,8 @@ private fun HoldRow(hold: com.example.infrastructure.persistence.entities.Budget
                     text = hold.reason ?: stringResource(R.string.budget_hold_default_reason, hold.holdId.takeLast(8)),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = buildString {
@@ -1470,7 +1605,9 @@ private fun HoldRow(hold: com.example.infrastructure.persistence.entities.Budget
                 Text(
                     text = displayMicroCurrency(hold.holdAmountMicroUnits, hold.currency),
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -1676,7 +1813,9 @@ private fun EntitlementRegistrationCard(
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Narrow layouts: the two dropdown buttons stack vertically so
+            // neither is crushed (their internal buttons stay untouched).
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 EntitlementTypeDropdown(
                     selected = typeInput,
                     onSelect = { typeInput = it }
@@ -1888,7 +2027,8 @@ private fun EntitlementCard(
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.core.resource.ResourceLifecycleState
@@ -151,7 +152,7 @@ fun WorkspaceExplorerScreen(
             count = llmResources.size,
             countLabel = stringResource(R.string.exp_model_count),
             subtitle = if (llmResources.isEmpty()) stringResource(R.string.exp_models_empty)
-            else llmResources.joinToString(", ") { it.metadata["displayName"] ?: it.metadata["offeringId"] ?: it.resourceId.value }.take(80),
+            else llmResources.joinToString(", ") { it.metadata["displayName"] ?: it.metadata["offeringId"] ?: it.resourceId.value },
             route = WorkspaceRoutes.PROVIDERS,
             onNavigate = onNavigate,
             testTag = "explorer_models"
@@ -296,7 +297,8 @@ private fun ExplorerRow(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

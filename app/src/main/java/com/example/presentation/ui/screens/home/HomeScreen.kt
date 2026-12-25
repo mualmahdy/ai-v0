@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.core.session.ConversationSession
 import com.example.presentation.ui.navigation.WorkspaceRoutes
@@ -120,10 +121,15 @@ fun HomeScreen(
                         modifier = Modifier.padding(top = 6.dp)
                     )
                     Spacer(modifier = Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Button(
                             onClick = onNewSession,
-                            modifier = Modifier.testTag("btn_home_new_session")
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("btn_home_new_session")
                         ) {
                             Icon(Icons.Default.AddComment, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -132,7 +138,9 @@ fun HomeScreen(
                         if (recentSessions.isNotEmpty()) {
                             OutlinedButton(
                                 onClick = { recentSessions.first().id.value.let(onOpenSession) },
-                                modifier = Modifier.testTag("btn_home_resume_last")
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("btn_home_resume_last")
                             ) {
                                 Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -175,14 +183,19 @@ fun HomeScreen(
                             text = currentProjectName
                                 ?: stringResource(com.example.R.string.home_no_project),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     TextButton(
                         onClick = { onNavigate(WorkspaceRoutes.PROJECTS) },
                         modifier = Modifier.testTag("btn_home_projects")
                     ) {
-                        Text(stringResource(com.example.R.string.home_projects_cta))
+                        Text(
+                            stringResource(com.example.R.string.home_projects_cta),
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -255,7 +268,8 @@ fun HomeScreen(
                                 text = session.title,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = stringResource(com.example.R.string.home_turns_count, session.turnCount) +

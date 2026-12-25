@@ -20,6 +20,7 @@ import com.example.domain.core.ui.NavigationSettings
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.AfterClass
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -295,7 +296,7 @@ class NavigationModesWideDeviceTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun modesD8_adaptiveAtWideWidth_rendersRailAndOptionalPanel_perPreference() {
+    fun modesD8_adaptiveAtWideWidth_rendersSidebarPerStoredPreference_andOptionalPanel() {
         awaitShellBoot()
         assertTrue(
             "this class requires the expanded width class (≥840dp) for the adaptive panel, got ${actualWidthDp()}",
@@ -308,8 +309,60 @@ class NavigationModesWideDeviceTest {
         assertTagAbsent("secondary_panel")
         toggleSwitchRow("switch_secondary_enabled")
         awaitTag("secondary_panel")
-        // The adaptive side presentation is the ICON-ONLY rail — the A2
-        // contract on a real Activity: the expand control is DISABLED.
-        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsNotEnabled()
+        // PHASE 4 RESPONSIVE (the mission's EXPANDED rule): at ≥840dp the
+        // adaptive side presentation follows the STORED collapse preference
+        // («إظهار Rail أو Sidebar وفق التفضيلات والمساحة») — the default
+        // EXPANDED preference renders the 220dp sidebar form with a LIVE
+        // collapse/expand control (collapsing lands on the real 80dp rail).
+        composeRule.onNodeWithTag("btn_sidebar_collapse").assertIsEnabled()
+        composeRule.onNodeWithTag("btn_sidebar_collapse").performClick()
+        awaitTag("btn_sidebar_expand")
+        composeRule.onNodeWithTag("btn_sidebar_expand").assertIsEnabled()
+        // Expanding restores the sidebar form through the same control.
+        composeRule.onNodeWithTag("btn_sidebar_expand").performClick()
+        awaitTag("btn_sidebar_collapse")
+    }
+
+    // ------------------------------------------------------------------
+    // MODES-D9 — PHASE 4 RESPONSIVE (§2.1): the full HIDE state at a wide
+    // width — zero docked width, the persistent TopBar recall, and the
+    // drawer's dock affordance re-anchoring the bar with the stored
+    // preferences untouched.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun modesD9_wideSidebarFullyHides_zeroDockedWidth_andDocksBackThroughTheDrawer() {
+        awaitShellBoot()
+        assertTrue(
+            "this class requires a width where the docked sidebar exists (≥600dp), got ${actualWidthDp()}",
+            actualWidthDp() >= 600
+        )
+        switchModeViaSettings(NavigationMode.SIDE)
+        awaitTag("main_nav_rail")
+        // THE FULL HIDE: the bar disappears COMPLETELY — no 80dp strip
+        // pretending to be collapsed — and the persistent TopBar recall
+        // (the menu button) appears.
+        composeRule.onNodeWithTag("btn_sidebar_hide").performClick()
+        composeRule.waitUntil(timeoutMillis = 60_000) {
+            composeRule.onAllNodesWithTag("main_nav_rail").fetchSemanticsNodes().isEmpty()
+        }
+        awaitTag("btn_open_nav_drawer")
+
+        // The transient hide NEVER rewrites the stored preferences.
+        val stored = runBlocking {
+            (composeRule.activity.application as AiV0Application)
+                .navigationSettings.loadSettingsOrThrow()
+        }
+        assertFalse("the stored expanded preference must survive the hide", stored.primarySidebarCollapsed)
+
+        // The recall opens the DRAWER; the dock affordance re-anchors the
+        // docked bar (the transient hidden request is released — never a
+        // preference write), and the bar is navigable again.
+        composeRule.onNodeWithTag("btn_open_nav_drawer").performClick()
+        awaitTag("nav_drawer_panel")
+        composeRule.onNodeWithTag("btn_sidebar_dock").performClick()
+        awaitTag("main_nav_rail")
+        composeRule.onNodeWithTag("nav_tab_projects").performClick()
+        awaitTag("projects_screen")
     }
 }

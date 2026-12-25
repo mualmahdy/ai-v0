@@ -7,8 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -320,6 +322,12 @@ class ProviderServiceManagerScreenMatrixTest {
         val providerIds = viewModel.state.value.generalizedProviders.map { it.id }
         assertTrue("the bootstrap must seed providers", providerIds.isNotEmpty())
         providerIds.forEach { id ->
+            // PHASE 4 RESPONSIVE: the taller responsive rows (two-line
+            // resource cards, wrapping chip rows) can push later providers
+            // below the lazy composed window — scroll the LIST to each
+            // row's switch first (lazy composition, the file's idiom).
+            composeTestRule.onNodeWithTag("providers_screen")
+                .performScrollToNode(hasTestTag("switch_provider_$id"))
             composeTestRule.onAllNodesWithTag("switch_provider_$id").assertCountEquals(1)
         }
         // The no-LLM guidance banner composes while no LLM is active (the

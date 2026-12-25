@@ -1,9 +1,11 @@
 package com.example.presentation.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -61,7 +63,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,16 +79,22 @@ import com.example.domain.core.ui.NavigationSettings
 import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.format.uiStringDecoded
 import com.example.presentation.ui.components.DiagnosticBanner
+import com.example.presentation.ui.navigation.PrimaryNavForm
+import com.example.presentation.ui.navigation.ShellGeometry
+import com.example.presentation.ui.navigation.ShellUserRequests
 import com.example.presentation.ui.navigation.WorkspaceNavigationCoordinator
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.ui.navigation.destinationLabelRes
-import com.example.presentation.ui.navigation.navWidthClassForWidthDp
 import com.example.presentation.ui.navigation.resolveShellLayout
 import com.example.presentation.ui.navigation.ShellPresentation
 import com.example.presentation.ui.navigation.topLevelDestinations
 import com.example.presentation.ui.shell.AppBottomNavigationBar
+import com.example.presentation.ui.shell.NavDrawerRecallButton
+import com.example.presentation.ui.shell.PrimaryNavDrawerOverlay
 import com.example.presentation.ui.shell.PrimarySideBar
 import com.example.presentation.ui.shell.SecondaryPanel
+import com.example.presentation.ui.shell.SecondaryPanelOverlay
+import com.example.presentation.ui.shell.SecondaryPanelRecallButton
 import com.example.presentation.ui.screens.activity.UnifiedActivityFeedScreen
 import com.example.presentation.ui.screens.dashboard.DashboardScreen
 import com.example.presentation.ui.screens.home.HomeScreen
@@ -435,10 +442,13 @@ fun MainAppScreen(
     //   - BOTTOM: the shared bottom bar in every width (no side bar).
     //   - SIDE: the collapsible primary side bar (icon-only on compact
     //     widths — D-14's small-screens adaptation) + the optional
-    //     secondary panel from 600dp when enabled.
+    //     secondary panel from 600dp when enabled AND the PHASE 4 space
+    //     rule holds (C = W − P − S ≥ M).
     //   - ADAPTIVE (the default — identical to the pre-Step-2 shell):
     //     bottom bar <600dp, side bar from 600dp, + the optional
-    //     secondary panel from 840dp when enabled.
+    //     secondary panel from 840dp when enabled AND the space rule
+    //     holds (the rail's 80dp keeps it satisfied at every expanded
+    //     width).
     //
     // THE BACK-STACK GUARANTEE (Step 1's contract, untouched): the
     // layout output is CHROME PLACEMENT ONLY. The single NavController,
@@ -451,325 +461,572 @@ fun MainAppScreen(
     // stack survive every switch (the Step 2 acceptance matrix pins
     // this in NavigationModesTest).
     // ------------------------------------------------------------------
-    val configuration = LocalConfiguration.current
-    val shellLayout = resolveShellLayout(navigationSettings, configuration.screenWidthDp)
-    val widthClass = navWidthClassForWidthDp(configuration.screenWidthDp)
-    // Kept for the width-class semantics the rest of the shell reads
-    // (and the existing tests pin): compact == the bottom presentation
-    // of the DEFAULT adaptive policy.
-    val isCompact = widthClass == com.example.presentation.ui.navigation.NavWidthClass.COMPACT
+    // PHASE 4 (workspace geometry, §4): the layout input is W — the
+    // shell's ACTUAL available width measured from the REAL layout
+    // constraints (BoxWithConstraints), never from
+    // LocalConfiguration.screenWidthDp as the sole content-space proxy.
+    // The width class AND the Phase 4 space rule (C = W - P - S >= M)
+    // both resolve from THIS measurement, so split screens, freeform
+    // windows and harnesses that give the shell narrower constraints
+    // than the window's theoretical width decide with the space the
+    // shell actually HAS. The width-relevant insets stay downstream of
+    // this measurement: statusBars is consumed on the Scaffold below and
+    // each bar owns its own insets — the chrome panels' Row then lays
+    // out inside the width this scope reports. The dead widthClass/
+    // isCompact mirrors went with the old measurement: this composable
+    // reads NOTHING but the resolver's output below (one decision
+    // source — Phase 4 §4's «مصدر قرار واحد واضح»).
+    // ------------------------------------------------------------------
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // W as integer dp, floored — a fractional dp tail belongs to the
+        // content, never to the chrome's decision.
+        val shellAvailableWidthDp = maxWidth.value.toInt()
 
-    // The Bottom Navigation "Lock Taskbar" runtime state (D-14 mode 1):
-    // EPHEMERAL by design (rememberSaveable — survives rotation, resets
-    // on app restart); only meaningful when the mode is BOTTOM and the
-    // bar is UNLOCKED. A locked bar is pinned by definition.
-    var bottomBarHidden by rememberSaveable { mutableStateOf(false) }
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE WORKSPACE — the TRANSIENT shell UI state
+        // (the mission's §2: the momentary open/close/hidden states are UI
+        // state, NEVER DataStore keys; the persisted policy stays exactly
+        // the five-key NavigationSettings):
+        //   - primarySidebarHidden: the user's full-HIDE request for the
+        //     docked primary sidebar (zero reserved width; the TopBar menu
+        //     button re-opens the navigation as the drawer overlay). The
+        //     stored collapse preference is NEVER touched by it.
+        //   - secondaryHiddenByUser: the same transient hide for the docked
+        //     secondary panel (its stored enable/collapse preferences are
+        //     independent of it — §2.2/§2.3).
+        //   - drawerOpen / secondaryOverlayOpen: the OVERLAY layers' open
+        //     flags (rememberSaveable — they survive rotation/recreation
+        //     and reset on process death, the documented ephemeral class).
+        // All four reset coherently below (LaunchedEffect) when the layout
+        // stops supporting them — never a stale layer over a re-shelled
+        // composition.
+        // ------------------------------------------------------------------
+        var primarySidebarHidden by rememberSaveable { mutableStateOf(false) }
+        var secondaryHiddenByUser by rememberSaveable { mutableStateOf(false) }
+        var drawerOpen by rememberSaveable { mutableStateOf(false) }
+        var secondaryOverlayOpen by rememberSaveable { mutableStateOf(false) }
 
-    // ------------------------------------------------------------------
-    // IME / INSETS (Chat Workspace Task 1 §4A + user round 3):
-    // ONE clear inset chain, no accumulation:
-    //   - statusBars: consumed once at the Scaffold modifier (below);
-    //   - navigationBars: owned by the bottom NavigationBar itself;
-    //   - ime: owned ONLY by the chat composer (the single element that
-    //     must hug the keyboard).
-    // While the IME is visible the bottom NavigationBar yields its region
-    // to the keyboard and the content insets are consumed for descendants
-    // so the composer's imePadding lands EXACTLY at the keyboard's top
-    // edge — no double padding, no keyboard-sized blank after send.
-    //
-    // USER ROUND 3 (the keyboard-sized blank on a DocumentsUI-less ROM):
-    // the Scaffold's contentWindowInsets is now PINNED TO ZERO. It
-    // previously defaulted to systemBars, which meant the moment the
-    // bottom bar slot went empty (the keyboard-open state) the Scaffold
-    // silently injected a ROM-controlled systemBars.bottom into the
-    // content's innerPadding — and on ROMs that inflate systemBars while
-    // the IME is visible (or resize the window adjustResize-style AND
-    // report inflated bars), that injected value double-booked the
-    // keyboard region: the composer padded by ime while the content ALSO
-    // lost the same strip — the persistent blank the user reported. With
-    // the pin, the bottom chain contains EXACTLY two contributors: the
-    // bar's own height (bar visible) or zero (bar yielded) — both ours,
-    // both consumed downstream before the composer's single imePadding.
-    // Portrait and landscape share the math (insets are edge-based, not
-    // orientation-based).
-    //
-    // GAP CLOSURE (§4A-refine — the persistent strip above the keyboard):
-    // the bar's disappearance is gated on the ANIMATED inset values, not on
-    // a binary "ime arrived" flip. The bar stays until the keyboard has
-    // actually COVERED the bar's own navigation-bar region (the IME window
-    // draws over it, so the swap is invisible) and returns as soon as the
-    // region is uncovered again. A binary flip double-books the region for
-    // a visible window — bar height + ime padding on the same strip —
-    // which is exactly the blank gap that kept coming back above the
-    // keyboard on every open.
-    // ------------------------------------------------------------------
-    val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
-    val navigationBarBottomPx = WindowInsets.navigationBars.getBottom(density)
-    // STEP 2: the IME gate's first argument generalizes from "is compact"
-    // to "the resolved layout wants the bottom presentation" — for the
-    // default ADAPTIVE policy that is exactly the old compact check, so
-    // the §4A-refine inset behavior is byte-for-byte the same for every
-    // pre-existing user; BOTTOM mode reuses the SAME shared gate (no
-    // second copy of the mechanism).
-    val imeGateAllowsBar = shouldShowBottomNavigationBar(
-        isCompact = shellLayout.presentation == ShellPresentation.BOTTOM_BAR,
-        imeBottomPx = imeBottomPx,
-        navigationBarBottomPx = navigationBarBottomPx
-    )
-    // ------------------------------------------------------------------
-    // FINAL STABILIZATION (A1) — Lock Taskbar is a BOTTOM-mode setting:
-    // the shell boundary applies it as an EXPLICIT EFFECTIVE SETTING so
-    // the shared bar's hide/recall mechanism can never leak across
-    // modes. Only BOTTOM mode can ever run UNLOCKED. The compact bottom
-    // presentation of ADAPTIVE is a responsive presentation of the
-    // Adaptive policy — pinned by definition: it must not inherit
-    // Bottom's hide affordance or Bottom's hidden state (the user's
-    // ephemeral hidden flag stays gated to Bottom below). In SIDE mode
-    // the setting is inapplicable (no bottom bar is composed at all).
-    // The STORED preference is NEVER rewritten by this rule — it simply
-    // re-applies the moment the user returns to Bottom Navigation
-    // (NavigationModesTest pins the round trip). One shared component,
-    // no duplicated bottom-bar implementation (D-14's rule).
-    // ------------------------------------------------------------------
-    val bottomBarUnlockedEffective = navigationSettings.mode == NavigationMode.BOTTOM &&
-        !navigationSettings.lockTaskbar
-    val bottomBarHiddenByUser = bottomBarUnlockedEffective && bottomBarHidden
-
-    Scaffold(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars),
-        // STAGE 7 (user round 3): PINNED TO ZERO — see the inset-chain note
-        // above. The bar slot's presence/absence is now the ONLY source of
-        // the content's bottom padding; no ROM-controlled fallback sneaks
-        // into the chain when the bar yields to the keyboard.
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            WorkspaceTopBar(
-                // UI Design Closure (D-02): the HONEST hierarchy — the
-                // workspace name as the title, the REAL active project (the
-                // projects feature's binding mirror) as the subtitle. Never
-                // workspace data relabeled as a project.
-                workspaceName = activeWorkspace?.name
-                    ?: stringResource(com.example.R.string.topbar_workspace_fallback),
-                projectSubtitle = projectsState.currentProject?.name
-                    ?.let { stringResource(com.example.R.string.topbar_project_subtitle, it) }
-                    ?: stringResource(com.example.R.string.topbar_no_project),
-                activeLlmCount = activeLlmCount,
-                activeResourceCount = activeResourceCount,
-                allWorkspaces = allWorkspaces.map { it.name to it.id },
-                activeWorkspaceId = activeWorkspace?.id,
-                onSwitchWorkspace = settingsViewModel::switchWorkspace,
-                onCreateWorkspace = { createWorkspaceOpen = true },
-                // STEP 1: settings is a SECONDARY destination — pushed on
-                // top of whatever screen opened it, so back returns to
-                // THAT screen (its previous behavior popped to home from
-                // every context — journeys J11).
-                onOpenSettings = { navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS) }
+        val shellLayout = resolveShellLayout(
+            navigationSettings,
+            shellAvailableWidthDp,
+            ShellUserRequests(
+                primaryHidden = primarySidebarHidden,
+                secondaryHidden = secondaryHiddenByUser
             )
-        },
-        bottomBar = {
-            // §4A-refine + STEP 2 + A1: the shared bottom bar renders
-            // exactly when the resolved layout wants the bottom
-            // presentation AND the IME gate says the bar's region is the
-            // bar's (never while the keyboard covers it) AND the
-            // unlocked user-hidden state is not active. The lock passed
-            // here is the EFFECTIVE setting computed at this boundary:
-            // BOTTOM's stored Lock Taskbar preference — pinned (locked)
-            // in every other presentation, so Adaptive-compact never
-            // inherits Bottom's hide affordance or hidden state. One
-            // component for Bottom Navigation and Adaptive-compact —
-            // D-14's no-duplication rule.
-            if (imeGateAllowsBar) {
-                AppBottomNavigationBar(
-                    destinations = topLevelDestinations,
-                    currentRoute = currentRoute,
-                    onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
-                    lockTaskbar = !bottomBarUnlockedEffective,
-                    hiddenByUser = bottomBarHiddenByUser,
-                    onHide = { bottomBarHidden = true },
-                    onRecall = { bottomBarHidden = false },
-                    labelFor = { labelRes -> stringResource(labelRes) }
-                )
-            }
-        }
-    ) { innerPadding ->
-        Row(
+        )
+
+        // A docked primary form exists at THIS width (>=600dp) — the
+        // drawer's dock affordance is honest exactly there; below it the
+        // compact drawer IS the presentation and no dock promise is
+        // offered (D-14 §0.2's "inapplicable options are never shown").
+        val primaryDockableAtThisWidth = shellAvailableWidthDp >= 600
+
+        // THE RESTORE HYPOTHETICAL (pure — one decision source): would the
+        // secondary panel dock at THIS width if the user's transient hide
+        // were released? Drives the TopBar recall button's honest behavior:
+        // restore DOCKED where docking is possible, open the OVERLAY layer
+        // where the space rule (or the width policy) says it is not.
+        val secondaryWouldDockIfRestored = resolveShellLayout(
+            navigationSettings,
+            shellAvailableWidthDp,
+            ShellUserRequests(primaryHidden = primarySidebarHidden, secondaryHidden = false)
+        ).secondaryPanelDocked
+
+        // PHASE 4 RESPONSIVE (§7.5): whether ANY overlay layer (the drawer
+        // or the secondary overlay) is currently open — drives the
+        // Scaffold-content back interceptor below (see its
+        // registration-order note).
+        val anyOverlayLayerOpen = secondaryOverlayOpen || drawerOpen
+
+        // The Bottom Navigation "Lock Taskbar" runtime state (D-14 mode 1):
+        // EPHEMERAL by design (rememberSaveable — survives rotation, resets
+        // on app restart); only meaningful when the mode is BOTTOM and the
+        // bar is UNLOCKED. A locked bar is pinned by definition.
+        var bottomBarHidden by rememberSaveable { mutableStateOf(false) }
+
+        // ------------------------------------------------------------------
+        // IME / INSETS (Chat Workspace Task 1 §4A + user round 3):
+        // ONE clear inset chain, no accumulation:
+        //   - statusBars: consumed once at the Scaffold modifier (below);
+        //   - navigationBars: owned by the bottom NavigationBar itself;
+        //   - ime: owned ONLY by the chat composer (the single element that
+        //     must hug the keyboard).
+        // While the IME is visible the bottom NavigationBar yields its region
+        // to the keyboard and the content insets are consumed for descendants
+        // so the composer's imePadding lands EXACTLY at the keyboard's top
+        // edge — no double padding, no keyboard-sized blank after send.
+        //
+        // USER ROUND 3 (the keyboard-sized blank on a DocumentsUI-less ROM):
+        // the Scaffold's contentWindowInsets is now PINNED TO ZERO. It
+        // previously defaulted to systemBars, which meant the moment the
+        // bottom bar slot went empty (the keyboard-open state) the Scaffold
+        // silently injected a ROM-controlled systemBars.bottom into the
+        // content's innerPadding — and on ROMs that inflate systemBars while
+        // the IME is visible (or resize the window adjustResize-style AND
+        // report inflated bars), that injected value double-booked the
+        // keyboard region: the composer padded by ime while the content ALSO
+        // lost the same strip — the persistent blank the user reported. With
+        // the pin, the bottom chain contains EXACTLY two contributors: the
+        // bar's own height (bar visible) or zero (bar yielded) — both ours,
+        // both consumed downstream before the composer's single imePadding.
+        // Portrait and landscape share the math (insets are edge-based, not
+        // orientation-based).
+        //
+        // GAP CLOSURE (§4A-refine — the persistent strip above the keyboard):
+        // the bar's disappearance is gated on the ANIMATED inset values, not on
+        // a binary "ime arrived" flip. The bar stays until the keyboard has
+        // actually COVERED the bar's own navigation-bar region (the IME window
+        // draws over it, so the swap is invisible) and returns as soon as the
+        // region is uncovered again. A binary flip double-books the region for
+        // a visible window — bar height + ime padding on the same strip —
+        // which is exactly the blank gap that kept coming back above the
+        // keyboard on every open.
+        // ------------------------------------------------------------------
+        val density = LocalDensity.current
+        val imeBottomPx = WindowInsets.ime.getBottom(density)
+        val navigationBarBottomPx = WindowInsets.navigationBars.getBottom(density)
+        // STEP 2: the IME gate's first argument generalizes from "is compact"
+        // to "the resolved layout wants the bottom presentation" — for the
+        // default ADAPTIVE policy that is exactly the old compact check, so
+        // the §4A-refine inset behavior is byte-for-byte the same for every
+        // pre-existing user; BOTTOM mode reuses the SAME shared gate (no
+        // second copy of the mechanism).
+        val imeGateAllowsBar = shouldShowBottomNavigationBar(
+            isCompact = shellLayout.presentation == ShellPresentation.BOTTOM_BAR,
+            imeBottomPx = imeBottomPx,
+            navigationBarBottomPx = navigationBarBottomPx
+        )
+        // ------------------------------------------------------------------
+        // FINAL STABILIZATION (A1) — Lock Taskbar is a BOTTOM-mode setting:
+        // the shell boundary applies it as an EXPLICIT EFFECTIVE SETTING so
+        // the shared bar's hide/recall mechanism can never leak across
+        // modes. Only BOTTOM mode can ever run UNLOCKED. The compact bottom
+        // presentation of ADAPTIVE is a responsive presentation of the
+        // Adaptive policy — pinned by definition: it must not inherit
+        // Bottom's hide affordance or Bottom's hidden state (the user's
+        // ephemeral hidden flag stays gated to Bottom below). In SIDE mode
+        // the setting is inapplicable (no bottom bar is composed at all).
+        // The STORED preference is NEVER rewritten by this rule — it simply
+        // re-applies the moment the user returns to Bottom Navigation
+        // (NavigationModesTest pins the round trip). One shared component,
+        // no duplicated bottom-bar implementation (D-14's rule).
+        // ------------------------------------------------------------------
+        val bottomBarUnlockedEffective = navigationSettings.mode == NavigationMode.BOTTOM &&
+            !navigationSettings.lockTaskbar
+        val bottomBarHiddenByUser = bottomBarUnlockedEffective && bottomBarHidden
+
+        Scaffold(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                // §4A: the consumed-insets recipe — descendants that pad by
-                // insets (the Studio composer's imePadding) deduct what this
-                // padding already applied, so the composer lands exactly at
-                // the keyboard's top edge instead of above
-                // (keyboard + navigation bar).
-                .consumeWindowInsets(innerPadding)
-        ) {
-            // STEP 2 (D-14 §0.3 RTL/LTR): the primary side bar is placed
-            // FIRST in the Row — the START edge in BOTH reading directions
-            // (right in RTL, left in LTR) through Compose Start/End
-            // semantics; no physical Left/Right coordinate exists here. It
-            // renders for the SIDE mode and the side presentation of
-            // ADAPTIVE — never in BOTTOM (the resolver decides, this
-            // composable only applies). Collapsing/expanding writes the
-            // STORED preference through the settings lambda and never
-            // touches the NavHost (the content Box below keeps its
-            // composition and state).
-            if (shellLayout.presentation == ShellPresentation.SIDE_BAR) {
-                PrimarySideBar(
-                    destinations = topLevelDestinations,
-                    currentRoute = currentRoute,
-                    collapsed = shellLayout.primarySidebarCollapsed,
-                    // A2: the resolver says whether the collapse control is
-                    // actionable in THIS layout (SIDE <600dp forces the
-                    // icon-only form; Adaptive's side presentation is
-                    // always the rail). When it is not, the control renders
-                    // DISABLED with honest compact-presentation semantics
-                    // and never writes the stored preference — an expand
-                    // action that cannot expand is a lie, not a feature.
-                    collapseControlEnabled = shellLayout.primarySidebarCollapseControlEnabled,
-                    onToggleCollapsed = {
-                        // Toggle against the STORED preference (not the
-                        // width-forced effective state) so a compact-width
-                        // toggle still records the user's intent.
-                        onNavigationSettingsChange(
-                            navigationSettings.copy(
-                                primarySidebarCollapsed = !navigationSettings.primarySidebarCollapsed
-                            )
-                        )
-                    },
-                    onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
-                    labelFor = { labelRes -> stringResource(labelRes) }
-                )
-            }
-            Box(modifier = Modifier.weight(1f)) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                // ADR-6 SLICE 8 (D-13): the shell's own diagnostic-banner
-                // block was REMOVED — its UiState channel had no writer
-                // since the slice-2 extraction (a rendering surface that
-                // could never render anything). The FEATURE banners below
-                // are the real surfaces (each with its own writer + own
-                // dismiss); the shell keeps only the global error snackbar.
-
-                // ADR-6 SLICE 2: the STUDIO feature's own diagnostic banner
-                // (execution degradation, durable-turn persistence failures,
-                // cancel notices) — same global surface, own state + own
-                // dismiss (no shared mutable UiState between the VMs).
-                studioState.diagnosticBanner?.let { banner ->
-                    DismissibleInfoBanner(
-                        message = uiString(banner),
-                        isDegraded = studioState.isDegraded,
-                        onDismiss = { studioViewModel.dismissBanner() }
-                    )
-                }
-
-                // ADR-6 SLICE 5: the PROVIDERS feature's own diagnostic
-                // banner (connection-test results, validation outcomes) —
-                // same global surface, own state + own dismiss.
-                // PHASE 3 (FINAL COMPLETION WAVE): the banner is the
-                // bilingual UiText value (VM Res keys + Raw service
-                // envelopes) — resolved at display.
-                providersState.diagnosticBanner?.let { banner ->
-                    DismissibleInfoBanner(
-                        message = uiString(banner),
-                        isDegraded = false,
-                        onDismiss = { providersViewModel.dismissDiagnosticBanner() }
-                    )
-                }
-
-                WorkspaceNavHost(
-                    navController = navController,
-                    navCoordinator = navCoordinator,
-                    viewModel = viewModel,
-                    tasksViewModel = tasksViewModel,
-                    filesViewModel = filesViewModel,
-                    settingsViewModel = settingsViewModel,
-                    studioViewModel = studioViewModel,
-                    chatCapabilitiesViewModel = chatCapabilitiesViewModel,
-                    sessionsViewModel = sessionsViewModel,
-                    knowledgeViewModel = knowledgeViewModel,
-                    governanceViewModel = governanceViewModel,
-                    providersViewModel = providersViewModel,
-                    radarViewModel = radarViewModel,
-                    decisionViewModel = decisionViewModel,
-                    workflowsViewModel = workflowsViewModel,
-                    agentsViewModel = agentsViewModel,
-                    extensionsViewModel = extensionsViewModel,
-                    activityViewModel = activityViewModel,
-                    // UI Design Closure (phase B): the projects feature VM —
-                    // the HOME work center + PROJECTS screen compose on it.
-                    projectsViewModel = projectsViewModel,
-                    systemHealthViewModel = systemHealthViewModel,
-                    // STAGE 7: the budget observatory + app-lock settings +
-                    // the theme policy.
-                    budgetViewModel = budgetViewModel,
-                    appLockSettingsViewModel = appLockSettingsViewModel,
-                    themeMode = themeMode,
-                    onThemeMode = onThemeMode,
-                    screenshotProtection = screenshotProtection,
-                    onScreenshotProtection = onScreenshotProtection,
-                    // D-FIW-8: the execution center's per-taskId VM factory.
-                    executionDetailViewModelFactory = executionDetailViewModelFactory,
-                    // STEP 2: the navigation policy — threaded to the
-                    // Settings surface (value + lambda, the theme pattern).
-                    navigationSettings = navigationSettings,
-                    onNavigationSettingsChange = onNavigationSettingsChange,
-                    // PHASE 3 (D-16/OD-05): the language policy — threaded to
-                    // the Settings surface (value + lambda, the theme pattern).
-                    appLanguagePreference = appLanguagePreference,
-                    onAppLanguagePreference = onAppLanguagePreference,
-                    modifier = Modifier.weight(1f)
-                )
-                }
-            }
-
-            // ------------------------------------------------------------------
-            // STEP 2 (D-14): the OPTIONAL secondary panel — placed LAST in
-            // the Row: the END edge in BOTH reading directions (left in
-            // RTL, right in LTR) through Start/End semantics, mirroring
-            // the primary bar at Start. Renders only when the resolver
-            // says the layout supports it (SIDE mode ≥600dp, ADAPTIVE
-            // ≥840dp) AND the stored enable preference is on. The panel
-            // is a CONTEXTUAL surface (current destination / workspace /
-            // project + pinned tools) — never a navigation system: it has
-            // no navigation affordances, and its independent collapse
-            // never touches the NavHost's composition (layout sibling).
-            // ------------------------------------------------------------------
-            if (shellLayout.secondaryPanelVisible) {
-                SecondaryPanel(
-                    collapsed = navigationSettings.secondaryPanelCollapsed,
-                    onToggleCollapsed = {
-                        onNavigationSettingsChange(
-                            navigationSettings.copy(
-                                secondaryPanelCollapsed = !navigationSettings.secondaryPanelCollapsed
-                            )
-                        )
-                    },
-                    currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
+                .windowInsetsPadding(WindowInsets.statusBars),
+            // STAGE 7 (user round 3): PINNED TO ZERO — see the inset-chain note
+            // above. The bar slot's presence/absence is now the ONLY source of
+            // the content's bottom padding; no ROM-controlled fallback sneaks
+            // into the chain when the bar yields to the keyboard.
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                WorkspaceTopBar(
+                    // UI Design Closure (D-02): the HONEST hierarchy — the
+                    // workspace name as the title, the REAL active project (the
+                    // projects feature's binding mirror) as the subtitle. Never
+                    // workspace data relabeled as a project.
                     workspaceName = activeWorkspace?.name
                         ?: stringResource(com.example.R.string.topbar_workspace_fallback),
-                    projectName = projectsState.currentProject?.name
+                    projectSubtitle = projectsState.currentProject?.name
+                        ?.let { stringResource(com.example.R.string.topbar_project_subtitle, it) }
+                        ?: stringResource(com.example.R.string.topbar_no_project),
+                    activeLlmCount = activeLlmCount,
+                    activeResourceCount = activeResourceCount,
+                    allWorkspaces = allWorkspaces.map { it.name to it.id },
+                    activeWorkspaceId = activeWorkspace?.id,
+                    onSwitchWorkspace = settingsViewModel::switchWorkspace,
+                    onCreateWorkspace = { createWorkspaceOpen = true },
+                    // STEP 1: settings is a SECONDARY destination — pushed on
+                    // top of whatever screen opened it, so back returns to
+                    // THAT screen (its previous behavior popped to home from
+                    // every context — journeys J11).
+                    onOpenSettings = { navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS) },
+                    // PHASE 4 RESPONSIVE (§2.1): the persistent drawer recall
+                    // — composed exactly when the primary navigation renders
+                    // in the drawer family (compact SIDE widths or the
+                    // transient hidden state): «يجب أن يستطيع المستخدم
+                    // استدعاء الشريط المخفي من زر واضح ومتاح دائماً».
+                    showNavDrawerRecall =
+                        shellLayout.presentation == ShellPresentation.SIDE_BAR &&
+                            shellLayout.primaryForm == PrimaryNavForm.DRAWER_OVERLAY,
+                    onOpenNavDrawer = { drawerOpen = true },
+                    // PHASE 4 RESPONSIVE (§2.2): the secondary panel's recall
+                    // — composed exactly when the panel is enabled but not
+                    // docked (space failure, width policy, or the transient
+                    // hide): «يجب أن تستطيع المستخدم إخفاء اللوحة دون أن
+                    // تبقى مساحة محجوزة لها» cuts both ways — a persistent
+                    // recall when it is not visible.
+                    showSecondaryPanelRecall = shellLayout.secondaryPanelOverlayAvailable,
+                    onOpenSecondaryPanel = {
+                        if (secondaryWouldDockIfRestored) {
+                            // Restoring docks the panel back beside the
+                            // workspace (the same stored preferences, the same
+                            // stored form — the transient hide is simply
+                            // released).
+                            secondaryHiddenByUser = false
+                        } else {
+                            // The space rule (or the width policy) says the
+                            // panel cannot dock at this width — open it as
+                            // the END-side overlay layer instead (zero
+                            // workspace width consumed; user-invoked only).
+                            secondaryOverlayOpen = true
+                        }
+                    }
+                )
+            },
+            bottomBar = {
+                // §4A-refine + STEP 2 + A1: the shared bottom bar renders
+                // exactly when the resolved layout wants the bottom
+                // presentation AND the IME gate says the bar's region is the
+                // bar's (never while the keyboard covers it) AND the
+                // unlocked user-hidden state is not active. The lock passed
+                // here is the EFFECTIVE setting computed at this boundary:
+                // BOTTOM's stored Lock Taskbar preference — pinned (locked)
+                // in every other presentation, so Adaptive-compact never
+                // inherits Bottom's hide affordance or hidden state. One
+                // component for Bottom Navigation and Adaptive-compact —
+                // D-14's no-duplication rule.
+                if (imeGateAllowsBar) {
+                    AppBottomNavigationBar(
+                        destinations = topLevelDestinations,
+                        currentRoute = currentRoute,
+                        onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
+                        lockTaskbar = !bottomBarUnlockedEffective,
+                        hiddenByUser = bottomBarHiddenByUser,
+                        onHide = { bottomBarHidden = true },
+                        onRecall = { bottomBarHidden = false },
+                        labelFor = { labelRes -> stringResource(labelRes) }
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    // §4A: the consumed-insets recipe — descendants that pad by
+                    // insets (the Studio composer's imePadding) deduct what this
+                    // padding already applied, so the composer lands exactly at
+                    // the keyboard's top edge instead of above
+                    // (keyboard + navigation bar).
+                    .consumeWindowInsets(innerPadding)
+            ) {
+                // STEP 2 (D-14 §0.3 RTL/LTR): the primary side bar is placed
+                // FIRST in the Row — the START edge in BOTH reading directions
+                // (right in RTL, left in LTR) through Compose Start/End
+                // semantics; no physical Left/Right coordinate exists here. It
+                // renders for the SIDE mode and the side presentation of
+                // ADAPTIVE — never in BOTTOM (the resolver decides, this
+                // composable only applies). Collapsing/expanding writes the
+                // STORED preference through the settings lambda and never
+                // touches the NavHost (the content Box below keeps its
+                // composition and state).
+                //
+                // PHASE 4 RESPONSIVE (§2.1 — the three independent states): the
+                // DOCKED forms (rail/expanded) render here; the third state
+                // (HIDDEN — the transient [primarySidebarHidden] request, or
+                // compact widths where the DRAWER replaces the old forced
+                // 80dp rail) renders NOTHING here — the sidebar's width
+                // goes to ZERO and the workspace reclaims it, with the
+                // TopBar menu button as the persistent recall.
+                if (
+                    shellLayout.presentation == ShellPresentation.SIDE_BAR &&
+                    (shellLayout.primaryForm == PrimaryNavForm.DOCKED_RAIL ||
+                        shellLayout.primaryForm == PrimaryNavForm.DOCKED_EXPANDED)
+                ) {
+                    PrimarySideBar(
+                        destinations = topLevelDestinations,
+                        currentRoute = currentRoute,
+                        collapsed = shellLayout.primarySidebarCollapsed,
+                        // A2: the resolver says whether the collapse control is
+                        // actionable in THIS layout (SIDE <600dp forces the
+                        // icon-only form; Adaptive's side presentation is
+                        // always the rail). When it is not, the control renders
+                        // DISABLED with honest compact-presentation semantics
+                        // and never writes the stored preference — an expand
+                        // action that cannot expand is a lie, not a feature.
+                        collapseControlEnabled = shellLayout.primarySidebarCollapseControlEnabled,
+                        onToggleCollapsed = {
+                            // Toggle against the STORED preference (not the
+                            // width-forced effective state) so a compact-width
+                            // toggle still records the user's intent.
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(
+                                    primarySidebarCollapsed = !navigationSettings.primarySidebarCollapsed
+                                )
+                            )
+                        },
+                        // PHASE 4 RESPONSIVE: the full-HIDE affordance — the
+                        // transient request, never a preference write. The
+                        // bar stops reserving ANY width; the TopBar menu
+                        // button re-opens the navigation as the drawer.
+                        onHide = { primarySidebarHidden = true },
+                        onNavigateToTopLevel = { navCoordinator.navigateToTopLevel(it) },
+                        labelFor = { labelRes -> stringResource(labelRes) }
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                    // ADR-6 SLICE 8 (D-13): the shell's own diagnostic-banner
+                    // block was REMOVED — its UiState channel had no writer
+                    // since the slice-2 extraction (a rendering surface that
+                    // could never render anything). The FEATURE banners below
+                    // are the real surfaces (each with its own writer + own
+                    // dismiss); the shell keeps only the global error snackbar.
+
+                    // ADR-6 SLICE 2: the STUDIO feature's own diagnostic banner
+                    // (execution degradation, durable-turn persistence failures,
+                    // cancel notices) — same global surface, own state + own
+                    // dismiss (no shared mutable UiState between the VMs).
+                    studioState.diagnosticBanner?.let { banner ->
+                        DismissibleInfoBanner(
+                            message = uiString(banner),
+                            isDegraded = studioState.isDegraded,
+                            onDismiss = { studioViewModel.dismissBanner() }
+                        )
+                    }
+
+                    // ADR-6 SLICE 5: the PROVIDERS feature's own diagnostic
+                    // banner (connection-test results, validation outcomes) —
+                    // same global surface, own state + own dismiss.
+                    // PHASE 3 (FINAL COMPLETION WAVE): the banner is the
+                    // bilingual UiText value (VM Res keys + Raw service
+                    // envelopes) — resolved at display.
+                    providersState.diagnosticBanner?.let { banner ->
+                        DismissibleInfoBanner(
+                            message = uiString(banner),
+                            isDegraded = false,
+                            onDismiss = { providersViewModel.dismissDiagnosticBanner() }
+                        )
+                    }
+
+                    WorkspaceNavHost(
+                        navController = navController,
+                        navCoordinator = navCoordinator,
+                        viewModel = viewModel,
+                        tasksViewModel = tasksViewModel,
+                        filesViewModel = filesViewModel,
+                        settingsViewModel = settingsViewModel,
+                        studioViewModel = studioViewModel,
+                        chatCapabilitiesViewModel = chatCapabilitiesViewModel,
+                        sessionsViewModel = sessionsViewModel,
+                        knowledgeViewModel = knowledgeViewModel,
+                        governanceViewModel = governanceViewModel,
+                        providersViewModel = providersViewModel,
+                        radarViewModel = radarViewModel,
+                        decisionViewModel = decisionViewModel,
+                        workflowsViewModel = workflowsViewModel,
+                        agentsViewModel = agentsViewModel,
+                        extensionsViewModel = extensionsViewModel,
+                        activityViewModel = activityViewModel,
+                        // UI Design Closure (phase B): the projects feature VM —
+                        // the HOME work center + PROJECTS screen compose on it.
+                        projectsViewModel = projectsViewModel,
+                        systemHealthViewModel = systemHealthViewModel,
+                        // STAGE 7: the budget observatory + app-lock settings +
+                        // the theme policy.
+                        budgetViewModel = budgetViewModel,
+                        appLockSettingsViewModel = appLockSettingsViewModel,
+                        themeMode = themeMode,
+                        onThemeMode = onThemeMode,
+                        screenshotProtection = screenshotProtection,
+                        onScreenshotProtection = onScreenshotProtection,
+                        // D-FIW-8: the execution center's per-taskId VM factory.
+                        executionDetailViewModelFactory = executionDetailViewModelFactory,
+                        // STEP 2: the navigation policy — threaded to the
+                        // Settings surface (value + lambda, the theme pattern).
+                        navigationSettings = navigationSettings,
+                        onNavigationSettingsChange = onNavigationSettingsChange,
+                        // PHASE 3 (D-16/OD-05): the language policy — threaded to
+                        // the Settings surface (value + lambda, the theme pattern).
+                        appLanguagePreference = appLanguagePreference,
+                        onAppLanguagePreference = onAppLanguagePreference,
+                        modifier = Modifier.weight(1f)
+                    )
+                    }
+                }
+
+                // ------------------------------------------------------------------
+                // STEP 2 (D-14): the OPTIONAL secondary panel — placed LAST in
+                // the Row: the END edge in BOTH reading directions (left in
+                // RTL, right in LTR) through Start/End semantics, mirroring
+                // the primary bar at Start. Renders only when the resolver
+                // says the layout supports it (SIDE mode ≥600dp, ADAPTIVE
+                // ≥840dp) AND the stored enable preference is on AND the
+                // PHASE 4 space rule holds AND the user's transient hide is
+                // not standing. The panel is a CONTEXTUAL surface (current
+                // destination / workspace / project + pinned tools) — never a
+                // navigation system: it has no navigation affordances, and
+                // its independent collapse never touches the NavHost's
+                // composition (layout sibling).
+                //
+                // PHASE 4 RESPONSIVE (§2.2): when it cannot dock (space rule,
+                // width policy, or the transient hide) the panel is NOT
+                // composed here at all — its width returns to the workspace
+                // and the TopBar recall button re-offers it (docked where
+                // docking is possible, else as the END-side OVERLAY layer —
+                // user-invoked only, composed below).
+                // ------------------------------------------------------------------
+                if (shellLayout.secondaryPanelDocked) {
+                    SecondaryPanel(
+                        collapsed = navigationSettings.secondaryPanelCollapsed,
+                        onToggleCollapsed = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(
+                                    secondaryPanelCollapsed = !navigationSettings.secondaryPanelCollapsed
+                                )
+                            )
+                        },
+                        // PHASE 4 RESPONSIVE: the full-HIDE affordance — the
+                        // transient request, never a preference write (the
+                        // stored enable/collapse preferences are untouched;
+                        // §2.2/§2.3 independence).
+                        onHide = { secondaryHiddenByUser = true },
+                        currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
+                        workspaceName = activeWorkspace?.name
+                            ?: stringResource(com.example.R.string.topbar_workspace_fallback),
+                        projectName = projectsState.currentProject?.name
+                    )
+                }
+
+                // PHASE 4 RESPONSIVE (§7.5): the overlay layers' BACK
+                // INTERCEPTOR — composed AFTER the Row that hosts the
+                // NavHost, inside the Scaffold's SAME content
+                // subcomposition, so its back callback registers AFTER the
+                // NavHost's PredictiveBackHandler and outranks it while a
+                // layer is open (the full-shell layers themselves stay
+                // siblings of the Scaffold below — zero content width is
+                // consumed by this interceptor; it renders nothing).
+                OverlayLayersBackInterceptor(
+                    enabled = anyOverlayLayerOpen,
+                    onCloseTopmostLayer = {
+                        when {
+                            secondaryOverlayOpen -> secondaryOverlayOpen = false
+                            drawerOpen -> drawerOpen = false
+                        }
+                    }
                 )
             }
         }
-    }
 
-    if (createWorkspaceOpen) {
-        CreateWorkspaceDialog(
-            onConfirm = { name, description ->
-                settingsViewModel.createWorkspace(name, description)
-                createWorkspaceOpen = false
-            },
-            onDismiss = { createWorkspaceOpen = false }
-        )
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE — the coherent-state resets: a layer the
+        // re-shelled layout no longer supports never lingers as a stale
+        // overlay (e.g. a drawer left open across a mode switch to Bottom,
+        // or a secondary overlay left open after the panel re-docked on a
+        // width change). Pure state hygiene — no navigation, no screen
+        // state, no preference is touched.
+        // ------------------------------------------------------------------
+        LaunchedEffect(shellLayout.presentation) {
+            if (shellLayout.presentation != ShellPresentation.SIDE_BAR) {
+                drawerOpen = false
+                secondaryOverlayOpen = false
+            }
+        }
+        LaunchedEffect(shellLayout.secondaryPanelDocked, shellLayout.primaryForm) {
+            if (shellLayout.secondaryPanelDocked) {
+                // The panel re-docked (width returned) — the overlay form is
+                // redundant: close it (the docked panel IS the panel).
+                secondaryOverlayOpen = false
+            }
+            if (shellLayout.primaryForm != PrimaryNavForm.DRAWER_OVERLAY) {
+                drawerOpen = false
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // PHASE 4 RESPONSIVE — the OVERLAY LAYERS themselves (§2.1/§2.2):
+        // composed only in the layouts that support them; both layers sit
+        // ABOVE the Scaffold as its siblings inside this BoxWithConstraints
+        // — never inside the content Row, so opening them can NEVER
+        // re-measure, re-compose or dispose the NavHost's content (the
+        // Step 1 back-stack guarantee, extended to the overlay layers).
+        // ------------------------------------------------------------------
+        if (shellLayout.presentation == ShellPresentation.SIDE_BAR) {
+            // The START-side navigation drawer: the primary navigation's
+            // overlay form (compact SIDE widths + the hidden state's
+            // recall). Selecting a destination routes through the SAME
+            // single coordinator AND closes the drawer (§2.1: «يؤدي اختيار
+            // وجهة إلى إغلاق القائمة الجانبية تلقائياً في وضع Drawer»);
+            // docking re-anchors the docked sidebar (clearing the transient
+            // hidden request — never a preference write).
+            if (shellLayout.primaryForm == PrimaryNavForm.DRAWER_OVERLAY) {
+                PrimaryNavDrawerOverlay(
+                    visible = drawerOpen,
+                    drawerWidthDp = ShellGeometry.primaryDrawerWidthDp(shellAvailableWidthDp),
+                    destinations = topLevelDestinations,
+                    currentRoute = currentRoute,
+                    onNavigateToTopLevel = { route ->
+                        navCoordinator.navigateToTopLevel(route)
+                        drawerOpen = false
+                    },
+                    onDock = {
+                        primarySidebarHidden = false
+                        drawerOpen = false
+                    },
+                    onDismiss = { drawerOpen = false },
+                    labelFor = { labelRes -> stringResource(labelRes) },
+                    canDock = primaryDockableAtThisWidth
+                )
+            }
+
+            // The END-side secondary panel overlay: the user-invoked layer
+            // for the panel that cannot dock at this width. It wraps the
+            // SAME SecondaryPanel component (one panel, never a second
+            // implementation) with the proportional overlay width; its
+            // collapse toggle keeps writing the SAME stored preference;
+            // closing the layer never touches any state but its own open
+            // flag.
+            if (shellLayout.secondaryPanelOverlayAvailable) {
+                SecondaryPanelOverlay(
+                    visible = secondaryOverlayOpen,
+                    overlayWidthDp = ShellGeometry.secondaryOverlayWidthDp(shellAvailableWidthDp),
+                    onDismiss = { secondaryOverlayOpen = false }
+                ) {
+                    SecondaryPanel(
+                        collapsed = navigationSettings.secondaryPanelCollapsed,
+                        onToggleCollapsed = {
+                            onNavigationSettingsChange(
+                                navigationSettings.copy(
+                                    secondaryPanelCollapsed = !navigationSettings.secondaryPanelCollapsed
+                                )
+                            )
+                        },
+                        // The overlay form has its own close affordance — a
+                        // second hide button would be a duplicate control.
+                        hideControlEnabled = false,
+                        currentDestinationLabel = stringResource(destinationLabelRes(currentRoute)),
+                        workspaceName = activeWorkspace?.name
+                            ?: stringResource(com.example.R.string.topbar_workspace_fallback),
+                        projectName = projectsState.currentProject?.name,
+                        width = ShellGeometry.secondaryOverlayWidthDp(shellAvailableWidthDp).dp,
+                        panelTag = "secondary_panel_in_overlay"
+                    )
+                }
+            }
+        }
+
+        if (createWorkspaceOpen) {
+            CreateWorkspaceDialog(
+                onConfirm = { name, description ->
+                    settingsViewModel.createWorkspace(name, description)
+                    createWorkspaceOpen = false
+                },
+                onDismiss = { createWorkspaceOpen = false }
+            )
+        }
     }
 }
 
 /**
  * GAP-23 (Design Closure 2026) — full-screen honest bootstrap-failure gate.
- * Rendered INSTEAD of the app shell when the startup state machine ended in
+ * Rendered INSTEAD OF the app shell when the startup state machine ended in
  * `Failed`: the phase label, the machine-readable failure message (with its
  * actionable guidance), and an idempotent retry. No navigation, no
  * workspace switcher — the app does not offer functionality its substrate
@@ -1218,11 +1475,31 @@ private fun WorkspaceTopBar(
     activeWorkspaceId: String?,
     onSwitchWorkspace: (String) -> Unit,
     onCreateWorkspace: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    /** PHASE 4 RESPONSIVE: show the persistent drawer recall (menu button). */
+    showNavDrawerRecall: Boolean = false,
+    /** PHASE 4 RESPONSIVE: opens the navigation drawer overlay. */
+    onOpenNavDrawer: () -> Unit = {},
+    /** PHASE 4 RESPONSIVE: show the secondary panel's persistent recall. */
+    showSecondaryPanelRecall: Boolean = false,
+    /** PHASE 4 RESPONSIVE: re-offers the secondary panel (docked or overlay). */
+    onOpenSecondaryPanel: () -> Unit = {}
 ) {
     var switcherOpen by remember { mutableStateOf(false) }
 
     TopAppBar(
+        // PHASE 4 RESPONSIVE (§2.1): the persistent drawer recall — the
+        // START-edge menu button, present exactly when the primary
+        // navigation renders in the drawer family (compact SIDE widths or
+        // the transient hidden state). A 48dp IconButton with an honest
+        // content description; tapping opens the drawer overlay; it NEVER
+        // hides itself while the navigation is undocked («يجب أن تبقى وسيلة
+        // الاستدعاء متاحة في جميع الحالات التي يكون فيها الشريط مخفياً»).
+        navigationIcon = {
+            if (showNavDrawerRecall) {
+                NavDrawerRecallButton(onOpen = onOpenNavDrawer)
+            }
+        },
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1322,6 +1599,14 @@ private fun WorkspaceTopBar(
             }
         },
         actions = {
+            // PHASE 4 RESPONSIVE (§2.2): the secondary panel's persistent
+            // recall — the END-edge button, present exactly when the panel
+            // is enabled but not docked. Dock-restoring where the space
+            // rule allows, overlay-opening where it does not — the honest
+            // affordance either way, before the status chip.
+            if (showSecondaryPanelRecall) {
+                SecondaryPanelRecallButton(onOpen = onOpenSecondaryPanel)
+            }
             StatusChip(
                 label = if (activeLlmCount > 0) {
                     stringResource(com.example.R.string.topbar_active_intelligence, activeLlmCount)
@@ -1521,4 +1806,20 @@ internal fun shouldShowBottomNavigationBar(
     if (!isCompact) return false
     if (imeBottomPx <= 0) return true
     return imeBottomPx < navigationBarBottomPx
+}
+
+/**
+ * PHASE 4 RESPONSIVE (§7.5): the overlay layers' back interceptor — see
+ * MainAppScreen's registration-order note. A dedicated composable (vs an
+ * inline BackHandler at the shell's top level) because the callback must
+ * register AFTER the NavHost's PredictiveBackHandler inside the Scaffold's
+ * content subcomposition to outrank it on the back dispatcher's stack while
+ * a layer is open. Renders nothing; holds no state.
+ */
+@Composable
+private fun OverlayLayersBackInterceptor(
+    enabled: Boolean,
+    onCloseTopmostLayer: () -> Unit
+) {
+    BackHandler(enabled = enabled, onBack = onCloseTopmostLayer)
 }

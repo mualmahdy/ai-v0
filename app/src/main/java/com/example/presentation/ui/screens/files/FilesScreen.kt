@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -458,7 +460,10 @@ fun FilesScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    modifier = Modifier.testTag("breadcrumb_current_path")
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("breadcrumb_current_path")
                 )
             }
 
@@ -501,7 +506,8 @@ fun FilesScreen(
                             text = uiString(banner),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 2
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -825,6 +831,7 @@ private fun ImportMenu(
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun FileRow(
     entry: WorkspaceFileEntry,
@@ -871,14 +878,16 @@ private fun FileRow(
                         text = entry.relativePath.substringAfterLast('/'),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = entry.relativePath,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -907,7 +916,6 @@ private fun FileRow(
                     IconButton(
                         onClick = onDelete,
                         modifier = Modifier
-                            .size(28.dp)
                             .testTag("btn_delete_file_${entry.relativePath}")
                     ) {
                         Icon(
@@ -925,7 +933,10 @@ private fun FileRow(
             // move), copy, export-to-device, share. Files only (a folder
             // rename/move is a governance question of its own — recorded).
             if (!entry.isDirectory) {
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     androidx.compose.material3.TextButton(
                         onClick = onRename,
                         modifier = Modifier.testTag("btn_rename_file_${entry.relativePath}")
@@ -994,18 +1005,21 @@ private fun FileEditor(
                 Text(
                     text = path.substringAfterLast('/'),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = path,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
-            if (dirty) {
-                StatusBadge(stringResource(R.string.files_unsaved_badge), MaterialTheme.colorScheme.secondary)
-                Spacer(modifier = Modifier.width(6.dp))
+                if (dirty) {
+                    StatusBadge(stringResource(R.string.files_unsaved_badge), MaterialTheme.colorScheme.secondary)
+                }
             }
             IconButton(onClick = onDelete, modifier = Modifier.testTag("btn_delete_open_file")) {
                 Icon(

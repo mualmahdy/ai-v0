@@ -379,8 +379,16 @@ class ChatInputAcceptanceTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w900dp-h1000dp")
+    @Config(sdk = [36], qualifiers = "w1060dp-h1000dp")
     fun `EXPANDED layout - context pane and composer both visible`() {
+        // PHASE 4 RESPONSIVE (the qualifier moved from w900 to w1060): at
+        // EXPANDED widths the ADAPTIVE default now renders the user's
+        // stored EXPANDED preference (the 220dp sidebar — the mission's
+        // «إظهار Rail أو Sidebar وفق التفضيلات والمساحة»), so the chat's
+        // own pane policy needs 220 (sidebar) + 360 (chat min) + 220
+        // (sessions) + 240 (context) = 1040dp for the full trio. The
+        // assertion strength is unchanged: the EXPANDED class still shows
+        // the context pane beside the composer.
         openChatScreen()
         composeRule.onNodeWithTag("context_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_composer").assertIsDisplayed()

@@ -165,6 +165,47 @@ class MoreGroupsTest {
     }
 
     @Test
+    @Config(sdk = [36], qualifiers = "w320dp-h640dp")
+    fun `the grid composes its first viewport at the ONE-COLUMN width - the 320dp CI panel reality`() {
+        // PHASE 4 RESPONSIVE (the run-51783331579 root cause, locally
+        // reproduced and A/B-confirmed): GridCells.Adaptive collapses to
+        // ONE column at ~320dp widths, and a hard GridItemSpan(2) group
+        // header cannot fit a one-column line — the span assigner defers it
+        // forever and the ENTIRE grid lays out nothing (no crash, no items,
+        // an empty scrollable — the CI emulator's default 320px AVD panel
+        // is exactly this world, and the nav09/10 device journey died on
+        // its empty More screen). The headers now span maxLineSpan (the
+        // full row at ANY column count) and this pin holds the grid's
+        // composition at the one-column width: the first lazy viewport
+        // must actually contain the taxonomy's beginning.
+        val main = MainViewModelFactory(appContainer).create(MainViewModel::class.java)
+            .also { createdViewModels.add(it) }
+        val providers = ProvidersViewModelFactory(appContainer).create(ProvidersViewModel::class.java)
+            .also { createdViewModels.add(it) }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MyApplicationTheme {
+                    DashboardScreen(
+                        viewModel = main,
+                        providersViewModel = providers,
+                        onNavigate = {},
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        // The grid is NOT the empty scrollable the deferred span left: the
+        // stats row, the first group header, and the first entry cards all
+        // compose at the one-column width.
+        composeRule.onNodeWithTag("more_stat_providers").assertIsDisplayed()
+        composeRule.onNodeWithTag("more_group_workspace").assertExists()
+        composeRule.onNodeWithTag("more_tab_explorer").assertExists()
+        composeRule.onNodeWithTag("more_tab_knowledge").assertExists()
+    }
+
+    @Test
     fun `every entry click routes to its advertised destination`() {
         val main = MainViewModelFactory(appContainer).create(MainViewModel::class.java)
             .also { createdViewModels.add(it) }

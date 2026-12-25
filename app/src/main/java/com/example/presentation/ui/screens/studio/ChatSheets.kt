@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.application.agent.CanonicalAgentCatalog
@@ -210,7 +214,7 @@ fun ChatSettingsSheet(
  * (Agent mode, with the durable builder + delete). One surface, one
  * selection concept; nothing duplicated on the main screen.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ChatContextSheet(
     chatMode: ChatMode,
@@ -257,7 +261,9 @@ fun ChatContextSheet(
             Spacer(modifier = Modifier.height(10.dp))
 
             // ---- Mode (a semantic session boundary — §8) ----
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // F-12 (responsive): the mode chips flow — two chips never fight
+            // for one line at sheet width.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(
                     selected = chatMode == ChatMode.QUICK_CHAT,
                     onClick = { onModeChange(ChatMode.QUICK_CHAT) },
@@ -527,10 +533,15 @@ private fun AgentCatalogSection(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
+                    // F-07 (responsive): the agent name is the flexible one —
+                    // the trailing token-ceiling label is reserved first.
                     Text(
                         text = "${agent.identity.name} — ${agent.identity.role.displayName}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     Text(
@@ -611,26 +622,33 @@ private fun AgentChip(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
-            Column {
+            // F-11 (responsive): the chip's text column is capped so a long
+            // agent name/role ellipsizes inside the chip instead of forcing
+            // the chip wider than the available row.
+            Column(modifier = Modifier.widthIn(max = 200.dp)) {
                 Text(
                     text = agent.identity.name,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = agent.identity.role.displayName,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (isEditable) {
+                // F-11 (touch target): default IconButton size — the 26dp
+                // override killed the 48dp minimum touch target.
                 IconButton(
                     onClick = onEdit,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .testTag("btn_edit_agent_${agent.identity.id.value}")
+                    modifier = Modifier.testTag("btn_edit_agent_${agent.identity.id.value}")
                 ) {
                     Icon(
                         Icons.Default.Edit,
@@ -641,11 +659,11 @@ private fun AgentChip(
                 }
             }
             if (isDeletable) {
+                // F-11 (touch target): default IconButton size — the 26dp
+                // override killed the 48dp minimum touch target.
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .testTag("btn_delete_agent_${agent.identity.id.value}")
+                    modifier = Modifier.testTag("btn_delete_agent_${agent.identity.id.value}")
                 ) {
                     Icon(
                         Icons.Default.Close,
@@ -700,7 +718,10 @@ private fun <T : Enum<T>> PolicyDropdown(
                     text = options.firstOrNull { it.second == selected }?.first ?: "",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    // F-10 (responsive): the selected value ellipsizes inside
+                    // the dropdown row instead of pushing the arrow out.
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             Icon(
@@ -873,6 +894,7 @@ fun AgentBuilderDialog(
 }
 
 /** §23 (audit 2026 — Agent Builder capabilities): multi-select chips. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlowCapabilityChips(
     selected: Set<String>,
@@ -893,57 +915,48 @@ private fun FlowCapabilityChips(
         CapabilityType.CODE_ENGINEERING,
         CapabilityType.SECURITY_AUDIT
     )
-    Column {
-        buildable.chunked(3).forEach { rowCaps ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 2.dp)
-            ) {
-                rowCaps.forEach { cap ->
-                    FilterChip(
-                        selected = cap.name in selected,
-                        onClick = { onToggle(cap.name) },
-                        label = {
-                            Text(
-                                cap.displayName.substringBefore(" ("),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
+    // F-08 (responsive): ONE flowing row-set — chips wrap by real width
+    // instead of a fixed chunked(3) grid that clips in narrow sheets.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        buildable.forEach { cap ->
+            FilterChip(
+                selected = cap.name in selected,
+                onClick = { onToggle(cap.name) },
+                label = {
+                    Text(
+                        cap.displayName.substringBefore(" ("),
+                        style = MaterialTheme.typography.labelSmall
                     )
                 }
-            }
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FlowRoleChips(selected: AgentRole, onSelect: (AgentRole) -> Unit) {
-    Column {
-        AgentRole.entries.chunked(2).forEach { rowRoles ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(vertical = 2.dp)
-            ) {
-                rowRoles.forEach { r ->
-                    FilterChip(
-                        selected = r == selected,
-                        onClick = { onSelect(r) },
-                        label = {
-                            Text(
-                                r.displayName.substringBefore(" ("),
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                roleIcon(r),
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+    // F-08 (responsive): ONE flowing row-set — chips wrap by real width
+    // instead of a fixed chunked(2) grid that clips in narrow sheets.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        AgentRole.entries.forEach { r ->
+            FilterChip(
+                selected = r == selected,
+                onClick = { onSelect(r) },
+                label = {
+                    Text(
+                        r.displayName.substringBefore(" ("),
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        roleIcon(r),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
-            }
+            )
         }
     }
 }

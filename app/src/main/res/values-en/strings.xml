@@ -47,6 +47,23 @@
     <string name="secondary_panel_pinned_empty">No pinned tools yet — pin management is not available yet</string>
     <string name="secondary_panel_expand">Expand the secondary panel</string>
     <string name="secondary_panel_collapse">Collapse the secondary panel</string>
+    <!-- ============ PHASE 4 RESPONSIVE WORKSPACE — the drawer / overlay /
+         hidden affordances (bilingual AR/EN — the parity gate covers them). ============ -->
+    <!-- The primary sidebar's full HIDDEN state (zero docked width). -->
+    <string name="sidebar_hide">Hide the side bar</string>
+    <!-- The START-side navigation drawer (compact SIDE widths + the hidden
+         state's recall affordance — always reachable, never reserving width). -->
+    <string name="sidebar_drawer_open">Open the navigation menu</string>
+    <string name="sidebar_drawer_close">Close the navigation menu</string>
+    <!-- Re-docking the sidebar from the drawer (restores the docked form). -->
+    <string name="sidebar_drawer_dock">Dock the side bar</string>
+    <!-- The secondary panel's own full-hide affordance (transient — the
+         stored enable/collapse preferences are never touched by it). -->
+    <string name="secondary_panel_open">Open the secondary panel</string>
+    <string name="secondary_panel_hide">Hide the secondary panel</string>
+    <!-- The END-side overlay form of the secondary panel (user-invoked only). -->
+    <string name="secondary_panel_overlay_close">Close the secondary panel</string>
+    <string name="overlay_scrim_close">Dismiss the overlay layer</string>
 
     <!-- ============ Navigation settings (the three frozen modes, D-14) ============ -->
     <string name="navigation_mode_title">Navigation mode</string>
@@ -141,4 +158,7 @@
     <string name="settings_cat_data">Data (import and export)</string>
     <string name="settings_cat_data_honest">All data is stored locally in a Room database and each project has its own sandbox files. Import and export packages are supported at the backend layer (project packages) without a UI yet.</string>
     <string name="settings_cat_about">About the app</string>
+    <!-- The provider card's overflow-menu affordance (the header's expand and
+         delete actions collapse into one menu on narrow widths). -->
+    <string name="prov_more_actions">More options</string>
 </resources>

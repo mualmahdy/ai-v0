@@ -215,6 +215,14 @@ class BudgetScreenGovernanceFlowTest {
             }
         }
         composeTestRule.onNodeWithTag("budget_authority_card").assertIsDisplayed()
+        // PHASE 4 RESPONSIVE: the taller responsive rows can push the
+        // period card below the lazy composed window — scroll the LIST to
+        // the period CARD first (the card's own tag is merge-tree-visible;
+        // the badge itself is only in the unmerged tree), then pin the
+        // badge (the file's lazy-composition idiom).
+        val periodId = vm.periodBalances.value.first().periodId
+        composeTestRule.onNodeWithTag("budget_screen")
+            .performScrollToNode(hasTestTag("budget_period_$periodId"))
         composeTestRule.onNodeWithTag("period_lifecycle_badge", useUnmergedTree = true).assertExists()
     }
 
