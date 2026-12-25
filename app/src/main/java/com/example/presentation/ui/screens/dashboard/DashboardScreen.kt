@@ -132,7 +132,7 @@ fun DashboardScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             // ---- Group 1: Workspace ----
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 GroupHeader(
                     icon = Icons.Default.FolderOpen,
                     title = stringResource(R.string.more_group_workspace),
@@ -153,7 +153,7 @@ fun DashboardScreen(
             }
 
             // ---- Group 2: Intelligence ----
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 GroupHeader(
                     icon = Icons.Default.AutoAwesome,
                     title = stringResource(R.string.more_group_intelligence),
@@ -173,7 +173,7 @@ fun DashboardScreen(
             }
 
             // ---- Group 3: Governance & System ----
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) {
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                 GroupHeader(
                     icon = Icons.Default.Verified,
                     title = stringResource(R.string.more_group_governance),
