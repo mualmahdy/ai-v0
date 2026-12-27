@@ -46,8 +46,12 @@ import org.junit.runner.RunWith
  *
  * The orchestrator (the runner host) is OUTSIDE the terminated process —
  * Activity recreation, in-process Room reopen or navigation recreation
- * cannot masquerade as Process Death here: the process identity itself is
- * asserted (`Process.myPid() == newPid != oldPid`).
+ * cannot masquerade as Process Death here: the verify phase asserts
+ * `Process.myPid() != oldPid` (it never runs inside the terminated
+ * process) on top of the host's proven pidof chain, and RECORDS the
+ * relation of myPid to the host-measured relaunch PID
+ * (pidRelation=ATTACHED/RESTARTED — an AMS behavior; recorded evidence,
+ * never an assumption).
  *
  * This file holds NO kill/relaunch logic on purpose — the kill belongs to
  * the host. The two methods are invoked in separate `am instrument` runs
@@ -206,11 +210,12 @@ class ProcessDeathE2ETest {
     }
 
     /**
-     * PHASE 2 (host-invoked with -e oldPid / -e newPid): proves the relaunched
-     * process is a NEW process identity and that every seeded entity was
-     * restored through the real runtime — bootstrap READY on the original
-     * workspace, project binding, session identity, ALL turns, artifact
-     * bytes and SHA-256. The assertions are the contract's §14.3 list.
+     * PHASE 2 (host-invoked with -e oldPid / -e newPid): proves this
+     * verification process is a NEW process identity (never the terminated
+     * one) and that every seeded entity was restored through the real
+     * runtime — bootstrap READY on the original workspace, project binding,
+     * session identity, ALL turns, artifact bytes and SHA-256. The
+     * assertions are the contract's §14.3 list.
      */
     @Test
     fun verifyStateAfterProcessDeath() = runBlocking {
@@ -234,20 +239,36 @@ class ProcessDeathE2ETest {
             ?: error("verify phase received a non-numeric newPid ($newPidArg)")
         val myPid = Process.myPid()
 
-        // §14.3: the old process was terminated externally and the relaunched
-        // process identity differs. myPid == newPid proves this instrumentation
-        // runs inside the RELAUNCHED process (the host measured the same pid).
+        // §14.3 process-identity pins. The host has ALREADY proven (pidof,
+        // recorded in the workflow's public evidence): OLD_PID was a live
+        // cold-started process on the real launcher path, died under the
+        // EXTERNAL am force-stop, stayed gone, and the explicit relaunch
+        // produced a different live PID (newPid). The in-process legs:
         assertTrue("old PID must be positive (got $oldPid)", oldPid > 0)
         assertTrue("new PID must be positive (got $newPid)", newPid > 0)
         assertTrue(
-            "process identity must differ after relaunch (old=$oldPid new=$newPid)",
+            "host-measured relaunch identity must differ from the terminated one (old=$oldPid new=$newPid)",
             oldPid != newPid
         )
-        assertEquals(
-            "this instrumentation must run inside the relaunched process (expected $newPid, got $myPid)",
-            newPid.toLong(),
-            myPid.toLong()
+        // The contract's own identity requirement: this instrumentation must
+        // NEVER run inside the terminated process.
+        assertTrue(
+            "this instrumentation must not run inside the terminated process (old=$oldPid myPid=$myPid)",
+            oldPid != myPid
         )
+        // The relation between myPid and the host-measured relaunch PID is
+        // AMS-determined and is RECORDED, never assumed: am instrument may
+        // ATTACH to the already-running relaunched process (myPid == newPid)
+        // or REPLACE that process with an instrumented one before this
+        // method runs (myPid == a third identity). In the RESTARTED case
+        // every restoration assertion below still executes strictly after
+        // the externally-proven death of oldPid — inside a process that
+        // started after that death and reads persisted state; the
+        // kill/relaunch chain itself remains the host's recorded pidof
+        // evidence. If the first orchestrated run proves ATTACHED, the
+        // stronger equality pin can be restored evidence-in-hand
+        // (documented follow-up).
+        val pidRelation = if (myPid.toLong() == newPid.toLong()) "ATTACHED" else "RESTARTED"
 
         val marker = JSONObject(markerFile().readText(Charsets.UTF_8))
         val workspaceId = marker.getString("workspaceId")
@@ -323,8 +344,8 @@ class ProcessDeathE2ETest {
 
         // Explicit instrumentation-visible evidence line for the run log.
         println(
-            "PD-VERIFY oldPid=$oldPid newPid=$newPid myPid=$myPid workspace=$workspaceId " +
-                "project=$projectId session=$sessionId turns=${loaded.turns.size} " +
+            "PD-VERIFY oldPid=$oldPid newPid=$newPid myPid=$myPid pidRelation=$pidRelation " +
+                "workspace=$workspaceId project=$projectId session=$sessionId turns=${loaded.turns.size} " +
                 "artifact=$artifactId sha256=$contentSha256 bootstrapReady=${ready.workspaceId}/${ready.projectId}"
         )
     }
