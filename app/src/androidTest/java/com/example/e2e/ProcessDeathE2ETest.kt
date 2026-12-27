@@ -102,9 +102,21 @@ class ProcessDeathE2ETest {
      * services and asserts the write round-trips IN-PROCESS before any
      * death happens (an honest seed — nothing is claimed later that was
      * not proven here first).
+     *
+     * ORCHESTRATOR-ONLY PROBE: this method exists to arm the verify phase's
+     * process-death scenario; only the EXTERNAL orchestrator
+     * (.github/workflows/e2e-device.yml) can drive the kill/relaunch between
+     * the two phases. In the plain connected suite it therefore SKIPS with
+     * this documented reason (an honest NOT-RUN — never a silent pass, never
+     * a fake red); the REAL gate evidence is the orchestrated run's PID +
+     * bootstrap + SHA-256 assertions in the workflow's public summary.
      */
     @Test
     fun seedDurableState() = runBlocking {
+        org.junit.Assume.assumeTrue(
+            "ProcessDeathE2ETest#seedDurableState runs only under the external process-death orchestrator (e2e-device.yml passes -e pdOrchestrated 1)",
+            InstrumentationRegistry.getArguments().getString("pdOrchestrated")?.trim() == "1"
+        )
         val ready = awaitBootstrapReady()
         assertNotNull("Seed phase requires a bootstrapped app", ready)
 
@@ -203,10 +215,23 @@ class ProcessDeathE2ETest {
     @Test
     fun verifyStateAfterProcessDeath() = runBlocking {
         val args = InstrumentationRegistry.getArguments()
-        val oldPid = args.getString("oldPid")?.trim()?.toIntOrNull()
-            ?: error("verify phase requires -e oldPid (the killed process identity)")
-        val newPid = args.getString("newPid")?.trim()?.toIntOrNull()
-            ?: error("verify phase requires -e newPid (the relaunched process identity)")
+        val oldPidArg = args.getString("oldPid")?.trim()
+        val newPidArg = args.getString("newPid")?.trim()
+        // PLAIN-SUITE GUARD (documented skip — never a silent pass, never a
+        // fake red): without the orchestrator's host-measured PIDs this
+        // method cannot prove process death at all, and running it right
+        // after the seed inside the SAME process would assert the OPPOSITE
+        // of the gate's claim. It executes only under the external
+        // orchestrator; the real evidence is the orchestrated run's PID +
+        // bootstrap + SHA-256 assertions in the workflow's public summary.
+        org.junit.Assume.assumeTrue(
+            "verifyStateAfterProcessDeath executes only under the external process-death orchestrator (-e oldPid/-e newPid — see e2e-device.yml)",
+            oldPidArg != null && newPidArg != null
+        )
+        val oldPid = oldPidArg?.toIntOrNull()
+            ?: error("verify phase received a non-numeric oldPid ($oldPidArg)")
+        val newPid = newPidArg?.toIntOrNull()
+            ?: error("verify phase received a non-numeric newPid ($newPidArg)")
         val myPid = Process.myPid()
 
         // §14.3: the old process was terminated externally and the relaunched
