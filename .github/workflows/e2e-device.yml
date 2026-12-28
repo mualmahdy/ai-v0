@@ -11,7 +11,11 @@ jobs:
   e2e:
     name: Instrumentation E2E on Emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # timeout 45 -> 60 (Phase 5 5B-0): capacity for the ADDED process-death
+    # stage below. Documented - NOT a TD-P4-05 bound escalation: no test
+    # bound, pin, or assertion is touched; the pin-substance discipline is
+    # untouched.
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -24,14 +28,14 @@ jobs:
           java-version: '21'
           cache: 'gradle'
 
-      # FIX (Design Closure 2026 — slice 8): android-actions/setup-android@v3
+      # FIX (Design Closure 2026 - slice 8): android-actions/setup-android@v3
       # began failing on the CURRENT ubuntu-latest runner image (the job
-      # died at this very step on every push since slice 5 — runs for
+      # died at this very step on every push since slice 5 - runs for
       # 2429fb8 / 8695369 / a291d22 all show "Set up Android SDK -> failure"
       # with the instrumentation steps SKIPPED: the suite never executed,
       # so even the honest GAP-22 scope claim below was unverifiable).
       # The runner image ALREADY ships the Android SDK at ANDROID_HOME with
-      # cmdline-tools — the action only ever added license acceptance on
+      # cmdline-tools - the action only ever added license acceptance on
       # top of that. We now accept the licenses directly on the
       # pre-installed SDK and let android-emulator-runner provision the
       # API-34 system image it needs (its documented behavior).
@@ -39,7 +43,7 @@ jobs:
         run: |
           SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
           if [ ! -x "$SDKMANAGER" ]; then
-            echo "::error::sdkmanager not found at $SDKMANAGER — the runner image changed."
+            echo "::error::sdkmanager not found at $SDKMANAGER - the runner image changed."
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
@@ -47,26 +51,43 @@ jobs:
 
       - name: Prepare environment
         run: |
-          # P0-3: the wrapper jar is COMMITTED — never substitute an unpinned download.
+          # P0-3: the wrapper jar is COMMITTED - never substitute an unpinned download.
           chmod +x ./gradlew || true
           if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
             echo "::error::gradle/wrapper/gradle-wrapper.jar is missing from the repository."
             exit 1
           fi
 
-      # GAP-22 (Design Closure 2026 — honest CI claims): this job runs the
-      # INSTRUMENTATION suite (:app:connectedDebugAndroidTest) on a real API-34
-      # x86_64 emulator. What that actually proves today: the DURABLE
-      # substrate on a device-shaped environment — Room DAOs, DB reopen
-      # after close(), workflow/agent row round-trips (DurableWorkspaceE2ETest),
-      # plus the package-name smoke test. It does NOT (yet) prove UI launch,
-      # navigation, workspace creation via UI, model connection, chat, a REAL
-      # process kill (am kill / process death — the suite reopens the DB in
-      # the SAME process), or UI resume. The full launch→navigate→chat→kill→
-      # reopen→resume loop remains open and is tracked by the UI-redesign
-      # track (GAP-21). (The previous comment overstated this as "the launch →
-      # persistence → kill → reopen → resume path is actually proven".)
-      # The vestigial root debug.keystore generation step was also removed —
+      # SCOPE (TD-P4-06 - rewritten in Phase 5 5B-0 to describe what this
+      # job ACTUALLY executes today; the old GAP-22 comment predated both
+      # the navigation/language device families and the process-death gate):
+      #   STAGE A - the REAL Process Death gate (Phase 5 V1.2 14.3/G3):
+      #     the orchestrator is THIS CI runner host (alive across the kill
+      #     by construction). It drives: seed the durable five through the
+      #     real production composition -> EXTERNAL am force-stop ->
+      #     pidof-proven disappearance -> explicit relaunch -> verify (new
+      #     process identity myPid != oldPid, bootstrap READY on the
+      #     ORIGINAL workspace/project binding, session identity, ALL
+      #     turns by content, artifact bytes + SHA-256). Evidence (OLD_PID,
+      #     NEW_PID, the kill proof, and the harness's PD- lines) is
+      #     appended to the PUBLIC run summary.
+      #   STAGE B - the FULL instrumentation suite
+      #     (:app:connectedDebugAndroidTest - the UNCHANGED gate, now
+      #     staged AFTER the death gate so its reinstall cannot invalidate
+      #     the PID evidence): the durable substrate on a device-shaped
+      #     environment (Room DAOs, DB reopen after close(), workflow/agent
+      #     row round-trips - DurableWorkspaceE2ETest, plus the package-name
+      #     smoke test) AND the navigation / language / durable-workspace
+      #     device families that run today (NavigationModes /
+      #     NavigationBackStack / NavigationShellResize / LanguageSwitch /
+      #     Wide). The two process-death probes SKIP in this stage by
+      #     documented design (orchestrator-guarded) - their REAL run is
+      #     STAGE A above.
+      # Still NOT proven by this job (honest limits): a live model
+      # connection or a real provider chat, the SAF picker flows,
+      # TalkBack / keyboard-navigation UX (TD-P4-03), and anything that
+      # requires a physical device.
+      # The vestigial root debug.keystore generation step was removed -
       # the debug build type signs with the standard AGP auto-generated
       # keystore (FIX F-12), so no root keystore file is needed.
       - name: Enable KVM
@@ -76,7 +97,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run instrumentation tests on the emulator
+      - name: "Run the REAL process-death gate, then the full instrumentation suite"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -85,6 +106,107 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
+            set -euo pipefail
+            PKG="com.aistudio.aiv0ultimate.kxmjzv"
+            TEST_PKG="${PKG}.test"
+            RUNNER="androidx.test.runner.AndroidJUnitRunner"
+            ACTIVITY="${PKG}/com.example.MainActivity"
+            TESTCLASS="com.example.e2e.ProcessDeathE2ETest"
+            SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+            # ---- STAGE 0: install both APKs ONCE. The connected suite at the
+            # end reinstalls anyway - staged AFTER the death gate on purpose
+            # so its reinstall cannot invalidate the PID evidence.
+            ./gradlew :app:installDebug :app:installDebugAndroidTest --no-daemon --stacktrace
+
+            # ---- STAGE 1: seed the durable five through the REAL production
+            # composition. The seed's own in-process assertions gate this
+            # step (am instrument -w fails the job on any failed assertion).
+            adb shell am instrument -w -r \
+              -e class "${TESTCLASS}#seedDurableState" \
+              -e pdOrchestrated 1 \
+              "${TEST_PKG}/${RUNNER}"
+
+            # ---- clean slate: whatever the seed instrumentation left running
+            # is stopped (a documented cleanup - NOT the gate kill) so the
+            # victim is a REAL cold start on the launcher path.
+            adb shell am force-stop "${PKG}"
+            for i in $(seq 1 30); do
+              [ -z "$(adb shell pidof "${PKG}" | tr -d '\r')" ] && break
+              sleep 2
+            done
+            [ -z "$(adb shell pidof "${PKG}" | tr -d '\r')" ] \
+              || { echo "::error::clean-slate force-stop failed"; exit 1; }
+
+            # ---- STAGE 2: cold start on the REAL launcher path - the victim.
+            adb shell am start -W -n "${ACTIVITY}"
+            OLD_PID=""
+            for i in $(seq 1 30); do
+              OLD_PID="$(adb shell pidof "${PKG}" | tr -d '\r')"
+              [ -n "${OLD_PID}" ] && break
+              sleep 2
+            done
+            [ -n "${OLD_PID}" ] \
+              || { echo "::error::the victim process did not start (no pid after cold start)"; exit 1; }
+            echo "PD-ORCH coldStart oldPid=${OLD_PID}"
+
+            # ---- STAGE 3: THE external kill. The orchestrator (this CI
+            # runner host) is alive across the kill by construction.
+            adb shell am force-stop "${PKG}"
+            sleep 2
+            for i in $(seq 1 15); do
+              NOW="$(adb shell pidof "${PKG}" | tr -d '\r')"
+              [ -n "${NOW}" ] \
+                && { echo "::error::old PID ${OLD_PID} did not disappear after force-stop (still ${NOW})"; exit 1; }
+              sleep 2
+            done
+            echo "PD-ORCH killProof pidof-empty oldPid=${OLD_PID} was-alive-before=yes"
+
+            # ---- STAGE 4: explicit relaunch - must be a NEW process identity.
+            adb shell am start -W -n "${ACTIVITY}"
+            NEW_PID=""
+            for i in $(seq 1 30); do
+              NEW_PID="$(adb shell pidof "${PKG}" | tr -d '\r')"
+              [ -n "${NEW_PID}" ] && break
+              sleep 2
+            done
+            [ -n "${NEW_PID}" ] \
+              || { echo "::error::the relaunch did not start (no pid after relaunch)"; exit 1; }
+            [ "${NEW_PID}" != "${OLD_PID}" ] \
+              || { echo "::error::relaunch PID equals OLD_PID (${OLD_PID}) - not a new process"; exit 1; }
+            echo "PD-ORCH relaunch newPid=${NEW_PID} differsFromOldPid=yes"
+
+            # ---- STAGE 5: the verify phase with the host-measured PID chain.
+            adb shell am instrument -w -r \
+              -e class "${TESTCLASS}#verifyStateAfterProcessDeath" \
+              -e oldPid "${OLD_PID}" \
+              -e newPid "${NEW_PID}" \
+              "${TEST_PKG}/${RUNNER}"
+
+            # ---- evidence: the harness's own PD- lines from the device log.
+            EVIDENCE="$(adb logcat -d -s System.out:I 2>/dev/null | grep -E 'PD-SEED |PD-VERIFY ' || true)"
+
+            # ---- public evidence block.
+            {
+              echo ""
+              echo "## Process Death Gate (Phase 5 V1.2 14.3 / G3) - evidence"
+              echo ""
+              echo "- Tested commit SHA: \`${GITHUB_SHA}\`"
+              echo "- OLD_PID (real-launcher-path cold start): \`${OLD_PID}\`"
+              echo "- The kill: EXTERNAL \`am force-stop ${PKG}\` from the orchestrator (the CI runner host - alive across the kill)"
+              echo "- Kill proof: \`pidof ${PKG}\` empty after force-stop (polled - stayed empty)"
+              echo "- NEW_PID (explicit relaunch): \`${NEW_PID}\` (different from OLD_PID)"
+              echo "- Verify args: \`-e oldPid ${OLD_PID} -e newPid ${NEW_PID}\`"
+              echo "- Verify PASSes the full 14.3 list: new process identity (\`myPid != oldPid\`), pidRelation (ATTACHED/RESTARTED) recorded, bootstrap READY on the ORIGINAL workspace/project binding, session identity, ALL turns by content, artifact bytes, SHA-256."
+              echo ""
+              echo '```'
+              echo "${EVIDENCE}"
+              echo '```'
+            } >> "${SUMMARY}"
+
+            # ---- STAGE 6: the FULL unchanged instrumentation suite (the old
+            # gate). The two process-death probes SKIP here by documented
+            # design (orchestrator-guarded) - their REAL run was STAGES 1-5.
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
 
       - name: Publish E2E failure summary
@@ -247,7 +369,7 @@ jobs:
                       message = clean(item["message"], 500)
 
                       lines.append(
-                          f"- **{test_name}** — `{failure_type}` — {message}"
+                          f"- **{test_name}** - `{failure_type}` - {message}"
                       )
 
                   if len(problems) > 25:
@@ -288,7 +410,7 @@ jobs:
             app/build/outputs/androidTest-results/**
 
       # ANONYMOUS DOWNLOAD for the E2E failure reports (no GitHub sign-in):
-      # same pattern as android.yml — the action's "artifact-url" output is a
+      # same pattern as android.yml - the action's "artifact-url" output is a
       # GitHub web URL that requires an authenticated session, so the Summary
       # links the public REST endpoint of this public repository instead:
       #   https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/<id>/zip
@@ -305,7 +427,7 @@ jobs:
           DOWNLOAD_URL="https://api.github.com/repos/mualmahdy/ai-v0/actions/artifacts/${ARTIFACT_ID}/zip"
           {
             echo ""
-            echo "### E2E instrumentation results — anonymous download (no GitHub sign-in required)"
+            echo "### E2E instrumentation results - anonymous download (no GitHub sign-in required)"
             echo ""
             echo "- Workflow: ${GITHUB_WORKFLOW}"
             if [ -n "${ARTIFACT_ID}" ]; then
@@ -317,6 +439,6 @@ jobs:
             else
               echo "- Artifact name: ${ARTIFACT_NAME}"
               echo "- Artifact ID: (none)"
-              echo "- No E2E results artifact was produced for this run — nothing to download. The job most likely failed before the instrumentation suite produced results (emulator setup or startup) or no files matched the report paths."
+              echo "- No E2E results artifact was produced for this run - nothing to download. The job most likely failed before the instrumentation suite produced results (emulator setup or startup) or no files matched the report paths."
             fi
           } >> "${SUMMARY_FILE}"
