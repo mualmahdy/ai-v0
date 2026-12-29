@@ -187,12 +187,88 @@ class BudgetDashboardServiceTest {
                 "('cl-a-2','cc-a',2,'FIXED_FEE',100,'USD','HALF_UP','ACTIVE')"
         )
 
+        // PHASE 6 (P6-R02): a SECOND currency for the same provider + a
+        // NULL-amount line. The grouping is (provider, currency) — the
+        // USD sum never absorbs the EUR sum, and the unpriced line is
+        // COUNTED (never folded into the total as zero).
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO cost_calculation_line (line_id,cost_calculation_id,line_order,line_basis_type," +
+                "final_amount_micro_units,currency,rounding_mode,line_status) VALUES " +
+                "('cl-a-3','cc-a',3,'FIXED_FEE',50,'EUR','HALF_UP','ACTIVE')"
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO cost_calculation_line (line_id,cost_calculation_id,line_order,line_basis_type," +
+                "final_amount_micro_units,currency,rounding_mode,line_status) VALUES " +
+                "('cl-a-4','cc-a',4,'FIXED_FEE',NULL,'USD','HALF_UP','ACTIVE')"
+        )
+
         val byProvider = dashboard.costByProvider().first()
-        assertEquals(1, byProvider.size)
-        val row = byProvider.first()
-        assertEquals("prov-a", row.providerId)
-        assertEquals(1, row.calculationCount)
-        assertEquals(300L, row.calculatedCostMicroUnits)
-        assertTrue("cost rows are ordered descending", byProvider == byProvider.sortedByDescending { it.calculatedCostMicroUnits })
+        assertEquals("one row PER (provider, currency) — never a merged number", 2, byProvider.size)
+        val usd = byProvider.first { it.currency == "USD" }
+        assertEquals("prov-a", usd.providerId)
+        assertEquals(1, usd.calculationCount)
+        assertEquals(300L, usd.calculatedCostMicroUnits)
+        assertEquals("the NULL-amount line is counted, never summed", 1, usd.unpricedLineCount)
+        val eur = byProvider.first { it.currency == "EUR" }
+        assertEquals(50L, eur.calculatedCostMicroUnits)
+        assertEquals(0, eur.unpricedLineCount)
+    }
+
+    /**
+     * PHASE 6 (P6-R01 — the P0 closure): the WORKSPACE-SCOPED ACTUAL cost by
+     * provider over the attribution ledger. The contract: workspace-scoped
+     * (another workspace's rows invisible), (provider, currency)-grouped
+     * (currencies never merge), ACTUAL and ESTIMATED separated, UNKNOWN
+     * counted, NULL-provider rows out of the dimension.
+     */
+    @Test
+    fun `workspace-scoped actual provider cost groups per currency and keeps kinds separate`() = runBlocking {
+        fun entry(
+            id: String, provider: String?, amountMicro: Long?, status: String,
+            currency: String = "USD", workspace: String = "ws-a", estimate: Boolean = false
+        ) = com.example.infrastructure.persistence.entities.CostLedgerEntryEntity(
+            id = id, executionId = "exec-$id", taskId = "t-$id", workspaceId = workspace,
+            agentId = "ag", providerId = provider, serviceId = "svc", modelId = "m",
+            resourceId = null, inputTokens = 10, outputTokens = 0, cachedTokens = 0,
+            totalTokens = 10, isEstimate = estimate,
+            appliedInputPriceMicroPerMillion = null, appliedOutputPriceMicroPerMillion = null,
+            appliedCachedInputPriceMicroPerMillion = null, appliedPricingVersion = null,
+            costAmountMicro = amountMicro, currency = currency, costStatus = status,
+            billingClass = "PAID", timestampEpochMs = 1
+        )
+        val dao = db.costLedgerEntryDao()
+        dao.insert(entry("s1", "prov-a", 1_000_000, "ACTUAL"))
+        dao.insert(entry("s2", "prov-a", 500_000, "ACTUAL", currency = "EUR"))
+        dao.insert(entry("s3", "prov-a", 250_000, "ESTIMATED", estimate = true))
+        dao.insert(entry("s4", "prov-a", null, "UNKNOWN"))
+        dao.insert(entry("s5", "prov-b", 700_000, "ACTUAL"))
+        // OUT of scope: the other workspace's row + an unattributed row.
+        dao.insert(entry("s6", "prov-a", 9_000_000, "ACTUAL", workspace = "ws-other"))
+        dao.insert(entry("s7", null, 8_000_000, "ACTUAL"))
+
+        val rows = dashboard.costByProviderForWorkspace("ws-a").first()
+
+        // prov-a: TWO currency groups + prov-b: one — never merged, never
+        // another workspace's, never an unattributed row.
+        assertEquals(3, rows.size)
+        val aUsd = rows.first { it.dimKey == "prov-a" && it.currency == "USD" }
+        assertEquals(1_000_000L, aUsd.knownCostMicro)
+        assertEquals(250_000L, aUsd.estimatedCostMicro)
+        assertEquals(1, aUsd.estimatedEntries)
+        assertEquals(1, aUsd.unknownEntries)
+        // `entries` is the (dimKey, currency) group's TOTAL attribution rows
+        // — ACTUAL + ESTIMATED + UNKNOWN all counted (the verbatim
+        // CostDimensionRow contract of costByModel/Agent/Task); the KINDS
+        // stay separate fields, never merged.
+        assertEquals(3, aUsd.entries)
+        val aEur = rows.first { it.dimKey == "prov-a" && it.currency == "EUR" }
+        assertEquals(500_000L, aEur.knownCostMicro)
+        assertEquals(0, aEur.unknownEntries)
+        val bUsd = rows.first { it.dimKey == "prov-b" && it.currency == "USD" }
+        assertEquals(700_000L, bUsd.knownCostMicro)
+        // The other workspace sees ONLY its own row.
+        val otherRows = dashboard.costByProviderForWorkspace("ws-other").first()
+        assertEquals(1, otherRows.size)
+        assertEquals(9_000_000L, otherRows.first().knownCostMicro)
     }
 }

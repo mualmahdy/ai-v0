@@ -212,7 +212,7 @@ class BudgetRoborazziMatrixTest {
             collectors.launch { viewModel.periodBalances.collect {} },
             collectors.launch { viewModel.ledgerEntries.collect {} },
             collectors.launch { viewModel.holds.collect {} },
-            collectors.launch { viewModel.costByProvider.collect {} }
+            collectors.launch { viewModel.globalCalculatedCostByProvider.collect {} }
         )
         composeTestRule.setContent {
             MyApplicationTheme {

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithText
@@ -117,16 +118,24 @@ class BudgetScreenFxManagementTest {
                 BudgetScreen(viewModel = vm)
             }
         }
+        // PHASE 6 (§6.2 — the five-section shell): the FX editor now lives
+        // behind the Pricing & Commitments tab as a FOCUSED SHEET (never a
+        // buried long form). The test drives the SAME path the user does.
+        composeTestRule.onNodeWithTag("budget_tab_pricing").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_entry_open").performClick()
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule
+                .onAllNodesWithTag("fx_form_from", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
-    /** The FX card sits below the fold of the budget LazyColumn — scroll
-     *  the LIST to the node (lazy composition), then interact. */
+    /** Scrolls the PRICING section's list to a node (lazy composition). */
     private fun scrollToTag(tag: String) {
-        composeTestRule.onNodeWithTag("budget_screen").performScrollToNode(hasTestTag(tag))
+        composeTestRule.onNodeWithTag("budget_pricing_section").performScrollToNode(hasTestTag(tag))
     }
 
     private fun fillForm(from: String, to: String, rate: String) {
-        scrollToTag("fx_form_from")
         composeTestRule.onNodeWithTag("fx_form_from").performTextInput(from)
         composeTestRule.onNodeWithTag("fx_form_to").performTextInput(to)
         composeTestRule.onNodeWithTag("fx_form_rate").performTextInput(rate)
@@ -142,8 +151,7 @@ class BudgetScreenFxManagementTest {
         setContent(vm)
 
         fillForm("EUR", "USD", "1.0854")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.fxRules.size == 1 }
 
@@ -162,7 +170,9 @@ class BudgetScreenFxManagementTest {
                 )
             }
         }
-        // The rule card is rendered with its applicability badge.
+        // PHASE 6: close the focused editor to reveal the section's list,
+        // then assert the rule card with its applicability badge.
+        composeTestRule.onNodeWithTag("fx_editor_close").performClick()
         scrollToTag("fx_rule_${vm.state.value.fxRules.single().ruleId}")
         composeTestRule.onNodeWithTag(
             "fx_rule_${vm.state.value.fxRules.single().ruleId}"
@@ -178,12 +188,10 @@ class BudgetScreenFxManagementTest {
         setContent(vm)
 
         fillForm("EUR", "USD", "not-a-rate")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.inputError != null }
-        scrollToTag("fx_form_validation")
-        composeTestRule.onNodeWithTag("fx_form_validation").assertExists()
+        composeTestRule.onNodeWithTag("fx_form_validation", useUnmergedTree = true).assertExists()
 
         composeTestRule.runOnIdle {
             kotlinx.coroutines.runBlocking {
@@ -198,8 +206,7 @@ class BudgetScreenFxManagementTest {
         setContent(vm)
 
         fillForm("EUR", "USD", "0")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.inputError != null }
         composeTestRule.runOnIdle {
@@ -215,15 +222,12 @@ class BudgetScreenFxManagementTest {
         setContent(vm)
 
         fillForm("EUR", "USD", "1.0854")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
         composeTestRule.waitUntil(5_000) { vm.state.value.fxRules.size == 1 }
 
-        scrollToTag("fx_form_rate")
         composeTestRule.onNodeWithTag("fx_form_rate").performTextClearance()
         composeTestRule.onNodeWithTag("fx_form_rate").performTextInput("1.0854")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) {
             // PHASE 3 (closure wave): identity, not localized text. The FX
@@ -254,7 +258,9 @@ class BudgetScreenFxManagementTest {
         // renders (budget_fx_hint) — the literal was extracted in wave-3, so
         // the test follows it into the resource table instead of pinning a
         // stale copy of the Arabic text.
-        scrollToTag("fx_form_honesty_note")
+        // PHASE 6 (§6.8): the note now lives at the top of the FOCUSED FX
+        // sheet (the editor is open from setContent) — no section scroll
+        // reaches into the sheet; the node is asserted where it renders.
         val honestyNote = ApplicationProvider.getApplicationContext<Context>()
             .getString(R.string.budget_fx_hint)
         composeTestRule.onNodeWithTag("fx_form_honesty_note")
@@ -270,10 +276,13 @@ class BudgetScreenFxManagementTest {
         setContent(vm)
 
         fillForm("EUR", "USD", "1.0854")
-        scrollToTag("fx_form_authority")
+        // PHASE 6 (§6.8): the authority field lives INSIDE the focused
+        // sheet (full-height since §6.8, so the field is composed) — the
+        // sheet's own content list scrolls if the window is short.
+        composeTestRule.onNodeWithTag("fx_editor_content")
+            .performScrollToNode(hasTestTag("fx_form_authority"))
         composeTestRule.onNodeWithTag("fx_form_authority").performTextInput("operator:ecb")
-        scrollToTag("fx_form_save")
-        composeTestRule.onNodeWithTag("fx_form_save").performClick()
+        composeTestRule.onNodeWithTag("fx_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.fxRules.size == 1 }
         composeTestRule.runOnIdle {

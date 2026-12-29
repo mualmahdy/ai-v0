@@ -283,6 +283,32 @@ interface CostLedgerEntryDao {
             "GROUP BY taskId, currency ORDER BY knownCostMicro DESC, currency ASC"
     )
     fun costByTaskFlow(workspaceId: String): Flow<List<CostDimensionRow>>
+
+    // ------------------------------------------------------------------
+    // PHASE 6 (P6-R01 — the P0 closure): the WORKSPACE-SCOPED ACTUAL cost
+    // by PROVIDER, over the attribution ledger (`cost_ledger_entries`) —
+    // the one cost chain whose rows carry a PROVEN workspace attribution
+    // (written with every FIW usage record). The pattern is the
+    // costByModel/Agent/Task contract verbatim: (dimKey, currency)-grouped
+    // (currencies never merge — §5.3), ACTUAL and ESTIMATED sums in
+    // SEPARATE fields (§5.2), UNKNOWN-cost rows COUNTED (never summed — a
+    // missing amount is evidence, not zero), and rows whose providerId is
+    // NULL stay out of the dimension (an unattributed row has no provider
+    // to group under — never a fabricated "unknown" bucket). This feed —
+    // NOT the pricing-chain CALCULATED query — is what the Budget
+    // Providers & Models section may present as this workspace's cost.
+    // ------------------------------------------------------------------
+    @Query(
+        "SELECT providerId AS dimKey, currency AS currency, COUNT(*) AS entries, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND costStatus = 'ACTUAL' AND isEstimate = 0 THEN costAmountMicro ELSE 0 END), 0) AS knownCostMicro, " +
+            "COALESCE(SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN costAmountMicro ELSE 0 END), 0) AS estimatedCostMicro, " +
+            "SUM(CASE WHEN costAmountMicro IS NOT NULL AND (costStatus = 'ESTIMATED' OR isEstimate = 1) THEN 1 ELSE 0 END) AS estimatedEntries, " +
+            "SUM(CASE WHEN costAmountMicro IS NULL OR costStatus = 'UNKNOWN' THEN 1 ELSE 0 END) AS unknownEntries, " +
+            "COALESCE(SUM(totalTokens), 0) AS tokens " +
+            "FROM cost_ledger_entries WHERE workspaceId = :workspaceId AND providerId IS NOT NULL " +
+            "GROUP BY providerId, currency ORDER BY knownCostMicro DESC, currency ASC"
+    )
+    fun costByProviderFlow(workspaceId: String): Flow<List<CostDimensionRow>>
 }
 
 /**

@@ -212,7 +212,10 @@ class BudgetViewModelTest {
             launch { viewModel.periodBalances.collect {} },
             launch { viewModel.ledgerEntries.collect {} },
             launch { viewModel.holds.collect {} },
-            launch { viewModel.costByProvider.collect {} }
+            // PHASE 6 (P6-R01): BOTH provider-cost feeds stay live — the
+            // workspace-scoped ACTUAL feed and the tagged GLOBAL calculated one.
+            launch { viewModel.workspaceCostByProvider.collect {} },
+            launch { viewModel.globalCalculatedCostByProvider.collect {} }
         )
         withTimeout(10_000) {
             while (viewModel.periodBalances.value.size < 2 ||
@@ -272,6 +275,16 @@ class BudgetViewModelTest {
                 delay(10)
             }
         }
+        // The holds feed re-binds through the same state.flatMapLatest —
+        // the StateFlow KEEPS the previous period's value until the new
+        // Room flow emits (the established pattern's transient, not a
+        // merge). Wait for the holds feed to SETTLE on pB before the
+        // all-pB assertion — never assert a mid-switch emission.
+        withTimeout(10_000) {
+            while (!viewModel.holds.value.all { it.budgetPeriodId == "pB" }) {
+                delay(10)
+            }
+        }
         assertTrue(viewModel.ledgerEntries.value.all { it.budgetPeriodId == "pB" })
         assertTrue(viewModel.holds.value.all { it.budgetPeriodId == "pB" })
         collectors.forEach { it.cancel() }
@@ -297,7 +310,8 @@ class BudgetViewModelTest {
             delay(100)
         }
         assertTrue(viewModel.periodBalances.value.isEmpty())
-        assertTrue(viewModel.costByProvider.value.isEmpty())
+        assertTrue(viewModel.workspaceCostByProvider.value.isEmpty())
+        assertTrue(viewModel.globalCalculatedCostByProvider.value.isEmpty())
         assertTrue(viewModel.ledgerEntries.value.isEmpty())
         assertEquals(null, viewModel.state.value.selectedPeriodId)
         assertNotNull(viewModel.state.value) // the state object itself is real

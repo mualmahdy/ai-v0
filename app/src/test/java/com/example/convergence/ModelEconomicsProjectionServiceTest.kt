@@ -37,7 +37,10 @@ import org.robolectric.RobolectricTestRunner
  * continuation acceptance)
  * ============================================================================
  *
- * D-FIW-10 — the model picker's honest economic card over REAL stores:
+ * D-FIW-10 — the model picker's honest economic card over REAL stores
+ *   (PHASE 6 P6-R08: the card is TYPED — values, codes and enums; the
+ *   localized lines are composed at the display layer, so these tests pin
+ *   the TYPED fields instead of composed Arabic prose):
  *  - a registered pricing entry resolves and its REAL numbers render;
  *    an unregistered provider stays the explicit unknown (never zero);
  *  - entitlements match by the RECORDED provider id and honor the
@@ -140,7 +143,7 @@ class ModelEconomicsProjectionServiceTest {
     // ------------------------------------------------------------------
 
     @Test
-    fun `a registered pricing entry resolves and renders its real numbers`() = runBlocking {
+    fun `a registered pricing entry resolves and carries its real typed numbers`() = runBlocking {
         val now = System.currentTimeMillis()
         store.upsertPricing(
             PricingEntry(
@@ -151,6 +154,8 @@ class ModelEconomicsProjectionServiceTest {
                 modelId = null,
                 inputPricePerMillion = MoneyAmount(1_500_000, "USD"),
                 outputPricePerMillion = MoneyAmount(3_000_000, "USD"),
+                // P6-R09: the cached-input price travels typed like the rest.
+                cachedInputPricePerMillion = MoneyAmount(250_000, "USD"),
                 billingClass = BillingClass.PAID,
                 pricingVersion = "test-1",
                 effectiveFromEpochMs = now - 1_000,
@@ -161,9 +166,13 @@ class ModelEconomicsProjectionServiceTest {
         val card = cards["res-openai"]
         assertNotNull(card)
         assertTrue(card!!.pricingResolved)
-        assertTrue(card.pricingLine.contains("1.50"))
-        assertTrue(card.pricingLine.contains("3.00"))
-        assertTrue(card.pricingLine.contains("PAID"))
+        assertEquals(1_500_000L, card.price.inputPriceMicroPerMillion)
+        assertEquals(3_000_000L, card.price.outputPriceMicroPerMillion)
+        assertEquals(250_000L, card.price.cachedInputPriceMicroPerMillion)
+        assertEquals("USD", card.price.currency)
+        assertEquals("PAID", card.price.billingClass)
+        assertEquals(PricingScope.PROVIDER, card.price.matchedScope)
+        assertEquals("USER_CONFIG", card.price.provenance)
     }
 
     @Test
@@ -172,7 +181,11 @@ class ModelEconomicsProjectionServiceTest {
         val card = cards["res-anthropic"]
         assertNotNull(card)
         assertFalse(card!!.pricingResolved)
-        assertTrue(card.pricingLine.contains("غير مسجل"))
+        // The TYPED unknown: the authority says unknown and NO price value
+        // exists (never zero, never a fabricated number).
+        assertTrue(card.price.resolution?.isUnknown == true)
+        assertNull(card.price.inputPriceMicroPerMillion)
+        assertNull(card.price.currency)
     }
 
     @Test
@@ -189,18 +202,22 @@ class ModelEconomicsProjectionServiceTest {
         )
         assertTrue(registered is EntitlementManagementService.RegistrationOutcome.Registered)
 
-        // The OWNING workspace sees the matched entitlement.
+        // The OWNING workspace sees the matched entitlement (TYPED fact:
+        // the protocol CODE + the engine's derived remaining label).
         val own = projection.project(workspaceId, listOf(resource("res-openai", "openai")))
-        assertEquals(1, own["res-openai"]?.entitlementLines?.size)
-        assertTrue(own["res-openai"]!!.entitlementLines.first().contains("استحقاق"))
+        assertEquals(1, own["res-openai"]?.entitlements?.size)
+        assertEquals("FREE_QUOTA", own["res-openai"]?.entitlements?.first()?.entitlementType)
+        assertTrue(
+            own["res-openai"]?.entitlements?.first()?.remainingLabel?.isNotBlank() == true
+        )
 
         // A DIFFERENT workspace does NOT (workspace-scoped applicability).
         val foreign = projection.project(otherWorkspaceId, listOf(resource("res-openai", "openai")))
-        assertEquals(0, foreign["res-openai"]?.entitlementLines?.size)
+        assertEquals(0, foreign["res-openai"]?.entitlements?.size)
 
         // A different provider does not match either (recorded-provider match).
         val otherProvider = projection.project(workspaceId, listOf(resource("res-x", "anthropic")))
-        assertEquals(0, otherProvider["res-x"]?.entitlementLines?.size)
+        assertEquals(0, otherProvider["res-x"]?.entitlements?.size)
     }
 
     @Test
@@ -233,13 +250,13 @@ class ModelEconomicsProjectionServiceTest {
     fun `rate limits appear only when actually configured`() = runBlocking {
         // Unconfigured: the dimension is omitted (null), not a fake zero.
         val before = projection.project(workspaceId, listOf(resource("res-openai", "openai")))
-        assertNull(before["res-openai"]?.rateLimitLine)
+        assertNull(before["res-openai"]?.rpmLimit)
+        assertNull(before["res-openai"]?.tpmLimit)
 
         economics.configureRateLimits("PROVIDER:openai", 60, 120_000)
         val after = projection.project(workspaceId, listOf(resource("res-openai", "openai")))
-        val line = after["res-openai"]?.rateLimitLine
-        assertNotNull(line)
-        assertTrue(line!!.contains("60"))
+        assertEquals(60, after["res-openai"]?.rpmLimit)
+        assertEquals(120_000, after["res-openai"]?.tpmLimit)
     }
 
     // ------------------------------------------------------------------
@@ -305,11 +322,12 @@ class ModelEconomicsProjectionServiceTest {
         val card = cards["res-openai"]
         assertNotNull(card)
         assertTrue(card!!.pricingResolved)
-        assertTrue(card.pricingLine.contains("10.00"))
-        assertTrue(card.pricingLine.contains("20.00"))
-        // The less specific prices must NOT leak into the rendered line.
-        assertFalse(card.pricingLine.contains("1.50"))
-        assertFalse(card.pricingLine.contains("5.00"))
+        assertEquals(PricingScope.MODEL, card.price.matchedScope)
+        assertEquals(10_000_000L, card.price.inputPriceMicroPerMillion)
+        assertEquals(20_000_000L, card.price.outputPriceMicroPerMillion)
+        // The less specific prices must NOT leak into the typed values.
+        assertFalse(card.price.inputPriceMicroPerMillion == 1_500_000L)
+        assertFalse(card.price.inputPriceMicroPerMillion == 5_000_000L)
     }
 
     @Test
@@ -356,8 +374,9 @@ class ModelEconomicsProjectionServiceTest {
         val card = cards["res-openai"]
         assertNotNull(card)
         assertTrue(card!!.pricingResolved)
-        assertTrue(card.pricingLine.contains("2.50"))
-        assertFalse(card.pricingLine.contains("10.00"))
+        assertEquals(PricingScope.PROVIDER, card.price.matchedScope)
+        assertEquals(2_500_000L, card.price.inputPriceMicroPerMillion)
+        assertFalse(card.price.inputPriceMicroPerMillion == 10_000_000L)
     }
 
     // ------------------------------------------------------------------
