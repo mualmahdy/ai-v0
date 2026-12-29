@@ -152,7 +152,7 @@ class RenameWorkspaceDialogDeviceTest {
         val owner = showWithRealOwner()
         composeRule.runOnUiThread { owner.startRename("missing-workspace") }
         awaitDisplayed("ws_rename_field")
-        composeRule.onNodeWithTag("ws_rename_field").performTextReplacement("New name")
+        composeRule.onNodeWithTag("ws_rename_field").performTextReplacement("Refused draft")
         composeRule.onNodeWithTag("btn_confirm_workspace_rename").performClick()
 
         awaitDisplayed("ws_rename_reason")
@@ -163,7 +163,7 @@ class RenameWorkspaceDialogDeviceTest {
         val afterRecreate = showWithRealOwner()
         assertSame(owner, afterRecreate)
         awaitDisplayed("ws_rename_reason")
-        composeRule.onNodeWithText("New name").assertIsDisplayed()
+        composeRule.onNodeWithText("Refused draft").assertIsDisplayed()
 
         // Cancel, then a new attempt starts clean.
         composeRule.onNodeWithTag("btn_cancel_workspace_rename").assertHeightIsAtLeast(48.dp).performClick()
@@ -172,7 +172,7 @@ class RenameWorkspaceDialogDeviceTest {
         composeRule.runOnUiThread { afterRecreate.startRename("missing-workspace") }
         awaitDisplayed("ws_rename_field")
         composeRule.onNodeWithText("The new name could not be saved.").assertDoesNotExist()
-        composeRule.onNodeWithText("New name").assertDoesNotExist()
+        composeRule.onNodeWithText("Refused draft").assertDoesNotExist()
     }
 
     @Test
