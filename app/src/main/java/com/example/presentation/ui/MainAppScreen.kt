@@ -70,6 +70,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -632,6 +634,13 @@ fun MainAppScreen(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
+                // PHASE 6 (§5.3 — P6-R03): the Studio route renders its OWN
+                // unified header inside the conversation surface (shell
+                // facts handed DOWN as StudioShellContext), so the shell's
+                // WorkspaceTopBar is NOT composed there — the two-full-bars
+                // stacking above the conversation ends. Every other route
+                // keeps the standard top bar untouched.
+                if (currentRoute != WorkspaceRoutes.STUDIO) {
                 WorkspaceTopBar(
                     // UI Design Closure (D-02): the HONEST hierarchy — the
                     // workspace name as the title, the REAL active project (the
@@ -685,6 +694,7 @@ fun MainAppScreen(
                         }
                     }
                 )
+                }
             },
             bottomBar = {
                 // §4A-refine + STEP 2 + A1: the shared bottom bar renders
@@ -854,6 +864,40 @@ fun MainAppScreen(
                         // the Settings surface (value + lambda, the theme pattern).
                         appLanguagePreference = appLanguagePreference,
                         onAppLanguagePreference = onAppLanguagePreference,
+                        // PHASE 6 (§5.3): the shell facts for the unified
+                        // studio header — the same switcher/recalls/status
+                        // the top bar carries on every other route, handed
+                        // down as value+lambda (one implementation, two
+                        // hosts). Built HERE where the shell facts live.
+                        studioShell = com.example.presentation.ui.components.StudioShellContext(
+                            workspaceName = activeWorkspace?.name
+                                ?: stringResource(com.example.R.string.topbar_workspace_fallback),
+                            activeWorkspaceId = activeWorkspace?.id,
+                            projectName = projectsState.currentProject?.name,
+                            allWorkspaces = allWorkspaces.map { it.name to it.id },
+                            activeLlmCount = activeLlmCount,
+                            activeResourceCount = activeResourceCount,
+                            showNavDrawerRecall =
+                                shellLayout.presentation == ShellPresentation.SIDE_BAR &&
+                                    shellLayout.primaryForm == PrimaryNavForm.DRAWER_OVERLAY,
+                            showSecondaryPanelRecall = shellLayout.secondaryPanelOverlayAvailable,
+                            onSwitchWorkspace = settingsViewModel::switchWorkspace,
+                            onCreateWorkspace = { createWorkspaceOpen = true },
+                            onOpenSettings = {
+                                navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS)
+                            },
+                            onOpenNavDrawer = { drawerOpen = true },
+                            onOpenSecondaryPanel = {
+                                if (secondaryWouldDockIfRestored) {
+                                    secondaryHiddenByUser = false
+                                } else {
+                                    secondaryOverlayOpen = true
+                                }
+                            }
+                        ),
+                        // PHASE 6 (§6.3): the Budget scope strip's workspace fact.
+                        activeWorkspaceName = activeWorkspace?.name
+                            ?: stringResource(com.example.R.string.topbar_workspace_fallback),
                         modifier = Modifier.weight(1f)
                     )
                     }
@@ -1164,6 +1208,15 @@ private fun WorkspaceNavHost(
     appLanguagePreference: com.example.domain.core.ui.AppLanguagePreference =
         com.example.domain.core.ui.AppLanguagePreference.SYSTEM,
     onAppLanguagePreference: (com.example.domain.core.ui.AppLanguagePreference) -> Unit = {},
+    /**
+     * PHASE 6 (§5.3): the shell facts for the UNIFIED STUDIO HEADER — built
+     * by the shell (the switcher's owner) and handed down as value+lambda;
+     * the Studio route composes its own header (the shell top bar is not
+     * composed there — P6-R03).
+     */
+    studioShell: com.example.presentation.ui.components.StudioShellContext? = null,
+    /** PHASE 6 (§6.3): the active workspace's display name (the Budget scope strip). */
+    activeWorkspaceName: String? = null,
     modifier: Modifier = Modifier
 ) {
     val navigate: (String) -> Unit = { route ->
@@ -1255,6 +1308,11 @@ private fun WorkspaceNavHost(
                 // Studio's live context (see StudioScreen).
                 pendingArtifactOpen = pendingArtifactOpen.value,
                 onPendingArtifactConsumed = { pendingArtifactOpen.value = null },
+                // PHASE 6 (§5.3): the shell facts for the unified studio
+                // header — the SAME switcher mechanism/recalls/status the
+                // top bar carries on every other route, handed down as
+                // value+lambda (never a second switcher implementation).
+                shell = studioShell,
                 // §4A: NO route-level imePadding — the composer owns the
                 // single IME inset source of this screen.
                 modifier = Modifier.fillMaxSize()
@@ -1306,9 +1364,23 @@ private fun WorkspaceNavHost(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        composable(WorkspaceRoutes.PROVIDERS) {
+        composable(
+            WorkspaceRoutes.PROVIDERS_PATTERN,
+            arguments = listOf(
+                navArgument("focusResourceId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
+        ) { entry ->
+            val focusResourceId = entry.arguments?.getString("focusResourceId")
             com.example.presentation.ui.screens.ProviderServiceManagerScreen(
-                viewModel = providersViewModel
+                viewModel = providersViewModel,
+                // PHASE 6 (§7.2 — P6-LINK): the Budget→Providers direction.
+                focusResourceId = focusResourceId,
+                // Providers→Budget: the resource card's «الاقتصاد والأسعار».
+                onNavigate = navigate
             )
         }
         composable(WorkspaceRoutes.TASKS) {
@@ -1402,10 +1474,38 @@ private fun WorkspaceNavHost(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        composable(WorkspaceRoutes.BUDGET) {
+        composable(
+            WorkspaceRoutes.BUDGET_PATTERN,
+            arguments = listOf(
+                navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("providerId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("serviceId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("resourceId") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("modelId") { type = NavType.StringType; nullable = true; defaultValue = null }
+            )
+        ) { entry ->
             budgetViewModel?.let { budgetVm ->
+                // PHASE 6 (§7.2): the TYPED deep-link handoff — the parsed
+                // arguments select the section/focus; every read re-verifies
+                // its live scope (the route is never an authorization).
+                com.example.presentation.ui.screens.budget.BudgetDeepLinkEffect(
+                    viewModel = budgetVm,
+                    tab = entry.arguments?.getString("tab")
+                        ?.let { name ->
+                            WorkspaceRoutes.BudgetTab.entries.firstOrNull {
+                                it.name.equals(name, ignoreCase = true)
+                            }
+                        },
+                    providerId = entry.arguments?.getString("providerId"),
+                    serviceId = entry.arguments?.getString("serviceId"),
+                    resourceId = entry.arguments?.getString("resourceId"),
+                    modelId = entry.arguments?.getString("modelId")
+                )
                 com.example.presentation.ui.screens.budget.BudgetScreen(
                     viewModel = budgetVm,
+                    // §6.3: the scope strip shows the workspace's real name.
+                    workspaceName = activeWorkspaceName,
+                    onNavigate = navigate,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1561,8 +1661,6 @@ private fun WorkspaceTopBar(
     /** PHASE 4 RESPONSIVE: re-offers the secondary panel (docked or overlay). */
     onOpenSecondaryPanel: () -> Unit = {}
 ) {
-    var switcherOpen by remember { mutableStateOf(false) }
-
     TopAppBar(
         // PHASE 4 RESPONSIVE (§2.1): the persistent drawer recall — the
         // START-edge menu button, present exactly when the primary
@@ -1577,97 +1675,22 @@ private fun WorkspaceTopBar(
             }
         },
         title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clickable { switcherOpen = true }
-                    .testTag("workspace_switcher")
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Default.Psychology,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+            // PHASE 6 (§5.3): the ONE switcher implementation moved to the
+            // shared component (same tags, same items, same semantics) —
+            // the Studio's unified header hosts the SAME mechanism, so no
+            // second switcher implementation exists anywhere.
+            com.example.presentation.ui.components.WorkspaceSwitcherMenu(
+                allWorkspaces = allWorkspaces,
+                activeWorkspaceId = activeWorkspaceId,
+                onSwitchWorkspace = onSwitchWorkspace,
+                onCreateWorkspace = onCreateWorkspace,
+                anchor = {
+                    com.example.presentation.ui.components.WorkspaceSwitcherTopBarAnchor(
+                        workspaceName = workspaceName,
+                        projectSubtitle = projectSubtitle
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = workspaceName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Icon(
-                            Icons.Default.ArrowDropDown,
-                            contentDescription = stringResource(com.example.R.string.shell_workspace_switcher_cd),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = projectSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                DropdownMenu(
-                    expanded = switcherOpen,
-                    onDismissRequest = { switcherOpen = false }
-                ) {
-                    allWorkspaces.forEach { (name, id) ->
-                        val selected = id == activeWorkspaceId
-                        val selectedLabel = stringResource(com.example.R.string.ws_switcher_selected)
-                        DropdownMenuItem(
-                            text = {
-                                // PHASE 5 (P5-F4 §4.4.A): the active workspace is
-                                // marked by TEXT and a check glyph (never colour
-                                // alone) and exposes its selection to accessibility
-                                // services. No execution indicator.
-                                com.example.presentation.ui.components.WorkspaceSwitcherOptionLabel(
-                                    name = name,
-                                    selected = selected,
-                                    selectedLabel = selectedLabel
-                                )
-                            },
-                            onClick = {
-                                onSwitchWorkspace(id)
-                                switcherOpen = false
-                            },
-                            modifier = Modifier.testTag("workspace_option_$id")
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(com.example.R.string.shell_create_workspace),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        },
-                        onClick = {
-                            onCreateWorkspace()
-                            switcherOpen = false
-                        }
-                    )
-                }
-            }
+            )
         },
         actions = {
             // PHASE 4 RESPONSIVE (§2.2): the secondary panel's persistent
