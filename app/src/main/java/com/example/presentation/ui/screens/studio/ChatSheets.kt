@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material.icons.filled.Refresh
@@ -242,6 +243,12 @@ fun ChatContextSheet(
      * VM (and honestly hidden here: they are centrally unified).
      */
     onEditAgent: (AgentDefinition) -> Unit = {},
+    /**
+     * PHASE 6 (§7.2 — Studio→Budget): the model rows' «تفاصيل التكلفة»
+     * action. Opens the Budget Providers section focused on the SAME typed
+     * identity — it never changes the session's model pin.
+     */
+    onOpenCostDetails: (ResourceRecord) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -310,7 +317,8 @@ fun ChatContextSheet(
                         selectedResourceId = selectedModelResourceId,
                         selectedDisplayName = selectedModelDisplayName,
                         onSelect = onSelectModel,
-                        economicsCards = economicsCards
+                        economicsCards = economicsCards,
+                        onOpenCostDetails = onOpenCostDetails
                     )
                 }
 
@@ -343,7 +351,8 @@ private fun ModelPickerList(
     selectedResourceId: String?,
     selectedDisplayName: String?,
     onSelect: (String?, String?) -> Unit,
-    economicsCards: Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard> = emptyMap()
+    economicsCards: Map<String, com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard> = emptyMap(),
+    onOpenCostDetails: (ResourceRecord) -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
@@ -367,7 +376,10 @@ private fun ModelPickerList(
                     subtitle = modelEconomicsSubline(record, card),
                     selected = record.resourceId.value == selectedResourceId,
                     onClick = { onSelect(record.resourceId.value, label) },
-                    tag = "model_option_${record.resourceId.value}"
+                    tag = "model_option_${record.resourceId.value}",
+                    // PHASE 6 (§7.2): the typed cost-details bridge — a row
+                    // action, never a selection change.
+                    onOpenCostDetails = { onOpenCostDetails(record) }
                 )
             }
         }
@@ -394,6 +406,8 @@ private fun modelEconomicsSubline(
     record: ResourceRecord,
     card: com.example.application.budget.ModelEconomicsProjectionService.ModelEconomicsCard?
 ): String = buildString {
+    // PHASE 6 (P6-R08 — D-16): the card is TYPED; every line is composed HERE
+    // from localized resources — the service ships values and codes only.
     append(if (record.isLocal) stringResource(R.string.chat_sheets_econ_local) else stringResource(R.string.chat_sheets_econ_cloud))
     append(" • ")
     append(record.providerId)
@@ -402,18 +416,54 @@ private fun modelEconomicsSubline(
         append(offering)
     }
     append('\n')
-    if (card != null) {
-        append(card.pricingLine)
-        if (card.contextWindowTokens != null) {
-            append(stringResource(R.string.chat_sheets_econ_context_window))
-            append(card.contextWindowTokens)
-        }
-        card.rateLimitLine?.let { append('\n').append(it) }
-        card.entitlementLines.take(2).forEach { line ->
-            append('\n').append(line)
-        }
-    } else {
+    if (card == null) {
         append(stringResource(R.string.chat_sheets_econ_card_unavailable))
+        return@buildString
+    }
+    // The price dimension (typed values + currency + provenance).
+    val price = card.price
+    when {
+        price.resolution == null ->
+            append(stringResource(R.string.chat_sheets_econ_price_authority_absent))
+        card.pricingResolved -> {
+            val input = price.inputPriceMicroPerMillion
+            val output = price.outputPriceMicroPerMillion
+            val cached = price.cachedInputPriceMicroPerMillion
+            val currency = price.currency ?: "USD"
+            append(
+                stringResource(
+                    R.string.chat_sheets_econ_price_known,
+                    price.matchedScope?.name ?: "-",
+                    com.example.presentation.ui.format.displayMicroCurrency(input, currency),
+                    com.example.presentation.ui.format.displayMicroCurrency(output, currency),
+                    currency
+                )
+            )
+            if (cached != null) {
+                append(" • ")
+                append(stringResource(R.string.chat_sheets_econ_price_cached_known, cached.toString()))
+            }
+        }
+        else ->
+            append(stringResource(R.string.chat_sheets_econ_price_unknown))
+    }
+    if (card.contextWindowTokens != null) {
+        append(stringResource(R.string.chat_sheets_econ_context_window))
+        append(card.contextWindowTokens)
+    }
+    if (card.rpmLimit != null || card.tpmLimit != null) {
+        append('\n')
+        append(stringResource(R.string.chat_sheets_econ_rate_limits, card.rpmLimit ?: "-", card.tpmLimit ?: "-"))
+    }
+    card.entitlements.take(2).forEach { entitlement ->
+        append('\n')
+        append(
+            stringResource(
+                R.string.chat_sheets_econ_entitlement_line,
+                entitlement.entitlementType,
+                entitlement.remainingLabel
+            )
+        )
     }
 }
 
@@ -423,7 +473,8 @@ private fun ModelPickerRowItem(
     subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
-    tag: String
+    tag: String,
+    onOpenCostDetails: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -462,6 +513,21 @@ private fun ModelPickerRowItem(
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(16.dp)
             )
+        }
+        if (onOpenCostDetails != null) {
+            // PHASE 6 (§7.2 — Studio→Budget): the row's typed cost-details
+            // bridge — 48dp target, announced, never selects the model.
+            IconButton(
+                onClick = onOpenCostDetails,
+                modifier = Modifier.testTag("${tag}_cost_details")
+            ) {
+                Icon(
+                    Icons.Default.Savings,
+                    contentDescription = stringResource(R.string.chat_sheets_cost_details_cd),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

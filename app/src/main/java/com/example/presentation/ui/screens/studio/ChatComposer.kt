@@ -370,6 +370,24 @@ fun ChatComposer(
                             .testTag("prompt_text_field"),
                         shape = RoundedCornerShape(16.dp),
                         maxLines = 5,
+                        // PHASE 6 (§5.7 — the soft-IME action contract): the
+                        // keyboard's action key SENDS, but only when the text
+                        // is valid — a blank draft or a running execution
+                        // never sends from the IME (no accidental send; the
+                        // visible Send button stays as-is). Newline remains
+                        // available on hardware Enter (below — plain Enter is
+                        // not intercepted, it inserts a line break) and
+                        // wherever the IME itself offers a newline key; the
+                        // documented matrix lives in the P6-3 evidence.
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Send
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSend = {
+                                if (value.isNotBlank() && !isExecuting) onSend()
+                            }
+                        ),
                         trailingIcon = if (value.isNotEmpty() && !isExecuting) {
                             {
                                 androidx.compose.material3.IconButton(

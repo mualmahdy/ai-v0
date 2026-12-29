@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -104,6 +106,13 @@ fun ChatWorkspace(
     activeSessionTitle: String?,
     sessions: List<ConversationSession>,
     llmResources: List<com.example.domain.core.resource.ResourceRecord>,
+    /**
+     * PHASE 6 (§5.3): the shell facts for the UNIFIED STUDIO HEADER — the
+     * workspace identity + the ONE switcher + status + recalls + the
+     * app-settings route, handed down as value+lambda. Null = the header's
+     * degraded identity-only composition.
+     */
+    shell: com.example.presentation.ui.components.StudioShellContext? = null,
     /**
      * D-FIW-10 (continuation round 2) — the per-resource honest economics
      * cards (providers feature VM's projection); empty = the authority is
@@ -338,6 +347,19 @@ fun ChatWorkspace(
             // sheet everywhere else (the policy decides, this shell obeys).
             artifactActive = state.activeArtifact != null
         )
+        // PHASE 6 (§8.3): the unified header's mode resolves from the REAL
+        // geometry — the animated IME inset (a hardware keyboard contributes
+        // NONE, so its panes never collapse) and the chat column's MEASURED
+        // height (short windows enter focus on their own). adjustNothing
+        // keeps the window full-size while the IME is open; the composer's
+        // imePadding is the single bottom contributor (§8.2) — the header
+        // policy only reads the inset, it never consumes it.
+        val headerDensity = androidx.compose.ui.platform.LocalDensity.current
+        val imeBottomPx = WindowInsets.ime.getBottom(headerDensity)
+        val headerMode = ChatAdaptiveLayout.studioHeaderModeFor(
+            imeBottomPx = imeBottomPx,
+            chatColumnHeightDp = maxHeight.value.toInt()
+        )
         Row(modifier = Modifier.fillMaxSize()) {
 
         if (panePolicy.panes.sessionsPane) {
@@ -359,7 +381,9 @@ fun ChatWorkspace(
         }
 
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            // ---- 1. The compact conversation header ----
+            // ---- 1. The UNIFIED STUDIO HEADER (§5.3 — one header, not two
+            // stacked bars; the shell's WorkspaceTopBar is not composed on
+            // this route) ----
             ChatHeader(
                 sessionTitle = activeSessionTitle,
                 projectName = projectName,
@@ -368,6 +392,9 @@ fun ChatWorkspace(
                 activeAgentName = activeAgent?.identity?.name,
                 networkPolicy = state.networkPolicy,
                 autonomyPolicy = shellAutonomyPolicy,
+                // PHASE 6: the shell facts + the focus-mode resolver output.
+                shell = shell,
+                headerMode = headerMode,
                 // UI POLISH §6 ("important states", no internals): the live
                 // execution state — a compact indicator while the assistant
                 // works (real phases only — never engine internals).
@@ -634,6 +661,19 @@ fun ChatWorkspace(
             // D-FIW-9 (continuation round 2): the EDIT path entry — opens the
             // builder dialog PREFILLED with the existing definition.
             onEditAgent = { editAgentTarget = it },
+            // PHASE 6 (§7.2 — Studio→Budget): the model row's typed
+            // cost-details action (never a model-pin change).
+            onOpenCostDetails = { record ->
+                onNavigate(
+                    com.example.presentation.ui.navigation.WorkspaceRoutes.budget(
+                        tab = com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.PROVIDERS,
+                        providerId = record.providerId,
+                        serviceId = record.serviceId.takeIf { it.isNotBlank() },
+                        resourceId = record.resourceId.value,
+                        modelId = record.metadata["offeringId"]?.takeIf { it.isNotBlank() }
+                    )
+                )
+            },
             onDismiss = { contextSheetOpen = false }
         )
     }

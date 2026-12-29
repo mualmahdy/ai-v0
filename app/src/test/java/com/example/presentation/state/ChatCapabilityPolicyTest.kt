@@ -708,4 +708,120 @@ class ChatCapabilityPolicyTest {
         assertFalse(policy.panes.artifactSheet)
         assertEquals(0, policy.artifactPaneWidthDp)
     }
+
+    // ------------------------------------------------------------------
+    // PHASE 6 (P6-D01): the RESTORED 420dp chat-minimum guard. The constant
+    // had drifted to 360dp below its documented CHAT-FINAL-CLOSURE §7
+    // contract ("a guaranteed usable chat column ≥ CHAT_MIN_WIDTH_DP =
+    // 420dp"); Phase 6 restores it and these boundary pins hold the exact
+    // edges: a sessions pane may exist ONLY where it leaves the chat its
+    // 420dp, and at the boundary the pane shrinks to the chat's spare
+    // capacity rather than squeezing it.
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `the chat minimum is the documented 420dp guard`() {
+        assertEquals(
+            "CHAT-FINAL-CLOSURE §7: the guaranteed usable chat column is 420dp",
+            420,
+            ChatAdaptiveLayout.CHAT_MIN_WIDTH_DP
+        )
+    }
+
+    @Test
+    fun `medium below the 420 guard downgrades the sessions pane to the sheet`() {
+        // 639dp available: 220 (sessions min) + 420 (chat min) = 640 — one
+        // dp short: the pane must NOT exist.
+        val below = ChatAdaptiveLayout.panePolicyFor(
+            com.example.presentation.ui.navigation.NavWidthClass.MEDIUM,
+            availableWidthDp = 639
+        )
+        assertFalse(below.panes.sessionsPane)
+        assertTrue(below.panes.sessionsSheet)
+        assertEquals(0, below.sessionsPaneWidthDp)
+    }
+
+    @Test
+    fun `medium at the 420 guard boundary hosts the sessions pane at its minimum`() {
+        // 640dp available: EXACTLY the sum — the pane exists at its 220
+        // minimum and the chat keeps its full 420.
+        val at = ChatAdaptiveLayout.panePolicyFor(
+            com.example.presentation.ui.navigation.NavWidthClass.MEDIUM,
+            availableWidthDp = 640
+        )
+        assertTrue(at.panes.sessionsPane)
+        assertEquals(220, at.sessionsPaneWidthDp)
+        assertEquals(
+            "the chat column keeps EXACTLY its guaranteed minimum",
+            420,
+            640 - at.sessionsPaneWidthDp
+        )
+    }
+
+    @Test
+    fun `the proportional clamp shrinks the pane before the chat drops below 420`() {
+        // 700dp: proportional 30% = 210 → the pane's 220 minimum applies; a
+        // width whose proportional share would squeeze the chat (e.g. a max
+        // clamp) shrinks the pane to available − 420 instead.
+        val policy = ChatAdaptiveLayout.panePolicyFor(
+            com.example.presentation.ui.navigation.NavWidthClass.MEDIUM,
+            availableWidthDp = 660
+        )
+        assertTrue(policy.panes.sessionsPane)
+        assertTrue(
+            "the chat never falls below its guarantee",
+            660 - policy.sessionsPaneWidthDp >= ChatAdaptiveLayout.CHAT_MIN_WIDTH_DP
+        )
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 6 (§8.3 — the unified studio header's mode policy): the PURE
+    // resolver. FOCUS when the IME inset is open OR the measured column is
+    // short; FULL otherwise. A hardware keyboard contributes NO ime inset,
+    // so its panes/header never collapse for it (§8.4's matrix).
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `header mode is FULL on a tall column with no IME`() {
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FULL,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 0, chatColumnHeightDp = 800)
+        )
+    }
+
+    @Test
+    fun `header mode is FOCUS whenever the IME inset is open`() {
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FOCUS,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 1, chatColumnHeightDp = 800)
+        )
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FOCUS,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 780, chatColumnHeightDp = 800)
+        )
+    }
+
+    @Test
+    fun `header mode is FOCUS on a short window even with no IME`() {
+        // Short windows/landscape/split-screen: below the measured threshold
+        // the header yields its second line to the conversation.
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FOCUS,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 0, chatColumnHeightDp = 479)
+        )
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FULL,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 0, chatColumnHeightDp = 480)
+        )
+    }
+
+    @Test
+    fun `a hardware keyboard contributes no IME inset - the header stays FULL`() {
+        // §8.4: hardware keyboard must NOT be treated as an open IME —
+        // insets.ime is 0 while a physical keyboard is attached.
+        assertEquals(
+            ChatAdaptiveLayout.StudioHeaderMode.FULL,
+            ChatAdaptiveLayout.studioHeaderModeFor(imeBottomPx = 0, chatColumnHeightDp = 600)
+        )
+    }
 }
