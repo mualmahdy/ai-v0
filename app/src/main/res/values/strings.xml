@@ -88,17 +88,36 @@
     <string name="projects_error_name_required">اسم المشروع مطلوب.</string>
     <string name="projects_scoped_note">كل مشروع يعزل جلساته وملفاته ومعرفته ضمن نطاقه؛ التبديل يحفظ اختيارك في مساحة العمل.</string>
 
-    <!-- More — the three-group capability center -->
+    <!-- More — the FIVE-HUB capability deck (Phase 6 §4) -->
     <string name="more_title">المزيد</string>
+    <string name="more_subtitle">كل قدرات التطبيق مصنّفة في خمسة مراكز — ابحث أو انتقل مباشرة</string>
+    <string name="more_search_hint">ابحث في القدرات…</string>
+    <string name="more_search_empty">لا يوجد مدخل مطابق لهذا البحث</string>
+    <string name="more_group_count_cd">عدد مداخل هذا المركز: %1$d</string>
     <string name="more_stats_providers">%1$d مزوّد مسجّل</string>
     <string name="more_stats_enabled">%1$d مورد مفعّل</string>
     <string name="more_stats_registered">%1$d مورد مُسجّل</string>
-    <string name="more_group_workspace">مساحة العمل</string>
-    <string name="more_group_workspace_hint">كائنات المساحة ومحتواها وخططها</string>
-    <string name="more_group_intelligence">الذكاء</string>
-    <string name="more_group_intelligence_hint">المزودون ومحرك القرار والرادار</string>
-    <string name="more_group_governance">الحوكمة والنظام</string>
-    <string name="more_group_governance_hint">المرصد والملحقات وإعدادات النظام</string>
+    <!-- المركز 1: المعرفة والملفات -->
+    <string name="more_group_knowledge_files">المعرفة والملفات</string>
+    <string name="more_group_knowledge_files_hint">محتوى المساحة ومعرفتها: المستكشف، قاعدة المعرفة، والملفات</string>
+    <!-- المركز 2: الذكاء والموارد -->
+    <string name="more_group_intelligence_resources">الذكاء والموارد</string>
+    <string name="more_group_intelligence_resources_hint">المزوّدون والموارد، ذكاء القرار، رادار التطور، والملحقات</string>
+    <!-- المركز 3: الحوكمة والاستخدام -->
+    <string name="more_group_governance_usage">الحوكمة والاستخدام</string>
+    <string name="more_group_governance_usage_hint">سياسات الإنفاق والتنفيذ: الحوكمة، الميزانية، والمهام</string>
+    <!-- المركز 4: المراقبة والنظام -->
+    <string name="more_group_monitoring_system">المراقبة والنظام</string>
+    <string name="more_group_monitoring_system_hint">رصد ما يحدث: صحة النظام وآخر الأحداث</string>
+    <!-- المركز 5: إعدادات التطبيق -->
+    <string name="more_group_app_settings">إعدادات التطبيق</string>
+    <string name="more_group_app_settings_hint">تفضيلات التطبيق العامة</string>
+    <!-- Budget (P6-IA): مدخل الميزانية بroute القائم -->
+    <string name="more_budget_title">الميزانية والاقتصاد</string>
+    <string name="more_budget_desc">سياسة الإنفاق، الأسعار والاستحقاقات، ودفتر حسابات هذه المساحة</string>
+    <!-- Activity shortcut (P6-IA §4.3): اختصار للوجهة العليا القائمة -->
+    <string name="more_activity_shortcut_title">النشاط</string>
+    <string name="more_activity_shortcut_desc">اختصار إلى آخر أحداث التنفيذ والعمليات في هذه المساحة</string>
     <string name="more_explorer_title">مستكشف مساحة العمل</string>
     <string name="more_explorer_desc">كل الكائنات في مكان واحد: وكلاء، نماذج، موارد، أدوات، معرفة، ملفات، خطط وجلسات</string>
     <string name="more_knowledge_title">قاعدة المعرفة</string>

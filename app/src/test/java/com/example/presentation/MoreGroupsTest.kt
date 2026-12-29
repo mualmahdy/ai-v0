@@ -6,16 +6,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.printToString
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,6 +36,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -48,21 +47,23 @@ import org.robolectric.annotation.Config
 
 /**
  * ============================================================================
- * MoreGroupsTest — the three-group capability center (UI Design Closure,
- * phase C — D-06)
+ * MoreGroupsTest — the FIVE-HUB capability deck (Phase 6 §4 / P6-IA)
  * ============================================================================
  *
- * The flat eight-card grid became the package's taxonomy — Workspace /
- * Intelligence / Governance & System. This suite composes the dashboard
- * over the PRODUCTION wiring (AppContainer factories — the same no-stub
- * contract as NavigationShellTest) and pins:
+ * D-15's three groups became the five functional hubs ratified by the
+ * Phase-6 contract (§4.2). This suite composes the dashboard over the
+ * PRODUCTION wiring (AppContainer factories — the same no-stub contract as
+ * NavigationShellTest) and pins the contract's §12.1 information-architecture
+ * gate:
  *
- *  - the THREE group headers render (with the ten real entries inside
- *    them — no dead cards);
- *  - every entry click routes to its advertised destination (the
- *    reachability contract at the screen's own seam);
- *  - the live stats row is evidence-derived (renders from the providers
- *    feature's real state).
+ *  - the FIVE hub headers render with their real entries — no dead cards;
+ *  - ALL THIRTEEN rows route to their advertised destination, including the
+ *    three previously-unproven rows: Health (P6-R06), Budget (over the
+ *    EXISTING `budget` route) and the Activity SHORTCUT (the existing
+ *    top-level destination id — never a second Activity screen);
+ *  - the 320dp one-column CI panel reality still composes the taxonomy;
+ *  - the LOCAL search filters entries by their visible names, shows the
+ *    honest empty state, and restores on clear.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -76,6 +77,23 @@ class MoreGroupsTest {
 
     private lateinit var appContainer: AppContainer
     private val createdViewModels = mutableListOf<ViewModel>()
+
+    /** The thirteen (tag → route) rows of the five-hub map (§4.2). */
+    private val thirteenEntries = listOf(
+        "more_tab_explorer" to "explorer",
+        "more_tab_knowledge" to "knowledge",
+        "more_tab_files" to "files",
+        "more_tab_providers" to "providers",
+        "more_tab_decision" to "decision",
+        "more_tab_radar" to "radar",
+        "more_tab_extensions" to "extensions",
+        "more_tab_governance" to "governance",
+        "more_tab_budget" to "budget",
+        "more_tab_tasks" to "tasks",
+        "more_tab_health" to "health",
+        "more_tab_activity_shortcut" to "activity",
+        "more_tab_settings" to "settings"
+    )
 
     @Before
     fun setUp() {
@@ -113,52 +131,57 @@ class MoreGroupsTest {
         Dispatchers.resetMain()
     }
 
-    @Test
-    fun `the three groups render with their real entries`() {
+    private fun composeDashboard(onNavigate: (String) -> Unit) {
         val main = MainViewModelFactory(appContainer).create(MainViewModel::class.java)
             .also { createdViewModels.add(it) }
         val providers = ProvidersViewModelFactory(appContainer).create(ProvidersViewModel::class.java)
             .also { createdViewModels.add(it) }
-
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 MyApplicationTheme {
                     DashboardScreen(
                         viewModel = main,
                         providersViewModel = providers,
-                        onNavigate = {},
+                        onNavigate = onNavigate,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
             }
         }
+    }
 
-        // The verification is split into the two deterministic viewport
-        // bands of the lazy grid (searching for out-of-order tags mid-fling
-        // is inherently racy: lazy composition/disposal tracks the fling):
-        //
-        // TOP band (the initial viewport, no scrolling needed): the stats
-        // row + the Workspace group with all four of its entries.
-        composeRule.onNodeWithTag("more_stat_providers").assertIsDisplayed()
+    @Test
+    fun `the five hubs render with their real entries`() {
+        composeDashboard(onNavigate = {})
+
+        // TOP band (the initial viewport): the page header, the search, the
+        // evidence-derived stats row, and the FIRST hub with its entries.
         listOf(
-            "more_group_workspace", "more_tab_explorer", "more_tab_knowledge",
-            "more_tab_files", "more_tab_tasks"
+            "more_page_title", "more_page_subtitle", "more_search_field",
+            "more_stat_providers",
+            "more_group_knowledge_files", "more_tab_explorer", "more_tab_knowledge",
+            "more_tab_files"
         ).forEach { tag ->
             composeRule.onNodeWithTag(tag).assertIsDisplayed()
         }
 
-        // BOTTOM band: scroll deep once, settle, then existence-check the
-        // Intelligence and Governance groups (all composed at the bottom).
-        repeat(8) {
-            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
-        }
-        composeRule.waitForIdle()
+        // BOTTOM band: the compact rows carry more content per screen than
+        // the old tall cards, so a fixed swipe count overshoots and lazy
+        // disposal drops earlier rows — each tag is located with the SAME
+        // adaptive settled-swipe search the click test uses (stops the
+        // moment the tag composes; no overshoot).
         listOf(
-            "more_group_intelligence", "more_group_governance",
+            "more_group_intelligence_resources",
             "more_tab_providers", "more_tab_decision", "more_tab_radar",
-            "more_tab_governance", "more_tab_extensions", "more_tab_settings"
+            "more_tab_extensions",
+            "more_group_governance_usage",
+            "more_tab_governance", "more_tab_budget", "more_tab_tasks",
+            "more_group_monitoring_system",
+            "more_tab_health", "more_tab_activity_shortcut",
+            "more_group_app_settings",
+            "more_tab_settings"
         ).forEach { tag ->
-            composeRule.onNodeWithTag(tag).assertExists()
+            scrollGridToTag(tag)
         }
         // The evidence-derived stats row.
         composeRule.onNodeWithTag("more_stat_providers").assertIsDisplayed()
@@ -174,100 +197,97 @@ class MoreGroupsTest {
         // forever and the ENTIRE grid lays out nothing (no crash, no items,
         // an empty scrollable — the CI emulator's default 320px AVD panel
         // is exactly this world, and the nav09/10 device journey died on
-        // its empty More screen). The headers now span maxLineSpan (the
-        // full row at ANY column count) and this pin holds the grid's
+        // its empty More screen). The headers span maxLineSpan (the full
+        // row at ANY column count) and this pin holds the grid's
         // composition at the one-column width: the first lazy viewport
         // must actually contain the taxonomy's beginning.
-        val main = MainViewModelFactory(appContainer).create(MainViewModel::class.java)
-            .also { createdViewModels.add(it) }
-        val providers = ProvidersViewModelFactory(appContainer).create(ProvidersViewModel::class.java)
-            .also { createdViewModels.add(it) }
+        composeDashboard(onNavigate = {})
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MyApplicationTheme {
-                    DashboardScreen(
-                        viewModel = main,
-                        providersViewModel = providers,
-                        onNavigate = {},
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
         composeRule.waitForIdle()
         // The grid is NOT the empty scrollable the deferred span left: the
-        // stats row, the first group header, and the first entry cards all
-        // compose at the one-column width.
+        // search, the stats row, the first hub header, and the first entry
+        // rows all compose at the one-column width.
         composeRule.onNodeWithTag("more_stat_providers").assertIsDisplayed()
-        composeRule.onNodeWithTag("more_group_workspace").assertExists()
+        composeRule.onNodeWithTag("more_group_knowledge_files").assertExists()
         composeRule.onNodeWithTag("more_tab_explorer").assertExists()
         composeRule.onNodeWithTag("more_tab_knowledge").assertExists()
     }
 
     @Test
     fun `every entry click routes to its advertised destination`() {
-        val main = MainViewModelFactory(appContainer).create(MainViewModel::class.java)
-            .also { createdViewModels.add(it) }
-        val providers = ProvidersViewModelFactory(appContainer).create(ProvidersViewModel::class.java)
-            .also { createdViewModels.add(it) }
-
         val routed = mutableListOf<String>()
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                MyApplicationTheme {
-                    DashboardScreen(
-                        viewModel = main,
-                        providersViewModel = providers,
-                        onNavigate = { routed.add(it) },
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
+        composeDashboard(onNavigate = { routed.add(it) })
 
-        val entries = listOf(
-            "more_tab_explorer" to "explorer",
-            "more_tab_knowledge" to "knowledge",
-            "more_tab_files" to "files",
-            "more_tab_tasks" to "tasks",
-            "more_tab_providers" to "providers",
-            "more_tab_decision" to "decision",
-            "more_tab_radar" to "radar",
-            "more_tab_governance" to "governance",
-            "more_tab_extensions" to "extensions",
-            "more_tab_settings" to "settings"
-        )
-        entries.forEach { (entryTag, route) ->
-            swipeGridUntilComposed(entryTag)
+        thirteenEntries.forEach { (entryTag, _) ->
+            scrollGridToTag(entryTag)
             composeRule.onNodeWithTag(entryTag).performClick()
             composeRule.waitForIdle()
         }
-        assertEquals(entries.map { it.second }, routed)
-        // Discoverability is preserved (the package's standing rule).
-        assertTrue(routed.contains("settings"))
+        assertEquals(thirteenEntries.map { it.second }, routed)
+        // The previously-unproven routes are now pinned (P6-R06):
+        assertTrue(routed.contains("health"))
+        assertTrue(routed.contains("budget"))
+        // The Activity SHORTCUT reuses the existing top-level destination
+        // id — never a new screen id.
+        assertTrue(routed.contains("activity"))
     }
+
+    @Test
+    fun `the local search filters entries by their visible names and restores on clear`() {
+        composeDashboard(onNavigate = {})
+
+        // Type a needle that matches the Budget entry's localized title
+        // ("الميزانية" / "Budget" by locale) but nothing else at the row
+        // level; the route id itself is also a legal match (§4.4).
+        composeRule.onNodeWithTag("more_search_field").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_search_field")
+            .performTextInput("budget")
+        composeRule.waitForIdle()
+
+        // The matching row exists; a NON-matching hub's entry does not.
+        composeRule.onNodeWithTag("more_tab_budget").assertExists()
+        assertFalse(
+            composeRule.onAllNodesWithTag("more_tab_explorer").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        // A needle matching nothing shows the honest empty state (no
+        // fabricated results, no silent pass-through).
+        composeRule.onNodeWithTag("more_search_field")
+            .performTextInput("zz-no-such-capability")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_search_empty").assertExists()
+
+        // Clearing the search restores the full taxonomy.
+        composeRule.onNodeWithTag("more_search_field").performClick()
+        composeRule.onNodeWithTag("more_search_field")
+            .performTextClearance()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_tab_explorer").assertExists()
+        composeRule.onNodeWithTag("more_group_knowledge_files").assertExists()
+    }
+
     /**
-     * Lazy grids only compose VISIBLE cards — below-the-fold cards need a
-     * REAL scroll gesture to enter composition (performScrollTo is
-     * unreliable in grids with full-row span-2 header items).
+     * Lazy grids only compose VISIBLE cards — below-the-fold cards enter
+     * composition only when the list scrolls to them. PHASE 6 (P6-2 defect,
+     * proven with a scratch probe in THIS environment): the old swipe
+     * approach is structurally unreliable for the compact 64dp rows —
+     * a full-height swipe FLINGS the (short) grid from its top clamp to
+     * its bottom clamp in ONE gesture, and the rows in the middle (e.g.
+     * more_tab_radar) sit in the composition GAP between the two clamped
+     * settled sets: never in the initial viewport, never in the
+     * fling-clamped bottom set. Small drags, meanwhile, scroll nothing in
+     * Robolectric LEGACY graphics (the class's mode — items measure
+     * taller than under NATIVE, which ALSO moves the initial viewport's
+     * end). The deterministic instrument is the GRID ITSELF:
+     * performScrollToNode walks the lazy axis STEP BY STEP (no fling
+     * physics, no gap) and the product tags the scrollable (more_grid)
+     * for exactly this.
      */
-    private fun swipeGridUntilComposed(tag: String, maxSwipes: Int = 14) {
-        // Reset to the grid TOP first: tags are searched in top-to-bottom
-        // order, but a previous search may have left the grid scrolled deep
-        // (earlier cards would then sit ABOVE the viewport — out of reach of
-        // any further upward swipes).
-        repeat(6) {
-            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeDown() }
-        }
-        var swipes = 0
-        while (swipes < maxSwipes) {
-            if (composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()) return
-            composeRule.onNodeWithTag("dashboard_screen").performTouchInput {
-                swipeUp()
-            }
-            swipes++
-        }
+    private fun scrollGridToTag(tag: String) {
+        composeRule.onNodeWithTag("more_grid")
+            .performScrollToNode(hasTestTag(tag))
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag(tag).assertExists()
     }
 }

@@ -150,4 +150,7 @@
     <string name="prov_val_tavily_missing">مفتاح Tavily غير مخزّن</string>
     <string name="prov_toggle_provider_cd">تمكين أو تعطيل المزوّد %1$s</string>
     <string name="prov_wizard_autodiscover_cd">الاكتشاف التلقائي للنماذج</string>
+    <string name="prov_economics_action">الاقتصاد والأسعار</string>
+    <string name="prov_focus_banner">تركيز من الميزانية على: %1$s</string>
+    <string name="prov_focus_missing">لا يوجد مورد أو مزوّد مطابق للهوية المطلوبة (%1$s) — لم يُنشأ أي محتوى</string>
 </resources>

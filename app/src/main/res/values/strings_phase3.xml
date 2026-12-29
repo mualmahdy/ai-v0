@@ -291,6 +291,11 @@
     <string name="chat_header_model_auto">تلقائي</string>
     <string name="chat_header_context_agent">الوكيل: %1$s</string>
     <string name="chat_header_agent_unspecified">غير محدد</string>
+    <!-- PHASE 6 (P6-3): الهيدر الموحد — أزرار وضع التركيز وحالة النماذج -->
+    <string name="chat_header_context_cd">سياق المحادثة: النمط والنموذج أو الوكيل</string>
+    <string name="chat_header_policy_cd">سياسات الشبكة والاستقلالية</string>
+    <string name="chat_header_status_llm">%1$d نموذج فعّال</string>
+    <string name="chat_header_status_none">لا يوجد نموذج فعّال</string>
     <string name="chat_empty_starter_summarize">لخّص لي موضوعاً أتعلمه</string>
     <string name="chat_empty_starter_plan">اكتب لي خطة عمل لمشروع صغير</string>
     <string name="chat_empty_starter_explain">اشرح لي فكرة برمجية ببساطة</string>
@@ -615,6 +620,7 @@
     <string name="budget_authority_unavailable">إدارة السياسات غير متاحة في هذا البناء — العرض للقراءة فقط.</string>
     <string name="budget_authority_honesty_note">ملاحظة أمانة (I-3): السقف النقدي يُفرض فقط عند معرفة التسعير؛ التكاليف مجهولة التسعير تمضي بلا حجز وتُقيَّد فعلية عند التسوية. (WS-A) وإذا كان التسعير بعملة غير عملة السياسة وجب وجود قاعدة تحويل مسجّلة — بدونها لا يُنشأ حجز ولا يُفترض سعر 1:1، وتُسجّل التكلفة الفعلية كدليل غير محوّل.</string>
     <string name="budget_editor_title">تكوين الميزانية (السياسة المحاسبية)</string>
+    <string name="budget_action_save">حفظ</string>
     <string name="budget_editor_hint">إنشاء أول سياسة، أو إصدار نسخة جديدة عند التعديل، أو فتح فترة جديدة بعد انتهاء الحالية. المبلغ يُقرأ بكسور عشرية بدقة مطلقة (حتى 6 خانات) ويُحوّل إلى micro — لا قيم سالبة، ولا NaN/Infinity، ولا اقتطاع ثنائي.</string>
     <string name="budget_editor_amount_label">سقف الفترة</string>
     <string name="budget_editor_amount_hint">مثال: 5.00</string>
@@ -845,4 +851,75 @@
     <string name="gov_trend_stable">مستقر</string>
     <string name="gov_trend_deteriorating">يتدهور</string>
     <string name="gov_trend_unknown">غير معروف</string>
+
+    <!-- ============ PHASE 6 (P6-4): Economic Control Center strings ============ -->
+    <string name="budget_editor_saving">جارٍ الحفظ…</string>
+    <string name="budget_tab_overview">النظرة العامة</string>
+    <string name="budget_tab_providers">المزوّدون والنماذج</string>
+    <string name="budget_tab_policy">السياسة</string>
+    <string name="budget_tab_pricing">الأسعار والاستحقاقات</string>
+    <string name="budget_tab_ledger">دفتر الحسابات</string>
+    <string name="budget_scope_workspace">مساحة العمل: %1$s</string>
+    <string name="budget_scope_no_workspace">لا توجد مساحة عمل نشطة بعد</string>
+    <string name="budget_policy_current_title">سياسة الميزانية الحالية</string>
+    <string name="budget_policy_summary_line">%1$s — الإصدار %2$s</string>
+    <string name="budget_policy_immutable_note">تعديل القيم يُنشئ إصداراً جديداً غير قابل للتعديل؛ القيود السابقة تبقى كما هي</string>
+    <string name="budget_policy_preview_window">نافذة الفترة الناتجة: من %1$s إلى %2$s</string>
+    <string name="budget_policy_preview_invalid_days">أدخل طول فترة صالحاً (1..3650 يوماً) لعرض النافذة</string>
+    <string name="budget_overage_hard_hint">HARD_LIMIT: التنفيذ فوق الحد يُرفض فوراً</string>
+    <string name="budget_overage_soft_hint">SOFT_LIMIT: التنفيذ يستمر مع تنبيه</string>
+    <string name="budget_overage_approval_hint">REQUIRE_APPROVAL: تجاوز الحد يتطلب موافقة صريحة</string>
+    <string name="budget_edit_policy_action">تعديل السياسة</string>
+    <string name="budget_pricing_cached_label">سعر الإدخال المخزّن (لكل مليون رمز)</string>
+    <string name="budget_date_placeholder">التاريخ بصيغة yyyy-MM-dd</string>
+    <string name="budget_invalid_date">تاريخ غير صالح — استخدم صيغة yyyy-MM-dd</string>
+    <string name="budget_fx_from_date_label">سارٍ من تاريخ (اتركه فارغاً للآن)</string>
+    <string name="budget_fx_until_date_label">حتى تاريخ (اتركه فارغاً لفتح النهاية)</string>
+    <string name="budget_date_preview">سيُخزَّن: %1$s</string>
+    <string name="budget_fx_from_now_hint">فارغ = يبدأ من الآن</string>
+    <string name="budget_entitlement_starts_date_label">يبدأ من (تاريخ)</string>
+    <string name="budget_entitlement_expires_date_label">ينتهي في (تاريخ)</string>
+    <string name="budget_providers_section_title">الوحدات الاقتصادية لهذه المساحة</string>
+    <string name="budget_providers_empty">لا توجد هويات اقتصادية مسجلة بعد</string>
+    <string name="budget_providers_price_known">السعر معروف — نطاق %1$s • %2$s</string>
+    <string name="budget_providers_price_unknown">السعر غير معروف — يمكن تسجيله من تبويب الأسعار</string>
+    <string name="budget_providers_cost_empty">لا توجد تكلفة منسوبة لهذه المساحة بعد</string>
+    <string name="budget_providers_open_resource">فتح المورد</string>
+    <string name="budget_providers_manage_price">إدارة السعر</string>
+    <string name="budget_providers_filter_active">تركيز على: %1$s</string>
+    <string name="budget_providers_clear_filter">عرض الكل</string>
+    <string name="budget_providers_rate_limits">حدود الاستخدام: %1$s طلب/دقيقة • %2$s رمز/دقيقة</string>
+    <string name="budget_providers_context_window">نافذة السياق: %1$s</string>
+    <string name="budget_providers_entitlement_line">استحقاق نشط — المتبقي: %1$s</string>
+    <string name="budget_ledger_global_calculated_title">تكلفة محسوبة (عالمية — غير منسوبة لمساحة عمل)</string>
+    <string name="budget_ledger_global_calculated_note">تجميع لكل مزوّد وعملة من سلسلة احتساب التكلفة؛ لا يُنسب لأي مساحة عمل — عملة لكل سطر، لا دمج</string>
+    <string name="budget_global_cost_unpriced">%1$d سطراً بلا مبلغ نهائي (مُحصى وليس صفراً)</string>
+    <string name="budget_ledger_pick_period">اختر الفترة</string>
+    <string name="budget_notices_title">تنبيهات قابلة للتصرف (%1$d)</string>
+    <string name="budget_notices_quiet">كل شيء تحت السيطرة — لا تنبيهات</string>
+    <string name="budget_notice_period_ended">انتهت فترة الميزانية الحالية — الإنفاق مرفوض حتى فترة جديدة</string>
+    <string name="budget_notice_unverified_pricing">توجد أسعار مدخلة يدوياً غير متحقق منها بشكل مستقل</string>
+    <string name="budget_notice_active_holds">توجد حجوزات نشطة على الرصيد</string>
+    <string name="budget_notice_no_fx_rule">لا توجد قاعدة تحويل عملات سارية</string>
+    <string name="budget_notice_expired_entitlement">يوجد استحقاق خارج نافذة صلاحيته</string>
+
+    <string name="budget_pricing_register_action">تسجيل سعر</string>
+    <string name="budget_fx_register_action">تسجيل قاعدة تحويل</string>
+    <string name="budget_entitlement_register_action">تسجيل استحقاق</string>
+    <string name="budget_pricing_cached_price_line"> • المخزّن: %1$s</string>
+    <string name="budget_pricing_billing_class">نوع الفوترة: %1$s</string>
+    <string name="budget_pricing_user_config_badge_note">السعر المدخل يدوياً غير متحقق منه بشكل مستقل — يظهر بشارة «مدخل يدوياً» ولا يرقى إلى «متحقق».</string>
+    <string name="budget_entitlement_window_open_start">لا يبدأ من تاريخ محدد</string>
+    <string name="budget_entitlement_window_open_end">مفتوح النهاية</string>
+    <string name="budget_providers_price_authority_absent">سلطة التسعير غير متاحة في هذا البناء — حالة السعر غير معروفة</string>
+    <string name="budget_providers_price_window">سارٍ من %1$s %2$s</string>
+    <string name="budget_providers_cost_kind_line">فعلي: %1$d قيداً • تقديري: %2$d • غير معروف: %3$d</string>
+    <string name="budget_providers_expand_cd">توسيع أو تقليص تفاصيل الوحدة</string>
+    <string name="chat_sheets_cost_details_cd">تفاصيل التكلفة لهذا النموذج في الميزانية</string>
+    <string name="chat_sheets_econ_price_known">السعر: معروف (نطاق %1$s) — إدخال %2$s / إخراج %3$s لكل مليون رمز (%4$s)</string>
+    <string name="chat_sheets_econ_price_cached_known">المخزّن: %1$s</string>
+    <string name="chat_sheets_econ_price_unknown">السعر: غير معروف</string>
+    <string name="chat_sheets_econ_price_authority_absent">سلطة التسعير غير متاحة في هذا البناء</string>
+    <string name="chat_sheets_econ_rate_limits">حدود الاستخدام: %1$s طلب/دقيقة • %2$s رمز/دقيقة</string>
+    <string name="chat_sheets_econ_entitlement_line">استحقاق نشط (%1$s) — المتبقي: %2$s</string>
 </resources>

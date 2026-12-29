@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,8 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -379,15 +379,19 @@ class NavigationShellTest {
             composeRule.waitUntil(timeoutMillis = 30_000) {
                 composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
             }
-            // Lazy grids only compose VISIBLE cards; performScrollTo is
-            // unreliable in grids with span-2 header rows — swipe for real.
-            var swipes = 0
-            while (swipes < 12 &&
-                composeRule.onAllNodesWithTag(entryTag).fetchSemanticsNodes().isEmpty()
-            ) {
-                composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
-                swipes++
-            }
+            // Lazy grids only compose VISIBLE cards. PHASE 6 (P6-2 defect,
+            // proven with a scratch probe in THIS environment): a swiped
+            // gesture is structurally unreliable for the compact 64dp rows
+            // — one full-height swipe FLINGS this short grid from its top
+            // clamp to its bottom clamp, and middle rows (e.g.
+            // more_tab_radar / more_tab_providers under LEGACY metrics) sit
+            // in the composition GAP between the two clamped settled sets.
+            // The deterministic instrument is the GRID ITSELF: the product
+            // tags the scrollable (more_grid) and performScrollToNode walks
+            // the lazy axis step by step — no fling physics, no gap.
+            composeRule.onNodeWithTag("more_grid")
+                .performScrollToNode(hasTestTag(entryTag))
+            composeRule.waitForIdle()
             composeRule.onNodeWithTag(entryTag).performClick()
             composeRule.waitUntil(timeoutMillis = 30_000) {
                 composeRule.onAllNodesWithTag(screenTag).fetchSemanticsNodes().isNotEmpty()
@@ -473,13 +477,11 @@ class NavigationShellTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithTag("dashboard_screen").fetchSemanticsNodes().isNotEmpty()
         }
-        var swipes = 0
-        while (swipes < 12 &&
-            composeRule.onAllNodesWithTag(entryTag).fetchSemanticsNodes().isEmpty()
-        ) {
-            composeRule.onNodeWithTag("dashboard_screen").performTouchInput { swipeUp() }
-            swipes++
-        }
+        // P6-2: the grid's own programmatic scroll (the same deterministic
+        // instrument as the journey loop — see the comment there).
+        composeRule.onNodeWithTag("more_grid")
+            .performScrollToNode(hasTestTag(entryTag))
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag(entryTag).performClick()
         awaitScreen(expectedScreenTag)
     }
