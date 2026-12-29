@@ -272,12 +272,14 @@ class ContextSwitchDialogsUiTest {
         val field = composeTestRule.onNodeWithTag("ws_rename_field")
         field.assertIsDisplayed()
         composeTestRule.onNodeWithText(label).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("ws_rename_reason").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ws_rename_reason", useUnmergedTree = true).assertDoesNotExist()
 
         // Blank → its reason.
         field.performTextReplacement("")
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(blankReason).assertIsDisplayed()
+        // The tag lives inside the field's merged semantics; this proves the negative checks can see it.
+        composeTestRule.onNodeWithTag("ws_rename_reason", useUnmergedTree = true).assertExists()
 
         // Longer than the limit → its own reason (the draft itself is kept, never truncated).
         field.performTextReplacement("x".repeat(81))
@@ -295,7 +297,7 @@ class ContextSwitchDialogsUiTest {
         // Resolved → no reason left.
         rejected = false
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("ws_rename_reason").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ws_rename_reason", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

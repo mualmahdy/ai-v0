@@ -27,6 +27,8 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlin.coroutines.CoroutineContext
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -297,6 +299,60 @@ class ArtifactsViewModelTest {
         assertNull("exactly when no more rows exist", s.nextCursor)
         assertEquals((0 until 120).map { "art-${it.toString().padStart(3, '0')}" }.reversed(), s.items.map { it.descriptor.name })
         assertEquals("no duplicates across pages", 120, s.items.map { it.descriptor.id }.toSet().size)
+    }
+
+    /** Runs inline until [hold]; then queues the service calls until [release]. */
+    private class GateDispatcher : CoroutineDispatcher() {
+        var hold = false
+        private val queued = mutableListOf<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (hold) queued.add(block) else block.run()
+        }
+        fun release() {
+            hold = false
+            queued.toList().also { queued.clear() }.forEach { it.run() }
+        }
+    }
+
+    @Test
+    fun `a refresh during load more never leaves the pager stuck`() {
+        newRealStack(); seedWorld()
+        runBlocking { repeat(60) { save("wsA", 1, "n$it") } }
+        val gate = GateDispatcher()
+        viewModel.viewModelScope.cancel()
+        viewModel = ArtifactsViewModel(artifacts, projects, ioDispatcher = gate)
+        open(ProjectArtifactAccess("wsA", 1))
+
+        gate.hold = true
+        viewModel.loadMore()
+        viewModel.refresh()
+        assertEquals(false, viewModel.state.value.isLoadingMore)
+        gate.release()
+        viewModel.state.awaitWhere { it.isLoading.not() }
+
+        viewModel.loadMore()
+        viewModel.state.awaitWhere { it.isLoadingMore.not() && it.items.size == 60 }
+    }
+
+    @Test
+    fun `a rollback finishing after the version sheet was closed does not reopen it`() {
+        newRealStack(); seedWorld()
+        runBlocking { save("wsA", 1, "A1") }
+        val gate = GateDispatcher()
+        viewModel.viewModelScope.cancel()
+        viewModel = ArtifactsViewModel(artifacts, projects, ioDispatcher = gate)
+        open(ProjectArtifactAccess("wsA", 1))
+        viewModel.openVersions(viewModel.state.value.items.single())
+        viewModel.state.awaitWhere { it.versions != null }
+
+        gate.hold = true
+        viewModel.rollbackTo(1)
+        viewModel.closeVersions()
+        gate.release()
+
+        viewModel.state.awaitWhere { it.successMessage != null }
+        assertNull(viewModel.state.value.versionTarget)
+        assertNull(viewModel.state.value.versions)
     }
 
     @Test

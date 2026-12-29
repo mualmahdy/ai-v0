@@ -1,6 +1,7 @@
 package com.example.presentation
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -38,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -224,6 +226,7 @@ class Slice7ScreensRoborazziEnMatrixTest {
             }
 
             composeTestRule.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
                 viewModel.activeExecutionTrace.value.size >= 2 &&
                     viewModel.recentAuditEvents.value.isNotEmpty()
             }
@@ -239,6 +242,7 @@ class Slice7ScreensRoborazziEnMatrixTest {
                 )
             )
             composeTestRule.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idle()
                 viewModel.activeExecutionTrace.value.all { it.executionId == "exec_shot" }
             }
             composeTestRule.waitForIdle()

@@ -151,7 +151,7 @@ class ArtifactsViewModel(
     fun refresh() {
         val access = _state.value.scope ?: return
         val serial = ++listSerial
-        _state.update { it.copy(isLoading = true, error = null, isPreviewLoading = false) }
+        _state.update { it.copy(isLoading = true, isLoadingMore = false, error = null, isPreviewLoading = false) }
         viewModelScope.launch {
             val page = runCatching { withContext(ioDispatcher) { artifactService.browseProjectArtifacts(access) } }
             if (serial != listSerial) return@launch
@@ -304,15 +304,20 @@ class ArtifactsViewModel(
         viewModelScope.launch {
             val result = runCatching { withContext(ioDispatcher) { artifactService.rollbackProjectArtifactVersion(access, row.descriptor.id, version) } }
                 .getOrNull()
+            if (_state.value.scope != access) return@launch
+            // The user may have closed the sheet (or moved on) while this ran.
+            fun sheetStillOnRow() = _state.value.versionTarget?.descriptor?.id == row.descriptor.id
             if (result == null) {
-                _state.update { it.copy(isRollingBack = false, versionsError = UiText.Res("art_vm_rollback_rejected")) }
+                if (sheetStillOnRow()) {
+                    _state.update { it.copy(isRollingBack = false, versionsError = UiText.Res("art_vm_rollback_rejected")) }
+                }
                 return@launch
             }
             _state.update { it.copy(isRollingBack = false, successMessage = UiText.Res("art_vm_rolled_back", listOf(result.version))) }
             // The snapshot changed: reload the listing and the versions (each
             // under its own request serial — neither discards the other).
             refresh()
-            openVersions(row)
+            if (sheetStillOnRow()) openVersions(row)
         }
     }
 

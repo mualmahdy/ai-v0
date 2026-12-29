@@ -3,6 +3,7 @@ package com.example.e2e
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -16,11 +17,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.example.AiV0Application
+import com.example.presentation.di.SettingsViewModelFactory
 import com.example.presentation.ui.components.RenameWorkspaceDialog
+import com.example.presentation.viewmodel.SettingsViewModel
 import com.example.ui.theme.MyApplicationTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,15 +56,12 @@ class RenameWorkspaceDialogDeviceTest {
     /** The owner-held draft (production: SettingsViewModel.renameDraft). */
     private var draft by mutableStateOf("Old name")
 
-    /** The owner-held rejection key (production: SettingsViewModel.renameRejection). */
-    private var rejection by mutableStateOf<String?>(null)
-
     private fun content(): @Composable () -> Unit = {
         MyApplicationTheme {
             RenameWorkspaceDialog(
                 initialName = "Old name",
                 draft = draft,
-                rejectionKey = rejection,
+                rejectionKey = null,
                 onDraftChange = { draft = it },
                 onConfirm = { delivered = it },
                 onDismiss = { dismissed++ }
@@ -75,10 +77,11 @@ class RenameWorkspaceDialogDeviceTest {
 
     /** A dialog window settles asynchronously on a device — wait for the node, then pin it is displayed. */
     private fun awaitDisplayed(tag: String) {
+        // Unmerged: a supportingText tag is absorbed by the text field's merged semantics.
         composeRule.waitUntil(10_000) {
-            runCatching { composeRule.onNodeWithTag(tag).assertIsDisplayed() }.isSuccess
+            runCatching { composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed() }.isSuccess
         }
-        composeRule.onNodeWithTag(tag).assertIsDisplayed()
+        composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -92,7 +95,7 @@ class RenameWorkspaceDialogDeviceTest {
         // Unchanged → nothing to save.
         composeRule.onNodeWithText("Old name").assertIsDisplayed()
         save.assertIsNotEnabled()
-        composeRule.onNodeWithTag("ws_rename_reason").assertDoesNotExist()
+        composeRule.onNodeWithTag("ws_rename_reason", useUnmergedTree = true).assertDoesNotExist()
 
         // Blank → the reason, Save stays disabled.
         field.performTextReplacement("")
@@ -106,7 +109,7 @@ class RenameWorkspaceDialogDeviceTest {
 
         // A real change → enabled; the typed draft is handed over as typed.
         field.performTextReplacement("  New name  ")
-        composeRule.onNodeWithTag("ws_rename_reason").assertDoesNotExist()
+        composeRule.onNodeWithTag("ws_rename_reason", useUnmergedTree = true).assertDoesNotExist()
         save.assertIsEnabled()
         save.performClick()
         composeRule.waitForIdle()
@@ -114,28 +117,62 @@ class RenameWorkspaceDialogDeviceTest {
         assertEquals(0, dismissed)
     }
 
+    /**
+     * The REAL owner: SettingsViewModel from the Activity's ViewModelStore over
+     * the production WorkspaceRuntimeService, rendered as SettingsScreen does.
+     */
+    private fun showWithRealOwner(): SettingsViewModel {
+        lateinit var owner: SettingsViewModel
+        composeRule.activityRule.scenario.onActivity { activity ->
+            val app = activity.application as AiV0Application
+            owner = ViewModelProvider(activity, SettingsViewModelFactory(app.appContainer))[SettingsViewModel::class.java]
+            activity.setContent {
+                MyApplicationTheme {
+                    val state by owner.state.collectAsState()
+                    state.renamingWorkspaceId?.let { id ->
+                        RenameWorkspaceDialog(
+                            initialName = "Old name",
+                            draft = state.renameDraft.orEmpty(),
+                            rejectionKey = state.renameRejection,
+                            onDraftChange = owner::updateRenameDraft,
+                            onConfirm = { owner.renameWorkspace(id, it) },
+                            onDismiss = { owner.startRename(null) }
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return owner
+    }
+
     @Test
     fun aServiceRejectionIsShownWithItsReason() {
-        // (a) The production sequence: the user pressed Save and the service rejected
-        //     the rename — the reason arrives by recomposition and is shown inline.
-        rejection = null
-        show()
+        // A workspace the service does not know: the REAL service refuses the rename.
+        val owner = showWithRealOwner()
+        composeRule.runOnUiThread { owner.startRename("missing-workspace") }
         awaitDisplayed("ws_rename_field")
-        rejection = "set_vm_rename_failed"
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("The new name could not be saved.").assertIsDisplayed()
+        composeRule.onNodeWithTag("ws_rename_field").performTextReplacement("New name")
+        composeRule.onNodeWithTag("btn_confirm_workspace_rename").performClick()
 
-        // (b) The rejection is also shown when the dialog is composed with it already
-        //     present (e.g. after an Activity recreation while it is displayed).
-        rejection = "set_vm_rename_failed"
-        show()
         awaitDisplayed("ws_rename_reason")
         composeRule.onNodeWithText("The new name could not be saved.").assertIsDisplayed()
 
+        // A genuine Activity recreation: same owner, rejection and draft intact.
+        composeRule.activityRule.scenario.recreate()
+        val afterRecreate = showWithRealOwner()
+        assertSame(owner, afterRecreate)
+        awaitDisplayed("ws_rename_reason")
+        composeRule.onNodeWithText("New name").assertIsDisplayed()
+
+        // Cancel, then a new attempt starts clean.
         composeRule.onNodeWithTag("btn_cancel_workspace_rename").assertHeightIsAtLeast(48.dp).performClick()
         composeRule.waitForIdle()
-        assertEquals(1, dismissed)
-        assertNull(delivered)
+        composeRule.onNodeWithTag("ws_rename_field").assertDoesNotExist()
+        composeRule.runOnUiThread { afterRecreate.startRename("missing-workspace") }
+        awaitDisplayed("ws_rename_field")
+        composeRule.onNodeWithText("The new name could not be saved.").assertDoesNotExist()
+        composeRule.onNodeWithText("New name").assertDoesNotExist()
     }
 
     @Test

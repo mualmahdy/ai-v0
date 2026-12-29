@@ -3,6 +3,8 @@ package com.example.presentation.viewmodel
 import com.example.application.workspace.WorkspaceRuntimeService
 import com.example.domain.core.network.NetworkPolicy
 import com.example.domain.core.task.AutonomyPolicy
+import com.example.infrastructure.persistence.entities.WorkspaceEntity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -261,6 +263,75 @@ class SettingsViewModelTest {
         vm.startRename(null)
         assertNull(vm.state.value.renamingWorkspaceId)
         assertNull(vm.state.value.renameDraft)
+    }
+
+    /** The REAL service over a DAO whose rename write is held until the test releases it. */
+    private fun heldRenameVm(release: CompletableDeferred<Boolean>): SettingsViewModel {
+        val dao = object : FakeWorkspaceDaoForVm() {
+            override suspend fun update(workspace: WorkspaceEntity) {
+                if (workspace.name == "held" && !release.await()) error("write refused")
+                super.update(workspace)
+            }
+        }
+        val held = WorkspaceRuntimeService(
+            workspaceDao = dao,
+            projectDao = FakeProjectDaoForVm(),
+            coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        )
+        Thread.sleep(100)
+        return SettingsViewModel(workspaceRuntimeService = held)
+    }
+
+    @Test
+    fun `rename - a late failure of a cancelled attempt does not leak into the reopened dialog`() {
+        val release = CompletableDeferred<Boolean>()
+        val vm = heldRenameVm(release)
+        val id = vm.activeWorkspace.value!!.id
+        vm.startRename(id)
+        vm.updateRenameDraft("held")
+        vm.renameWorkspace(id, "held")
+        vm.startRename(null)
+        vm.startRename(id)
+
+        release.complete(false)
+
+        assertEquals(id, vm.state.value.renamingWorkspaceId)
+        assertNull(vm.state.value.renameRejection)
+        assertNull(vm.state.value.renameSuccess)
+    }
+
+    @Test
+    fun `rename - a late success of an older attempt keeps the newer draft open`() {
+        val release = CompletableDeferred<Boolean>()
+        val vm = heldRenameVm(release)
+        val id = vm.activeWorkspace.value!!.id
+        vm.startRename(id)
+        vm.updateRenameDraft("held")
+        vm.renameWorkspace(id, "held")
+        vm.updateRenameDraft("newer draft")
+
+        release.complete(true)
+
+        assertEquals("held", vm.state.value.renameSuccess)
+        assertEquals(id, vm.state.value.renamingWorkspaceId)
+        assertEquals("newer draft", vm.state.value.renameDraft)
+    }
+
+    @Test
+    fun `create - unsaved work holds the creation until the user decides`() {
+        val before = service.activeWorkspace.value!!.id
+        val vm = newVm(unsaved = { com.example.presentation.state.UnsavedWork.detect("draft", 0, false, false) })
+
+        vm.createWorkspace("new one", "d")
+        assertEquals(1, vm.allWorkspaces.value.size)
+        assertNotNull(vm.state.value.pendingWorkspaceSwitch)
+        vm.cancelPendingSwitch()
+        assertEquals(before, vm.activeWorkspace.value?.id)
+
+        vm.createWorkspace("new one", "d")
+        vm.confirmPendingSwitch()
+        awaitUntilState(vm) { vm.activeWorkspace.value?.name == "new one" }
+        assertNull(vm.state.value.pendingWorkspaceSwitch)
     }
 
     @Test

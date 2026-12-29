@@ -99,7 +99,9 @@ class SettingsViewModel(
         val targetWorkspaceName: String,
         /** Live executions in the CURRENT workspace at the time of the request (never another workspace's). */
         val activeExecutionCount: Int,
-        val unsavedWork: UnsavedWork
+        val unsavedWork: UnsavedWork,
+        /** Non-null when the held action is CREATING the target (which also switches to it). */
+        val createDescription: String? = null
     )
 
     /** This feature's own transient surface state (errors from mutations). */
@@ -168,7 +170,9 @@ class SettingsViewModel(
     fun confirmPendingSwitch() {
         val pending = _state.value.pendingWorkspaceSwitch ?: return
         _state.update { it.copy(pendingWorkspaceSwitch = null) }
-        performSwitch(pending.targetWorkspaceId)
+        val description = pending.createDescription
+        if (description != null) performCreate(pending.targetWorkspaceName, description)
+        else performSwitch(pending.targetWorkspaceId)
     }
 
     /** The user stays in the current workspace; nothing changes. */
@@ -199,6 +203,20 @@ class SettingsViewModel(
     /** Creates a new workspace (its own sandbox project + budget + memory). */
     fun createWorkspace(name: String, description: String) {
         if (name.isBlank()) return
+        // Creating also switches (GAP-16), so §8 applies exactly as for a switch.
+        val current = activeWorkspace.value
+        val currentExecutions = current?.let { runCatching { activeExecutionsForWorkspace(it.id) }.getOrDefault(0) } ?: 0
+        val unsaved = unsavedWorkSnapshot()
+        if (currentExecutions > 0 || unsaved.isPresent) {
+            _state.update {
+                it.copy(pendingWorkspaceSwitch = PendingWorkspaceSwitch("", name, currentExecutions, unsaved, description))
+            }
+            return
+        }
+        performCreate(name, description)
+    }
+
+    private fun performCreate(name: String, description: String) {
         viewModelScope.launch {
             runCatching { workspaceRuntimeService.createWorkspace(name = name, description = description) }
                 .onFailure { e ->
@@ -217,12 +235,20 @@ class SettingsViewModel(
     private val maxWorkspaceNameLength: Int = 80
 
     /**
+     * Bumped whenever the dialog is opened, closed or its draft changes. A
+     * save that completes under an older revision must not touch the dialog:
+     * no stale rejection, and no newer draft is closed or dropped.
+     */
+    private var renameRevision = 0
+
+    /**
      * Opens (workspaceId != null) or closes (null) the rename dialog. Opening
      * seeds the draft with the workspace's CURRENT name from the authoritative
      * registry; the dialog itself is stateless and edits the draft through
      * [updateRenameDraft].
      */
     fun startRename(workspaceId: String?) {
+        renameRevision++
         if (workspaceId == null) {
             _state.update { it.copy(renamingWorkspaceId = null, renameDraft = null, renameRejection = null) }
             return
@@ -237,6 +263,7 @@ class SettingsViewModel(
      */
     fun updateRenameDraft(value: String) {
         if (_state.value.renamingWorkspaceId == null) return
+        if (value != _state.value.renameDraft) renameRevision++
         _state.update {
             it.copy(
                 renameDraft = value.take(com.example.presentation.state.RenameWorkspaceDraft.INPUT_CAP),
@@ -263,9 +290,13 @@ class SettingsViewModel(
             _state.update { it.copy(renameRejection = rejection) }
             return
         }
+        val revision = renameRevision
         viewModelScope.launch {
             val ok = runCatching { workspaceRuntimeService.renameWorkspace(workspaceId, trimmed) }.getOrElse { false }
-            if (ok) {
+            if (revision != renameRevision) {
+                // The rename itself is durable; only confirm it.
+                if (ok) _state.update { it.copy(renameSuccess = trimmed) }
+            } else if (ok) {
                 _state.update { it.copy(renamingWorkspaceId = null, renameDraft = null, renameRejection = null, renameSuccess = trimmed) }
             } else {
                 _state.update { it.copy(renameRejection = "set_vm_rename_failed") }
