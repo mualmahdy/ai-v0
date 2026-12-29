@@ -13,6 +13,7 @@ import java.security.MessageDigest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -99,6 +100,33 @@ class ProcessDeathE2ETest {
             container().workspaceRuntimeService.bootstrapState.first { it.phase is BootstrapPhase.Ready }
         }
         return state.phase as BootstrapPhase.Ready
+    }
+
+    /**
+     * Awaits the service's OWN active-workspace landing (a StateFlow settle —
+     * not a sleep). `bootstrapState == Ready` and `activeWorkspace != null`
+     * are TWO SEPARATE landings: `WorkspaceRuntimeService.init` runs
+     * `bootstrapOrchestrator.bootstrap()` — which publishes READY at its last
+     * statement — and only THEN `refreshAllWorkspaces()` and
+     * `refreshActiveWorkspace()` (the Room read that populates
+     * `activeWorkspace`). Reading the flow right after READY therefore races
+     * that read; the first orchestrated run (52413407159) lost exactly this
+     * race ("active workspace must exist after relaunch") while the bootstrap
+     * itself had already landed on the seeded workspace/project. The UI never
+     * one-shot-reads this flow (it collects it); the verify phase now awaits
+     * the ACTUAL prerequisite of its assertion instead of an adjacent signal.
+     * Every original assertion after this point is unchanged — if the mirror
+     * never lands, the bounded wait fails loudly (an application defect would
+     * surface here, never as a silent pass).
+     */
+    private suspend fun awaitActiveWorkspaceLanded(timeoutMs: Long = 90_000L) {
+        val landed = withTimeoutOrNull(timeoutMs) {
+            container().workspaceRuntimeService.activeWorkspace.first { ws -> ws != null }
+        }
+        checkNotNull(landed) {
+            "activeWorkspace did not land within ${timeoutMs}ms after bootstrap READY — " +
+                "the runtime mirror never populated after the process death"
+        }
     }
 
     /**
@@ -293,6 +321,9 @@ class ProcessDeathE2ETest {
 
         val app = container()
 
+        // The service's own mirror lands AFTER the orchestrator's READY (see
+        // awaitActiveWorkspaceLanded) — settle it before the one-shot read.
+        awaitActiveWorkspaceLanded()
         // 2. Workspace identity through the live runtime mirror.
         val activeWorkspace = app.workspaceRuntimeService.activeWorkspace.value
         assertNotNull("active workspace must exist after relaunch", activeWorkspace)
