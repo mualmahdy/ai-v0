@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * ============================================================================
@@ -63,7 +64,16 @@ class SessionsViewModel(
      * export falls back to the local transcript renderer — honestly degraded,
      * never a silent second implementation in production.
      */
-    private val sessionExportService: com.example.application.transfer.SessionExportService? = null
+    private val sessionExportService: com.example.application.transfer.SessionExportService? = null,
+    /**
+     * PHASE 5 (P5-F2, Contract V1.2 §4.2 "أسماء المشاريع"): resolves the
+     * ACTIVE project's name for the row scope badge — ONE read per scope
+     * (never one per session), cached inside this screen's state and dropped
+     * on every re-scope. Null (legacy tests) ⇒ the badge carries no name.
+     */
+    private val activeProjectLookup: (suspend (workspaceId: String, projectId: Long) -> com.example.domain.core.project.Project?)? = null,
+    /** Dispatches the project-name read off the main thread (test seam). */
+    private val projectLookupDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
 ) : ViewModel() {
 
     /** The sessions feature's own slice of UI state (was 3 fields of UiState). */
@@ -73,7 +83,16 @@ class SessionsViewModel(
         /** FRONTIER: the session-list search query (blank = all sessions). */
         val searchQuery: String = "",
         /** PHASE 3 (closure wave): the bilingual message value (D-16). */
-        val errorMessage: UiText? = null
+        val errorMessage: UiText? = null,
+        // ---- PHASE 5 (P5-F2, Contract V1.2 §4.2): the browser's scope ----
+        /** The workspace the list currently belongs to (null = no active workspace). */
+        val scopeWorkspaceId: String? = null,
+        /** The ACTIVE project whose private sessions are listed (null = workspace-shared only). */
+        val activeProjectId: Long? = null,
+        /** The active project's REAL name (one read per scope; null when unknown/unresolved). */
+        val activeProjectName: String? = null,
+        /** True while the list has not landed for the current scope yet. */
+        val isLoading: Boolean = true
     )
 
     private val _state = MutableStateFlow(SessionsUiState())
@@ -86,12 +105,59 @@ class SessionsViewModel(
         viewModelScope.launch {
             runCatching {
                 activeWorkspace.collectLatest { workspace ->
-                    val wsId = workspace?.id ?: return@collectLatest
-                    conversationSessionService.observeSessionsForProject(
-                        wsId,
-                        workspace.activeProjectId.takeIf { it > 0L }
-                    ).collect { sessions ->
-                        _state.update { it.copy(sessions = sessions) }
+                    val wsId = workspace?.id
+                    if (wsId == null) {
+                        // No active workspace: nothing is in scope — never the previous scope's rows.
+                        _state.update {
+                            it.copy(
+                                sessions = emptyList(),
+                                scopeWorkspaceId = null,
+                                activeProjectId = null,
+                                activeProjectName = null,
+                                isLoading = false
+                            )
+                        }
+                        return@collectLatest
+                    }
+                    val projectId = workspace.activeProjectId.takeIf { it > 0L }
+                    // PHASE 5 (P5-F2): the browser scope is the UNION the contract
+                    // requires — workspace-shared sessions + the ACTIVE project's
+                    // private sessions (observeSessionsInBrowserScope; sibling
+                    // projects and other workspaces are excluded by the query).
+                    // collectLatest cancels the previous scope before this one
+                    // starts, and the scope identity + the previous project name
+                    // are dropped FIRST so no previous-workspace data survives a switch.
+                    _state.update {
+                        it.copy(
+                            sessions = emptyList(),
+                            scopeWorkspaceId = wsId,
+                            activeProjectId = projectId,
+                            activeProjectName = null,
+                            isLoading = true
+                        )
+                    }
+                    if (projectId != null) {
+                        val lookup = activeProjectLookup
+                        if (lookup != null) {
+                            runCatching {
+                                withContext(projectLookupDispatcher) { lookup(wsId, projectId) }
+                            }.onSuccess { project ->
+                                // Only a project OWNED by the current scope's workspace may name the badge.
+                                if (project != null && project.workspaceId == wsId &&
+                                    _state.value.scopeWorkspaceId == wsId && _state.value.activeProjectId == projectId
+                                ) {
+                                    _state.update { it.copy(activeProjectName = project.name) }
+                                }
+                            }
+                        }
+                    }
+                    conversationSessionService.observeSessionsInBrowserScope(wsId, projectId).collect { sessions ->
+                        // Defense in depth: the service already excludes them; the state
+                        // never holds a row outside the current scope either.
+                        val scoped = sessions.filter { s ->
+                            s.workspaceId == wsId && (s.projectId == null || s.projectId == projectId)
+                        }
+                        _state.update { it.copy(sessions = scoped, isLoading = false) }
                     }
                 }
             }.onFailure { e ->

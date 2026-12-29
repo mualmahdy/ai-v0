@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  PHASE 5 (Contract V1.2) — Core Workspace Experience strings (Arabic default).
+  Every key here has an English twin in values-en/strings_phase5.xml (§9.3).
+  ============================================================================
+-->
+<resources>
+    <!-- P5-F1 — Project lifecycle visibility & restore (§4.1) -->
+    <string name="projects_section_archived">المشاريع المؤرشفة</string>
+    <string name="projects_section_trashed">المشاريع في المهملات</string>
+    <string name="projects_section_archived_empty">لا توجد مشاريع مؤرشفة في هذه المساحة.</string>
+    <string name="projects_section_trashed_empty">لا توجد مشاريع في مهملات هذه المساحة.</string>
+    <string name="projects_section_loading">جارٍ تحميل القسم…</string>
+    <string name="projects_section_retry">إعادة المحاولة</string>
+    <string name="projects_section_toggle_cd">فتح أو إغلاق قسم %1$s</string>
+    <string name="projects_lifecycle_hint">يمكن استعادة المشاريع المؤرشفة أو المهملة إلى الحالة النشطة. لا يصبح المشروع المستعاد هو المشروع النشط تلقائياً؛ فتحه عملية صريحة منك.</string>
+    <string name="projects_restore_to_active">استعادة</string>
+    <string name="projects_restore_cd">استعادة المشروع %1$s إلى الحالة النشطة</string>
+    <string name="projects_state_archived">مؤرشف</string>
+    <string name="projects_state_trashed">في المهملات</string>
+    <string name="projects_archived_on">أُرشف في %1$s</string>
+    <string name="projects_trashed_on">نُقل إلى المهملات في %1$s</string>
+    <string name="projects_section_state_expanded">مفتوح</string>
+    <string name="projects_section_state_collapsed">مغلق</string>
+    <string name="projects_section_count">%1$d</string>
+    <!-- P5-F2 — Session affiliation & filters (§4.2) -->
+    <string name="sess_scope_shared">مشتركة في مساحة العمل</string>
+    <string name="sess_scope_project">خاصة بمشروع: %1$s</string>
+    <string name="sess_scope_project_unnamed">خاصة بمشروع</string>
+    <string name="sess_mode_quick_chat">محادثة سريعة</string>
+    <string name="sess_mode_agent">وكيل</string>
+    <string name="sess_browser_scope_project">الجلسات المشتركة في المساحة + جلسات المشروع: %1$s</string>
+    <string name="sess_browser_scope_project_unnamed">الجلسات المشتركة في المساحة + جلسات المشروع النشط</string>
+    <string name="sess_browser_scope_shared_only">الجلسات المشتركة في مساحة العمل فقط (لا يوجد مشروع نشط)</string>
+    <!-- P5-F3 — Project Artifacts Browser (§4.3) -->
+    <string name="projects_artifacts">مخرجات المشروع</string>
+    <string name="art_title">مخرجات المشروع</string>
+    <string name="art_project_subtitle">المشروع: %1$s</string>
+    <string name="art_back">رجوع</string>
+    <string name="art_back_cd">الرجوع إلى المشاريع</string>
+    <string name="art_refresh_cd">تحديث قائمة المخرجات</string>
+    <string name="art_loading">جارٍ تحميل المخرجات…</string>
+    <string name="art_loading_more">جارٍ تحميل مزيد من المخرجات…</string>
+    <string name="art_load_more">عرض مخرجات أخرى</string>
+    <string name="art_end_of_list">هذه هي كل مخرجات هذا المشروع.</string>
+    <string name="art_retry">إعادة المحاولة</string>
+    <string name="art_empty_title">لا توجد مخرجات بعد</string>
+    <string name="art_empty_hint">تظهر هنا المخرجات التي يحفظها الاستوديو أو تسجّلها الملفات داخل هذا المشروع.</string>
+    <string name="art_preview">معاينة</string>
+    <string name="art_preview_loading">جارٍ قراءة المحتوى…</string>
+    <string name="art_preview_truncated">المعاينة مقتطعة؛ المحتوى الكامل متاح في الاستوديو.</string>
+    <string name="art_versions">الإصدارات</string>
+    <string name="art_versions_title">إصدارات %1$s</string>
+    <string name="art_versions_loading">جارٍ تحميل الإصدارات…</string>
+    <string name="art_version_label">النسخة %1$d</string>
+    <string name="art_version_current">الحالية</string>
+    <string name="art_rollback">التراجع إلى هذه النسخة</string>
+    <string name="art_rollback_confirm_title">تراجع عن الإصدار؟</string>
+    <string name="art_rollback_confirm_body">سيُنشَأ إصدار جديد بمحتوى النسخة %1$d من «%2$s». السجل السابق لا يُحذف.</string>
+    <string name="art_cancel">إلغاء</string>
+    <string name="art_close">إغلاق</string>
+    <string name="art_open_in_studio">فتح في الاستوديو</string>
+    <string name="art_open_in_studio_blocked">يُفتح المخرج في الاستوديو فقط عندما يكون مشروعه المالك هو المشروع النشط.</string>
+    <string name="art_switch_to_owning_project">التبديل إلى المشروع المالك</string>
+    <string name="art_context_ready">مشروعه المالك هو المشروع النشط — يمكن فتح المخرجات في الاستوديو.</string>
+    <string name="art_context_other_project">هذا المشروع ليس المشروع النشط حالياً.</string>
+    <string name="art_context_other_workspace">هذا المشروع ينتمي إلى مساحة عمل أخرى غير النشطة.</string>
+    <string name="art_body_missing">المحتوى غير متاح</string>
+    <string name="art_body_available">المحتوى متاح</string>
+    <string name="art_source_turn">المصدر: الدور %1$s</string>
+    <string name="art_source_none">بدون مصدر جلسة أو دور مسجّل</string>
+    <string name="art_type_file">ملف</string>
+    <string name="art_type_folder">مجلد</string>
+    <string name="art_type_transcript">نسخة محادثة</string>
+    <string name="art_type_package">حزمة مشروع</string>
+    <string name="art_type_snapshot">لقطة</string>
+    <string name="art_type_report">تقرير مولّد</string>
+    <string name="art_type_image">صورة</string>
+    <string name="art_type_attachment">مرفق</string>
+    <string name="art_type_dataset">مجموعة بيانات</string>
+    <string name="art_type_generated">مخرج مولّد</string>
+    <string name="art_unavailable">تعذر فتح متصفح المخرجات: نطاق المشروع غير صالح.</string>
+    <!-- P5-F3 — ViewModel messages -->
+    <string name="art_vm_project_not_accessible">هذا المشروع غير متاح في مساحة العمل المحددة.</string>
+    <string name="art_vm_load_failed">تعذّر تحميل المخرجات: %1$s</string>
+    <string name="art_vm_load_more_failed">تعذّر تحميل مزيد من المخرجات: %1$s</string>
+    <string name="art_vm_content_unavailable">المحتوى غير متاح لهذا المخرج.</string>
+    <string name="art_vm_versions_unavailable">تعذّر تحميل إصدارات هذا المخرج.</string>
+    <string name="art_vm_rollback_rejected">رُفض التراجع: لا يملك هذا النطاق صلاحية تعديل المخرج.</string>
+    <string name="art_vm_rolled_back">أُنشئ الإصدار %1$d بمحتوى النسخة المحددة.</string>
+    <!-- P5-F4 — Workspace switch clarity & rename (§4.4) / unsaved work (§8) -->
+    <string name="ws_switch_confirm_title">تبديل مساحة العمل؟</string>
+    <string name="ws_switch_confirm_target">ستنتقل إلى «%1$s».</string>
+    <string name="ws_switch_confirm_execution">يوجد %1$d تنفيذ نشط في مساحة العمل الحالية «%2$s».</string>
+    <string name="ws_switch_confirm_execution_pinned">التنفيذ مرتبط بسياقه الأصلي (المساحة والمشروع والجلسة التي بدأ فيها) ولا يُعاد ربطه بالمساحة الجديدة؛ تُحفظ نتيجته في جلسته الأصلية. لن تتابع هذا التنفيذ على الشاشة بعد التبديل.</string>
+    <string name="ws_switch_confirm_discard">سيُفقد العمل غير المحفوظ المذكور أعلاه إن واصلت.</string>
+    <string name="ws_switch_confirm">تبديل</string>
+    <string name="ws_switch_stay">البقاء</string>
+    <string name="unsaved_composer_draft">نص غير مرسل في حقل الكتابة.</string>
+    <string name="unsaved_attachment_drafts">%1$d مرفق محدد أو قيد التجهيز.</string>
+    <string name="unsaved_import_in_flight">استيراد مرفق لم يكتمل بعد.</string>
+    <string name="unsaved_canvas_edits">تعديلات غير محفوظة في لوحة المخرج.</string>
+    <string name="proj_switch_confirm_title">تغيير المشروع النشط؟</string>
+    <string name="proj_switch_confirm_open">سيصبح «%1$s» هو المشروع النشط.</string>
+    <string name="proj_switch_confirm_archive">ستُؤرشف «%1$s» وهو المشروع النشط الحالي.</string>
+    <string name="proj_switch_confirm_trash">سيُنقل «%1$s» وهو المشروع النشط الحالي إلى المهملات.</string>
+    <string name="proj_switch_confirm_create">سيُنشأ «%1$s» ويصبح هو المشروع النشط.</string>
+    <string name="proj_switch_confirm">متابعة</string>
+    <string name="ws_rename_title">إعادة تسمية مساحة العمل</string>
+    <string name="ws_rename_label">الاسم الجديد</string>
+    <string name="ws_rename_blank">لا يقبل اسم فارغ.</string>
+    <string name="ws_rename_too_long">الاسم أطول من الحد المسموح (80 حرفاً).</string>
+    <string name="ws_rename_failed">تعذّر حفظ الاسم الجديد.</string>
+    <string name="ws_rename_confirm">حفظ</string>
+    <string name="ws_rename_action">إعادة تسمية</string>
+    <string name="ws_rename_action_cd">إعادة تسمية مساحة العمل %1$s</string>
+    <string name="ws_rename_done">حُدّث اسم مساحة العمل إلى «%1$s».</string>
+    <string name="ws_switcher_selected">نشطة</string>
+    <!-- P5-F4 — ViewModel messages -->
+    <string name="set_vm_rename_blank">لا يقبل اسم فارغ.</string>
+    <string name="set_vm_rename_too_long">الاسم أطول من الحد المسموح (80 حرفاً).</string>
+    <string name="set_vm_rename_failed">تعذّر حفظ الاسم الجديد.</string>
+    <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
+    <string name="proj_vm_restored">استُعيد المشروع %1$s إلى الحالة النشطة (لم يصبح المشروع النشط الحالي).</string>
+    <string name="proj_vm_project_restore_failed">تعذّرت استعادة المشروع.</string>
+    <string name="proj_vm_section_load_failed">تعذّر تحميل قسم المشاريع: %1$s</string>
+</resources>

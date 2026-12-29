@@ -1,18 +1,22 @@
 package com.example.presentation.ui.screens.projects
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +29,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MoveDown
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -55,6 +61,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,9 +106,16 @@ import com.example.ui.theme.LocalExtendedColors
 @Composable
 fun ProjectsScreen(
     viewModel: ProjectsViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * PHASE 5 (P5-F3): opens the project-scoped Artifact Browser for ONE
+     * project (the route carries the scope; the service re-verifies it).
+     */
+    onOpenArtifacts: (Project) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
+    // PHASE 5 (§8): a project switch held because unsaved work would be lost.
+    val pendingProjectSwitch by viewModel.pendingProjectSwitch.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var createOpen by rememberSaveable { mutableStateOf(false) }
     var renameTarget by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -165,6 +181,13 @@ fun ProjectsScreen(
             viewModel.dismissSuccess()
         }
     }
+
+    // P5-F1: the lifecycle sections' labels resolve HERE (a LazyListScope
+    // body is not a composable context — only its item {} contents are).
+    val archivedEmptyText = stringResource(com.example.R.string.projects_section_archived_empty)
+    val archivedStateLabel = stringResource(com.example.R.string.projects_state_archived)
+    val trashedEmptyText = stringResource(com.example.R.string.projects_section_trashed_empty)
+    val trashedStateLabel = stringResource(com.example.R.string.projects_state_trashed)
 
     Scaffold(
         modifier = modifier.testTag("projects_screen"),
@@ -311,7 +334,7 @@ fun ProjectsScreen(
                                 onClick = { viewModel.restoreSnapshot(snapshot.id) },
                                 enabled = !state.isTransferring,
                                 modifier = Modifier.testTag("btn_restore_snapshot")
-                            ) { Text(stringResource(com.example.R.string.projects_restore)) }
+                            ) { Text(stringResource(com.example.R.string.projects_restore_to_active)) }
                         }
                     }
                 }
@@ -352,13 +375,96 @@ fun ProjectsScreen(
                         },
                         onMove = { moveTarget = project.id },
                         onClone = { viewModel.cloneProject(project.id) },
-                        onSnapshot = { snapshotTarget = project.id }
+                        onSnapshot = { snapshotTarget = project.id },
+                        onArtifacts = { onOpenArtifacts(project) }
                     )
                 }
+            }
+
+            // ---- PHASE 5 (P5-F1, Contract V1.2 §4.1): the lifecycle sections ----
+            // ARCHIVED and TRASHED are user-openable SNAPSHOTS
+            // (listProjectsInState — loaded on open, reloaded after a restore
+            // or an explicit retry; never a live Flow). Only these two states
+            // offer a restore action; DELETED/PURGED rows are never listed.
+            item {
+                Text(
+                    text = stringResource(com.example.R.string.projects_lifecycle_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+            item {
+                LifecycleSectionHeader(
+                    title = stringResource(com.example.R.string.projects_section_archived),
+                    count = state.archivedProjects.size,
+                    expanded = state.isArchivedSectionExpanded,
+                    onToggle = { viewModel.toggleArchivedSection() },
+                    testTag = "projects_section_archived"
+                )
+            }
+            if (state.isArchivedSectionExpanded) {
+                lifecycleSectionItems(
+                    sectionKey = "archived",
+                    isLoading = state.isArchivedLoading,
+                    errorEnvelope = state.archivedError,
+                    projects = state.archivedProjects,
+                    emptyText = archivedEmptyText,
+                    stateLabel = archivedStateLabel,
+                    dateLabel = { project ->
+                        project.archivedAtEpochMs?.let {
+                            stringResource(com.example.R.string.projects_archived_on, displayDateTime(it))
+                        }
+                    },
+                    restoringProjectId = state.isRestoringProjectId,
+                    onRetry = { viewModel.reloadArchived() },
+                    onRestore = { viewModel.restoreProject(it.id) },
+                    context = context
+                )
+            }
+            item {
+                LifecycleSectionHeader(
+                    title = stringResource(com.example.R.string.projects_section_trashed),
+                    count = state.trashedProjects.size,
+                    expanded = state.isTrashedSectionExpanded,
+                    onToggle = { viewModel.toggleTrashedSection() },
+                    testTag = "projects_section_trashed"
+                )
+            }
+            if (state.isTrashedSectionExpanded) {
+                lifecycleSectionItems(
+                    sectionKey = "trashed",
+                    isLoading = state.isTrashedLoading,
+                    errorEnvelope = state.trashedError,
+                    projects = state.trashedProjects,
+                    emptyText = trashedEmptyText,
+                    stateLabel = trashedStateLabel,
+                    dateLabel = { project ->
+                        project.trashedAtEpochMs?.let {
+                            stringResource(com.example.R.string.projects_trashed_on, displayDateTime(it))
+                        }
+                    },
+                    restoringProjectId = state.isRestoringProjectId,
+                    onRetry = { viewModel.reloadTrashed() },
+                    onRestore = { viewModel.restoreProject(it.id) },
+                    context = context
+                )
             }
         }
     }
 
+    pendingProjectSwitch?.let { pending ->
+        val pendingName = pending.targetName
+            ?: (state.projects + state.archivedProjects + state.trashedProjects)
+                .firstOrNull { it.id == pending.projectId }?.name
+            ?: ""
+        com.example.presentation.ui.components.ProjectSwitchConfirmDialog(
+            pending = pending,
+            projectName = pendingName,
+            onConfirm = { viewModel.confirmPendingProjectSwitch() },
+            onCancel = { viewModel.cancelPendingProjectSwitch() }
+        )
+    }
     if (createOpen) {
         CreateProjectDialog(
             onConfirm = { name, description ->
@@ -606,7 +712,8 @@ private fun ProjectCard(
     onExport: () -> Unit = {},
     onMove: () -> Unit = {},
     onClone: () -> Unit = {},
-    onSnapshot: () -> Unit = {}
+    onSnapshot: () -> Unit = {},
+    onArtifacts: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Card(
@@ -698,8 +805,232 @@ private fun ProjectCard(
                     onExport = onExport,
                     onMove = onMove,
                     onClone = onClone,
-                    onSnapshot = onSnapshot
+                    onSnapshot = onSnapshot,
+                    onArtifacts = onArtifacts
                 )
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PHASE 5 (P5-F1, Contract V1.2 §4.1) — the lifecycle section composables
+// ---------------------------------------------------------------------------
+
+/**
+ * One user-openable lifecycle section header (ARCHIVED / TRASHED). The
+ * header row is a 48dp-minimum touch target and exposes its expanded state
+ * to accessibility services.
+ */
+@Composable
+private fun LifecycleSectionHeader(
+    title: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String
+) {
+    val toggleDescription = stringResource(com.example.R.string.projects_section_toggle_cd, title)
+    val expandedState = stringResource(com.example.R.string.projects_section_state_expanded)
+    val collapsedState = stringResource(com.example.R.string.projects_section_state_collapsed)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = toggleDescription, onClick = onToggle)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag(testTag)
+            .semantics { stateDescription = if (expanded) expandedState else collapsedState },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f)
+        )
+        if (count > 0) {
+            Text(
+                text = "(${stringResource(com.example.R.string.projects_section_count, count)})",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Icon(
+            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = toggleDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/**
+ * The body of an open lifecycle section: Loading / Error + Retry / Empty /
+ * Success — each a REAL state of the snapshot read (§9.7), never a
+ * fabricated value.
+ */
+private fun LazyListScope.lifecycleSectionItems(
+    sectionKey: String,
+    isLoading: Boolean,
+    errorEnvelope: String?,
+    projects: List<Project>,
+    emptyText: String,
+    stateLabel: String,
+    dateLabel: @Composable (Project) -> String?,
+    restoringProjectId: Long?,
+    onRetry: () -> Unit,
+    onRestore: (Project) -> Unit,
+    context: android.content.Context
+) {
+    if (isLoading) {
+        item(key = "${sectionKey}_loading") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .testTag("${sectionKey}_section_loading"),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = stringResource(com.example.R.string.projects_section_loading),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+        return
+    }
+    if (errorEnvelope != null) {
+        item(key = "${sectionKey}_error") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("${sectionKey}_section_error")
+            ) {
+                Text(
+                    text = uiStringDecoded(context, errorEnvelope),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onRetry,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("${sectionKey}_section_retry")
+                ) { Text(stringResource(com.example.R.string.projects_section_retry)) }
+            }
+        }
+        return
+    }
+    if (projects.isEmpty()) {
+        item(key = "${sectionKey}_empty") {
+            Text(
+                text = emptyText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("${sectionKey}_section_empty")
+            )
+        }
+        return
+    }
+    items(projects, key = { "${sectionKey}_${it.id}" }) { project ->
+        LifecycleProjectRow(
+            project = project,
+            sectionKey = sectionKey,
+            stateLabel = stateLabel,
+            dateLabel = dateLabel(project),
+            isRestoring = restoringProjectId == project.id,
+            onRestore = { onRestore(project) }
+        )
+    }
+}
+
+/**
+ * One ARCHIVED/TRASHED row: name, the state as TEXT, the real archive/trash
+ * stamp when one exists (never fabricated), and the section's ONLY action —
+ * Restore (the §27 path back to ACTIVE; it never activates the project).
+ */
+@Composable
+private fun LifecycleProjectRow(
+    project: Project,
+    sectionKey: String,
+    stateLabel: String,
+    dateLabel: String?,
+    isRestoring: Boolean,
+    onRestore: () -> Unit
+) {
+    val restoreDescription = stringResource(com.example.R.string.projects_restore_cd, project.name)
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .testTag("${sectionKey}_project_${project.id}")
+            .semantics { stateDescription = stateLabel },
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = project.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    StatusBadge(
+                        text = stateLabel,
+                        tint = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                project.description?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                dateLabel?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            // The restore control's accessible name carries the project
+            // (a second "Restore" button on screen must be distinguishable).
+            // Always enabled: the service's mutex serializes lifecycle
+            // mutations, so no row is ever disabled without a reason (§9.7);
+            // the in-flight row shows the honest progress marker instead.
+            OutlinedButton(
+                onClick = onRestore,
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_restore_project_${project.id}")
+                    .semantics { contentDescription = restoreDescription }
+            ) {
+                if (isRestoring) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(text = stringResource(com.example.R.string.projects_restore_to_active))
             }
         }
     }
@@ -716,9 +1047,18 @@ private fun ProjectActionsMenu(
     onExport: () -> Unit = {},
     onMove: () -> Unit = {},
     onClone: () -> Unit = {},
-    onSnapshot: () -> Unit = {}
+    onSnapshot: () -> Unit = {},
+    onArtifacts: () -> Unit = {}
 ) {
     DropdownMenu(expanded = menuOpen, onDismissRequest = { setMenuOpen(false) }) {
+        // PHASE 5 (P5-F3): the project's artifacts — the browser is bound to
+        // THIS project (the route carries the scope).
+        DropdownMenuItem(
+            text = { Text(stringResource(com.example.R.string.projects_artifacts)) },
+            leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = { setMenuOpen(false); onArtifacts() },
+            modifier = Modifier.testTag("btn_open_artifacts")
+        )
         DropdownMenuItem(
             text = { Text(stringResource(com.example.R.string.projects_export)) },
             leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(18.dp)) },

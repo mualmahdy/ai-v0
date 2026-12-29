@@ -338,6 +338,53 @@ class StudioViewModelFunctionalClosureTest {
         assertNotNull(otherProject)
     }
 
+    // ------------------------------------------------------------------
+    // PHASE 5 (Contract V1.2 §8.1.4 / §8.2 — P5-F4): the unsaved-work sentinel
+    // ------------------------------------------------------------------
+
+    /** Activates a second project through the runtime's own flow (exactly what ProjectsViewModel does). */
+    private fun switchToProject(projectId: Long, name: String) {
+        runBlocking {
+            val daoField = WorkspaceRuntimeService::class.java.getDeclaredField("projectDao")
+            daoField.isAccessible = true
+            val dao = daoField.get(workspaceService) as FakeProjectDaoForVm
+            val entity = com.example.infrastructure.persistence.entities.ProjectEntity(
+                name = name,
+                description = "",
+                rootPath = "",
+                createdAtEpochMs = System.currentTimeMillis(),
+                updatedAtEpochMs = System.currentTimeMillis(),
+                workspaceId = activeWorkspace.id
+            )
+            dao.stored[projectId] = entity.copy(id = projectId)
+            workspaceService.setActiveProject(projectId)
+        }
+        awaitUntil { viewModel.state.value.activeSessionId == null }
+    }
+
+    @Test
+    fun `a project switch never shows the previous context's composer draft`() {
+        viewModel.updatePromptInput("مسودة لم تُرسل")
+        assertEquals("مسودة لم تُرسل", viewModel.state.value.promptInput)
+        switchToProject(700L, "مشروع للمسودة")
+        awaitUntil { viewModel.state.value.promptInput.isEmpty() }
+        // §8.1.4: the draft of the scope being LEFT is not shown under the new one.
+        assertEquals("", viewModel.state.value.promptInput)
+    }
+
+    @Test
+    fun `the artifact canvas unsaved-edit flag is released with the preview and on a scope change`() {
+        viewModel.setArtifactEditsDirty(true)
+        assertTrue(viewModel.state.value.hasUnsavedArtifactEdits)
+        viewModel.closeArtifact()
+        assertFalse(viewModel.state.value.hasUnsavedArtifactEdits)
+        viewModel.setArtifactEditsDirty(true)
+        assertTrue(viewModel.state.value.hasUnsavedArtifactEdits)
+        switchToProject(701L, "مشروع آخر")
+        // §8.2: the edit flag never outlives the artifact it belonged to.
+        assertFalse(viewModel.state.value.hasUnsavedArtifactEdits)
+    }
+
     @Test
     fun `opening another project's private session is refused with the honest reason`() = runBlocking {
         runPrompt("جلسة المشروع الأول")

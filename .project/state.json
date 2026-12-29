@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "project": "AI-V0",
+  "repository": "mualmahdy/ai-v0",
+  "updated_at": "2026-12-29",
+  "current_phase": "Phase 5",
+  "phase_status": "CLOSED_OWNER_ACCEPTED",
+  "next_phase": "Phase 6",
+  "integration": {
+    "pull_request": 13,
+    "url": "https://github.com/mualmahdy/ai-v0/pull/13",
+    "branch": "feat/phase-5-core-workspace-experience",
+    "base_branch": "main",
+    "base_sha": "97f7a7fbf6fe5aabdc26b57b28b03608b37e4c3a",
+    "implementation_head_sha": "68dc4e2cd6ae47e7d0cec108344f8898eb9d5a0e"
+  },
+  "delivered_features": {
+    "P5-F1": "implemented and tested",
+    "P5-F2": "implemented and tested",
+    "P5-F3": "implemented; TD-P5-01 remains open",
+    "P5-F4": "implemented; TD-P5-03 remains open"
+  },
+  "verification": {
+    "android_ci": {
+      "status": "PASS",
+      "run_id": 52516528914,
+      "url": "https://github.com/mualmahdy/ai-v0/actions/runs/52516528914",
+      "tested_sha": "68dc4e2cd6ae47e7d0cec108344f8898eb9d5a0e"
+    },
+    "device_e2e_ci": {
+      "status": "PASS",
+      "run_id": 52516528791,
+      "url": "https://github.com/mualmahdy/ai-v0/actions/runs/52516528791",
+      "tested_sha": "68dc4e2cd6ae47e7d0cec108344f8898eb9d5a0e"
+    },
+    "process_death_first": {
+      "status": "PASS",
+      "run_id": 52422490119
+    },
+    "process_death_second": {
+      "status": "PASS",
+      "run_id": 52516528791,
+      "tested_sha": "68dc4e2cd6ae47e7d0cec108344f8898eb9d5a0e"
+    },
+    "local_g1": "PARTIAL_UNVERIFIED_FULL_MATRIX; one run reports 2112 passed, 0 failed, 0 skipped",
+    "local_g2": "BLOCKED_NON_GATING_LOCAL_ENVIRONMENT_LIMITATION",
+    "clean_clone_git_am": "UNVERIFIED_DNS_FAILURE"
+  },
+  "closed_debts": [
+    "TD-P4-02",
+    "TD-P4-06"
+  ],
+  "open_debts": [
+    "TD-P4-01",
+    "TD-P4-03",
+    "TD-P4-04",
+    "TD-P4-05",
+    "TD-P5-01",
+    "TD-P5-02",
+    "TD-P5-03",
+    "TD-P5-04",
+    "TD-P5-05"
+  ],
+  "owner_decision": "Close Phase 5, proceed to the next phase, and carry the remaining technical/verification debt forward.",
+  "security_constraints": [
+    "No production isolated sandbox has been proven",
+    "Do not claim run_code or run_tests without a real isolated runner"
+  ]
+}

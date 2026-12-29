@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  PHASE 5 (Contract V1.2) — Core Workspace Experience strings (English).
+  Every key here has an Arabic twin in values/strings_phase5.xml (§9.3).
+  ============================================================================
+-->
+<resources>
+    <!-- P5-F1 — Project lifecycle visibility & restore (§4.1) -->
+    <string name="projects_section_archived">Archived projects</string>
+    <string name="projects_section_trashed">Trashed projects</string>
+    <string name="projects_section_archived_empty">No archived projects in this workspace.</string>
+    <string name="projects_section_trashed_empty">No projects in this workspace\'s trash.</string>
+    <string name="projects_section_loading">Loading section…</string>
+    <string name="projects_section_retry">Retry</string>
+    <string name="projects_section_toggle_cd">Expand or collapse the %1$s section</string>
+    <string name="projects_lifecycle_hint">Archived and trashed projects can be restored to Active. A restored project does not become the active project automatically; opening it is an explicit action.</string>
+    <string name="projects_restore_to_active">Restore</string>
+    <string name="projects_restore_cd">Restore project %1$s to Active</string>
+    <string name="projects_state_archived">Archived</string>
+    <string name="projects_state_trashed">In trash</string>
+    <string name="projects_archived_on">Archived on %1$s</string>
+    <string name="projects_trashed_on">Moved to trash on %1$s</string>
+    <string name="projects_section_state_expanded">Expanded</string>
+    <string name="projects_section_state_collapsed">Collapsed</string>
+    <string name="projects_section_count">%1$d</string>
+    <!-- P5-F2 — Session affiliation & filters (§4.2) -->
+    <string name="sess_scope_shared">Shared in workspace</string>
+    <string name="sess_scope_project">Project: %1$s</string>
+    <string name="sess_scope_project_unnamed">Project session</string>
+    <string name="sess_mode_quick_chat">Quick chat</string>
+    <string name="sess_mode_agent">Agent</string>
+    <string name="sess_browser_scope_project">Workspace-shared sessions + project sessions: %1$s</string>
+    <string name="sess_browser_scope_project_unnamed">Workspace-shared sessions + the active project\'s sessions</string>
+    <string name="sess_browser_scope_shared_only">Workspace-shared sessions only (no active project)</string>
+    <!-- P5-F3 — Project Artifacts Browser (§4.3) -->
+    <string name="projects_artifacts">Project artifacts</string>
+    <string name="art_title">Project artifacts</string>
+    <string name="art_project_subtitle">Project: %1$s</string>
+    <string name="art_back">Back</string>
+    <string name="art_back_cd">Back to projects</string>
+    <string name="art_refresh_cd">Refresh the artifact list</string>
+    <string name="art_loading">Loading artifacts…</string>
+    <string name="art_loading_more">Loading more artifacts…</string>
+    <string name="art_load_more">Show more artifacts</string>
+    <string name="art_end_of_list">These are all the artifacts of this project.</string>
+    <string name="art_retry">Retry</string>
+    <string name="art_empty_title">No artifacts yet</string>
+    <string name="art_empty_hint">Artifacts saved from Studio or registered from this project\'s files appear here.</string>
+    <string name="art_preview">Preview</string>
+    <string name="art_preview_loading">Reading content…</string>
+    <string name="art_preview_truncated">The preview is truncated; the full content is available in Studio.</string>
+    <string name="art_versions">Versions</string>
+    <string name="art_versions_title">Versions of %1$s</string>
+    <string name="art_versions_loading">Loading versions…</string>
+    <string name="art_version_label">Version %1$d</string>
+    <string name="art_version_current">Current</string>
+    <string name="art_rollback">Roll back to this version</string>
+    <string name="art_rollback_confirm_title">Roll back the version?</string>
+    <string name="art_rollback_confirm_body">A new version will be created with the content of version %1$d of \"%2$s\". The previous history is not deleted.</string>
+    <string name="art_cancel">Cancel</string>
+    <string name="art_close">Close</string>
+    <string name="art_open_in_studio">Open in Studio</string>
+    <string name="art_open_in_studio_blocked">An artifact opens in Studio only while its owning project is the active project.</string>
+    <string name="art_switch_to_owning_project">Switch to the owning project</string>
+    <string name="art_context_ready">Its owning project is the active project — artifacts can be opened in Studio.</string>
+    <string name="art_context_other_project">This project is not the active project right now.</string>
+    <string name="art_context_other_workspace">This project belongs to a workspace other than the active one.</string>
+    <string name="art_body_missing">Content unavailable</string>
+    <string name="art_body_available">Content available</string>
+    <string name="art_source_turn">Source: turn %1$s</string>
+    <string name="art_source_none">No recorded session or turn source</string>
+    <string name="art_type_file">File</string>
+    <string name="art_type_folder">Folder</string>
+    <string name="art_type_transcript">Session transcript</string>
+    <string name="art_type_package">Project package</string>
+    <string name="art_type_snapshot">Snapshot</string>
+    <string name="art_type_report">Generated report</string>
+    <string name="art_type_image">Image</string>
+    <string name="art_type_attachment">Attachment</string>
+    <string name="art_type_dataset">Dataset</string>
+    <string name="art_type_generated">Generated artifact</string>
+    <string name="art_unavailable">The artifact browser could not be opened: the project scope is invalid.</string>
+    <!-- P5-F3 — ViewModel messages -->
+    <string name="art_vm_project_not_accessible">This project is not available in the given workspace.</string>
+    <string name="art_vm_load_failed">Could not load the artifacts: %1$s</string>
+    <string name="art_vm_load_more_failed">Could not load more artifacts: %1$s</string>
+    <string name="art_vm_content_unavailable">The content of this artifact is unavailable.</string>
+    <string name="art_vm_versions_unavailable">Could not load the versions of this artifact.</string>
+    <string name="art_vm_rollback_rejected">Rollback refused: this scope may not modify the artifact.</string>
+    <string name="art_vm_rolled_back">Version %1$d was created with the content of the selected version.</string>
+    <!-- P5-F4 — Workspace switch clarity & rename (§4.4) / unsaved work (§8) -->
+    <string name="ws_switch_confirm_title">Switch workspace?</string>
+    <string name="ws_switch_confirm_target">You will move to \"%1$s\".</string>
+    <string name="ws_switch_confirm_execution">There are %1$d active executions in the current workspace \"%2$s\".</string>
+    <string name="ws_switch_confirm_execution_pinned">An execution stays bound to its original pinned context (the workspace, project and session it started in) and is not re-bound to the new workspace; its result is saved to its original session. This execution will not be followed on screen after the switch.</string>
+    <string name="ws_switch_confirm_discard">The unsaved work listed above will be lost if you continue.</string>
+    <string name="ws_switch_confirm">Switch</string>
+    <string name="ws_switch_stay">Stay</string>
+    <string name="unsaved_composer_draft">Unsent text in the composer.</string>
+    <string name="unsaved_attachment_drafts">%1$d selected or preparing attachments.</string>
+    <string name="unsaved_import_in_flight">An attachment import that has not completed.</string>
+    <string name="unsaved_canvas_edits">Unsaved edits in the artifact canvas.</string>
+    <string name="proj_switch_confirm_title">Change the active project?</string>
+    <string name="proj_switch_confirm_open">\"%1$s\" will become the active project.</string>
+    <string name="proj_switch_confirm_archive">\"%1$s\", the current active project, will be archived.</string>
+    <string name="proj_switch_confirm_trash">\"%1$s\", the current active project, will be moved to trash.</string>
+    <string name="proj_switch_confirm_create">\"%1$s\" will be created and become the active project.</string>
+    <string name="proj_switch_confirm">Continue</string>
+    <string name="ws_rename_title">Rename workspace</string>
+    <string name="ws_rename_label">New name</string>
+    <string name="ws_rename_blank">A blank name is not accepted.</string>
+    <string name="ws_rename_too_long">The name is longer than the allowed limit (80 characters).</string>
+    <string name="ws_rename_failed">The new name could not be saved.</string>
+    <string name="ws_rename_confirm">Save</string>
+    <string name="ws_rename_action">Rename</string>
+    <string name="ws_rename_action_cd">Rename workspace %1$s</string>
+    <string name="ws_rename_done">The workspace was renamed to \"%1$s\".</string>
+    <string name="ws_switcher_selected">Active</string>
+    <!-- P5-F4 — ViewModel messages -->
+    <string name="set_vm_rename_blank">A blank name is not accepted.</string>
+    <string name="set_vm_rename_too_long">The name is longer than the allowed limit (80 characters).</string>
+    <string name="set_vm_rename_failed">The new name could not be saved.</string>
+    <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
+    <string name="proj_vm_restored">Project %1$s was restored to Active (it was not made the current project).</string>
+    <string name="proj_vm_project_restore_failed">The project could not be restored.</string>
+    <string name="proj_vm_section_load_failed">Could not load the projects section: %1$s</string>
+</resources>

@@ -280,7 +280,7 @@ class ClosureTransferAtomicityTest {
         assertEquals(3, v3!!.version)
 
         // History: append-only, current pointer advances.
-        val versions = artifacts.listVersions(artifact.id)
+        val versions = artifacts.listVersions(scope, artifact.id)!!
         assertEquals(listOf(1, 2, 3), versions.map { it.version })
         assertEquals(3, versions.last { it.isCurrent }.version)
 

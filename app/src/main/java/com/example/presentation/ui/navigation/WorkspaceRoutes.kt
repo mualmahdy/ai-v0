@@ -59,6 +59,17 @@ object WorkspaceRoutes {
     /** Builds the concrete route for one execution's detail destination. */
     fun executionDetail(taskId: String): String = "$EXECUTION_DETAIL/$taskId"
 
+    /**
+     * PHASE 5 (Contract V1.2 §3.3 / §10.6 — P5-F3): the project-scoped
+     * ARTIFACT BROWSER — the ONE secondary destination Phase 5 adds (no new
+     * Top-Level destination). The route CARRIES its project scope; the
+     * service re-verifies the scope on every request (a route argument is
+     * never an authorization). No external deep links.
+     */
+    const val ARTIFACTS = "artifacts"
+    const val ARTIFACTS_PATTERN = "$ARTIFACTS/{workspaceId}/{projectId}"
+    fun artifacts(workspaceId: String, projectId: Long): String = "$ARTIFACTS/$workspaceId/$projectId"
+
     val topLevel: List<String> = listOf(HOME, STUDIO, PROJECTS, ACTIVITY, MORE)
 
     fun isTopLevel(route: String?): Boolean = topLevel.contains(route)

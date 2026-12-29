@@ -35,11 +35,23 @@ interface ProjectDao {
     // workspace's project is indistinguishable from nonexistent.
     // ------------------------------------------------------------------
 
-    /** Projects OWNED by [workspaceId] (another workspace's are invisible). */
-    @Query("SELECT * FROM projects WHERE isArchived = 0 AND workspaceId = :workspaceId ORDER BY updatedAtEpochMs DESC")
+    /**
+     * Projects OWNED by [workspaceId] (another workspace's are invisible).
+     *
+     * PHASE 5 (P5-F1 — lifecycle visibility): the LIVE picker list is
+     * lifecycle-exact. It used to filter on `isArchived = 0` alone, which a
+     * TRASHED row also satisfies — a trashed project stayed in the ACTIVE
+     * list while sitting in the trash section at the same time (the 5B-1
+     * diagnostic probe: `projects after trash=[2, 1] victim=2 leaked=true`).
+     * The predicate now matches the snapshot resolver
+     * [activeProjectsForWorkspaceList] (`lifecycleState = 'ACTIVE'`) and
+     * keeps the derived `isArchived = 0` guard for pre-v16 legacy rows that
+     * resolve to ARCHIVED through `effectiveLifecycleState`. Query-only.
+     */
+    @Query("SELECT * FROM projects WHERE isArchived = 0 AND lifecycleState = 'ACTIVE' AND workspaceId = :workspaceId ORDER BY updatedAtEpochMs DESC")
     fun getActiveProjectsForWorkspace(workspaceId: String): Flow<List<ProjectEntity>>
 
-    @Query("SELECT * FROM projects WHERE isArchived = 0 AND workspaceId = :workspaceId ORDER BY updatedAtEpochMs DESC")
+    @Query("SELECT * FROM projects WHERE isArchived = 0 AND lifecycleState = 'ACTIVE' AND workspaceId = :workspaceId ORDER BY updatedAtEpochMs DESC")
     suspend fun getActiveProjectsForWorkspaceList(workspaceId: String): List<ProjectEntity>
 
     /** WORKSPACE-AUTHORIZED load — another workspace's project is NOT FOUND. */

@@ -105,6 +105,24 @@ jobs:
         report = "\n".join(lines) + "\n"
         print(report)
 
+        # Phase 5 5B-0: ALSO surface each failing test as a public ::error::
+        # annotation. The Summary below and the artifact ZIP both need a
+        # GitHub session, so a red run stayed undiagnosable signed-out (run
+        # 52413407152 on 5eebbfc failed with only "exit code 1" visible).
+        # Annotations render for everyone — same pattern as e2e-device.yml.
+        # Nothing about the gate changes: it only mirrors what already failed.
+        def annotate(value):
+            return (
+                value.replace("%", "%25")
+                     .replace("\r", "%0D")
+                     .replace("\n", "%0A")
+            )
+        for classname, name, tag, message in failures[:20]:
+            print(
+                "::error title=Unit test failure::"
+                + annotate(f"{classname}.{name} [{tag}] {message}")
+            )
+
         summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
         if summary_path:
             with open(summary_path, "a", encoding="utf-8") as handle:

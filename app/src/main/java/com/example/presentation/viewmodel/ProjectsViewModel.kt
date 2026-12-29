@@ -6,6 +6,7 @@ import com.example.application.project.ProjectRuntimeService
 import com.example.application.session.ConversationSessionService
 import com.example.application.workspace.WorkspaceRuntimeService
 import com.example.domain.core.project.Project
+import com.example.domain.core.project.ProjectLifecycleState
 import com.example.domain.core.uitext.ServiceMessageCodec
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -66,8 +69,89 @@ class ProjectsViewModel(
      * (no fake buttons — the previous state was a fully hidden backend).
      */
     private val projectPackageService: com.example.application.transfer.ProjectPackageService? = null,
-    private val projectTransferCoordinator: com.example.application.transfer.ProjectTransferCoordinator? = null
+    private val projectTransferCoordinator: com.example.application.transfer.ProjectTransferCoordinator? = null,
+    /**
+     * PHASE 5 (P5-F1) TEST SEAM: overrides the lifecycle snapshot read
+     * ([ProjectRuntimeService.listProjectsInState]) so a test can inject a
+     * REAL read failure (an IOException) and exercise the section's honest
+     * Error → Retry path. Null (production) ⇒ the authoritative service.
+     */
+    private val lifecycleSnapshotReader: (suspend (workspaceId: String, state: ProjectLifecycleState) -> List<Project>)? = null
 ) : ViewModel() {
+
+    /**
+     * PHASE 5 (Contract V1.2 §8 — applies to F1 too): late-bound unsaved-work
+     * snapshot from the owning feature ViewModels (attached by the composition
+     * root). A project switch that would discard unsaved work is HELD for an
+     * explicit user decision.
+     */
+    private var unsavedWorkProvider: (() -> com.example.presentation.state.UnsavedWork)? = null
+
+    fun attachUnsavedWorkProvider(provider: () -> com.example.presentation.state.UnsavedWork) {
+        unsavedWorkProvider = provider
+    }
+
+    private fun unsavedWorkSnapshot(): com.example.presentation.state.UnsavedWork =
+        runCatching { unsavedWorkProvider?.invoke() }.getOrNull() ?: com.example.presentation.state.UnsavedWork.NONE
+
+    /**
+     * PHASE 5 (§8): a project switch held because unsaved work would be
+     * discarded — [openProject] for the target, [createProject] (the new
+     * project is activated, which re-scopes every feature), or the
+     * archive/trash of the CURRENT project (which clears the binding and
+     * re-scopes every feature).
+     */
+    data class PendingProjectSwitch(
+        val action: PendingAction,
+        /** The target project; 0 for [PendingAction.CREATE] (not created yet — nothing is created while held). */
+        val projectId: Long,
+        val unsavedWork: com.example.presentation.state.UnsavedWork,
+        /** CREATE only: the typed name/description, kept so the held request runs exactly as typed. */
+        val targetName: String? = null,
+        val targetDescription: String? = null
+    ) {
+        enum class PendingAction { OPEN, CREATE, ARCHIVE, TRASH }
+    }
+
+    private var heldProjectSwitch: PendingProjectSwitch? = null
+    private val _pendingProjectSwitch = MutableStateFlow<PendingProjectSwitch?>(null)
+    /** The project switch awaiting the user's explicit decision (null = none). */
+    val pendingProjectSwitch: StateFlow<PendingProjectSwitch?> = _pendingProjectSwitch.asStateFlow()
+
+    /** §8.1.2: the user confirms — the held project action runs. */
+    fun confirmPendingProjectSwitch() {
+        val pending = heldProjectSwitch ?: return
+        clearPendingProjectSwitch()
+        when (pending.action) {
+            PendingProjectSwitch.PendingAction.OPEN -> openProject(pending.projectId, guardUnsavedWork = false)
+            PendingProjectSwitch.PendingAction.CREATE ->
+                performCreateProject(pending.targetName ?: return, pending.targetDescription ?: "")
+            PendingProjectSwitch.PendingAction.ARCHIVE -> archiveProject(pending.projectId, guardUnsavedWork = false)
+            PendingProjectSwitch.PendingAction.TRASH -> trashProject(pending.projectId, guardUnsavedWork = false)
+        }
+    }
+
+    /** The user stays; nothing changes. */
+    fun cancelPendingProjectSwitch() = clearPendingProjectSwitch()
+
+    private fun clearPendingProjectSwitch() {
+        heldProjectSwitch = null
+        _pendingProjectSwitch.value = null
+    }
+
+    private fun holdForUnsavedWork(
+        action: PendingProjectSwitch.PendingAction,
+        projectId: Long,
+        targetName: String? = null,
+        targetDescription: String? = null
+    ): Boolean {
+        val unsaved = unsavedWorkSnapshot()
+        if (!unsaved.isPresent) return false
+        val pending = PendingProjectSwitch(action, projectId, unsaved, targetName, targetDescription)
+        heldProjectSwitch = pending
+        _pendingProjectSwitch.value = pending
+        return true
+    }
 
     /** CLOSURE §4.4: a snapshot the user can restore. */
     data class SnapshotEntry(
@@ -100,7 +184,24 @@ class ProjectsViewModel(
         /** The other workspaces a project may MOVE to. */
         val availableWorkspaces: List<com.example.domain.core.workspace.Workspace> = emptyList(),
         /** The current project's snapshots (restore surface). */
-        val projectSnapshots: List<SnapshotEntry> = emptyList()
+        val projectSnapshots: List<SnapshotEntry> = emptyList(),
+        // ---- PHASE 5 (Contract V1.2 §4.1 — P5-F1): lifecycle visibility & restore ----
+        /** ARCHIVED section expansion (user-toggled; opening loads a SNAPSHOT — never a live Flow). */
+        val isArchivedSectionExpanded: Boolean = false,
+        /** ARCHIVED projects of the ACTIVE workspace — a snapshot ([ProjectRuntimeService.listProjectsInState]). */
+        val archivedProjects: List<Project> = emptyList(),
+        val isArchivedLoading: Boolean = false,
+        /** Durable envelope (ServiceMessageCodec) when the archived snapshot failed to load. */
+        val archivedError: String? = null,
+        /** TRASHED section expansion (snapshot semantics identical to the archived section). */
+        val isTrashedSectionExpanded: Boolean = false,
+        /** TRASHED projects of the ACTIVE workspace — a snapshot (§27: recoverable). */
+        val trashedProjects: List<Project> = emptyList(),
+        val isTrashedLoading: Boolean = false,
+        /** Durable envelope when the trashed snapshot failed to load. */
+        val trashedError: String? = null,
+        /** P5-F1: the project whose restore is in flight (restore-button spinner). */
+        val isRestoringProjectId: Long? = null
     )
 
     private val _state = MutableStateFlow(ProjectsUiState())
@@ -132,10 +233,42 @@ class ProjectsViewModel(
                         }
                         return@collectLatest
                     }
+                    // P5-F1: the lifecycle sections are scoped to ONE workspace. A
+                    // WORKSPACE change (not a project-only re-emission) drops the
+                    // previous workspace's snapshots and reloads the open sections
+                    // under the new scope — another workspace's archived/trashed
+                    // projects can never bleed in.
+                    if (sectionWorkspaceId != workspace.id) {
+                        sectionWorkspaceId = workspace.id
+                        _state.update {
+                            it.copy(
+                                // Another workspace's project names are never
+                                // displayed, not even for the one emission
+                                // before the re-scoped list lands.
+                                projects = emptyList(),
+                                archivedProjects = emptyList(),
+                                archivedError = null,
+                                isArchivedLoading = false,
+                                trashedProjects = emptyList(),
+                                trashedError = null,
+                                isTrashedLoading = false,
+                                isRestoringProjectId = null
+                            )
+                        }
+                        reloadOpenLifecycleSections()
+                    }
                     // Resolve the binding to the REAL project row (honest
                     // mirror — never workspace data relabeled as a project).
                     val boundId = workspace.activeProjectId.takeIf { it > 0L }
                     val current = boundId?.let { projectRuntimeService.getProject(workspace.id, it) }
+                    // PHASE 5 (5B-1 diagnosis): a SUPERSEDED emission's block can
+                    // finish its Room read after collectLatest cancelled it and
+                    // then write a STALE mirror over the newer block's write
+                    // (the probe: binding 1→2→1, mirror=2). Cooperative
+                    // cancellation before the write — a cancelled block never
+                    // lands its mirror. (The stale mirror also made
+                    // lifecycleMutation's wasActive decision wrong.)
+                    ensureActive()
                     _state.update {
                         it.copy(
                             isLoading = false,
@@ -149,8 +282,20 @@ class ProjectsViewModel(
                     // list emission (a rename inside the bound project
                     // reflects immediately — the mirror is never a stale
                     // one-shot read).
+                    // PHASE 5 (5B-1 diagnosis — collector leak + last-writer race):
+                    // these two collectors must be CHILDREN of THIS block. A bare
+                    // `launch` here resolved to the enclosing viewModelScope, so
+                    // superseding the block (every project/workspace switch)
+                    // never cancelled them — each switch stacked another live
+                    // Room collector and whichever emitted LAST wrote
+                    // `projects`/`currentProject` (the probe: a stale bound=2
+                    // collector writing the restored project as current). The
+                    // coroutineScope below owns them: a re-scope cancels the
+                    // previous scope's collectors before the new ones start.
+                    coroutineScope {
                     val listJob = launch {
                         projectRuntimeService.observeActiveProjects(workspace.id).collect { list ->
+                            ensureActive()
                             _state.update { state ->
                                 val fromList = boundId?.let { id -> list.firstOrNull { p -> p.id == id } }
                                 state.copy(
@@ -173,6 +318,7 @@ class ProjectsViewModel(
                     }
                     listJob.join()
                     sessionsJob.join()
+                    }
                 }
             }.onFailure { e ->
                 _state.update {
@@ -202,6 +348,16 @@ class ProjectsViewModel(
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_create_name_required")) }
             return
         }
+        // PHASE 5 (§8): the new project is ACTIVATED, which re-scopes Studio —
+        // hold the whole request (nothing is created yet) for an explicit
+        // decision when unsaved work would be lost.
+        if (holdForUnsavedWork(PendingProjectSwitch.PendingAction.CREATE, 0L, name, description)) return
+        performCreateProject(name, description)
+    }
+
+    private fun performCreateProject(name: String, description: String) {
+        val workspace = workspaceRuntimeService.activeWorkspace.value
+            ?: return
         viewModelScope.launch {
             val created = runCatching {
                 projectRuntimeService.createProject(
@@ -234,7 +390,9 @@ class ProjectsViewModel(
      * setActiveProject, and the activeWorkspace mirror re-emits so this
      * feature (and every other scoped feature) re-scopes.
      */
-    fun openProject(projectId: Long) {
+    fun openProject(projectId: Long) = openProject(projectId, guardUnsavedWork = true)
+
+    private fun openProject(projectId: Long, guardUnsavedWork: Boolean) {
         val workspace = workspaceRuntimeService.activeWorkspace.value
         if (workspace == null) {
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_no_active_workspace")) }
@@ -244,6 +402,9 @@ class ProjectsViewModel(
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_already_active")) }
             return
         }
+        // PHASE 5 (§8): switching the active project re-scopes Studio — hold the
+        // switch for an explicit decision when unsaved work would be lost.
+        if (guardUnsavedWork && holdForUnsavedWork(PendingProjectSwitch.PendingAction.OPEN, projectId)) return
         _state.update { it.copy(isSwitchingProjectId = projectId) }
         viewModelScope.launch {
             // setActiveProject returns Unit (a rejected selection is a
@@ -301,11 +462,27 @@ class ProjectsViewModel(
      * hidden project (§27: archived projects are refused by selectProject).
      */
     fun archiveProject(projectId: Long) {
+        archiveProject(projectId, guardUnsavedWork = true)
+    }
+
+    private fun archiveProject(projectId: Long, guardUnsavedWork: Boolean) {
+        // PHASE 5 (§8): archiving the CURRENT project clears the binding (§27) and
+        // re-scopes Studio — hold it for an explicit decision when unsaved work exists.
+        if (guardUnsavedWork && _state.value.currentProject?.id == projectId &&
+            holdForUnsavedWork(PendingProjectSwitch.PendingAction.ARCHIVE, projectId)
+        ) return
         lifecycleMutation(projectId, ServiceMessageCodec.encode("proj_vm_archived")) { ws -> projectRuntimeService.archiveProject(ws, projectId) }
     }
 
     /** Soft-delete to trash; an active binding is cleared first (§27). */
     fun trashProject(projectId: Long) {
+        trashProject(projectId, guardUnsavedWork = true)
+    }
+
+    private fun trashProject(projectId: Long, guardUnsavedWork: Boolean) {
+        if (guardUnsavedWork && _state.value.currentProject?.id == projectId &&
+            holdForUnsavedWork(PendingProjectSwitch.PendingAction.TRASH, projectId)
+        ) return
         lifecycleMutation(projectId, ServiceMessageCodec.encode("proj_vm_trashed")) { ws ->
             projectRuntimeService.trashProject(ws, projectId)
         }
@@ -320,17 +497,165 @@ class ProjectsViewModel(
         viewModelScope.launch {
             val ok = runCatching { mutation(workspace.id) }.getOrElse { false }
             if (ok) {
-                val wasActive = _state.value.currentProject?.id == projectId
+                // The AUTHORITATIVE binding decides (the runtime service's own
+                // StateFlow, written right after the durable column) — never
+                // the display mirror, which can lag a rapid re-scope.
+                val wasActive = workspaceRuntimeService.activeWorkspace.value?.activeProjectId == projectId
                 if (wasActive) {
                     // §27 honesty: never keep an active binding into a
                     // hidden project — clear it through the authoritative
                     // service so every scoped feature re-scopes.
                     runCatching { workspaceRuntimeService.setActiveProject(null) }
                 }
+                // P5-F1: the lifecycle snapshots changed — refresh the open
+                // sections so the row surfaces where it now lives.
+                reloadOpenLifecycleSections()
                 _state.update { it.copy(successMessage = successMessage) }
             } else {
                 _state.update {
                     it.copy(errorMessage = projectRuntimeService.lastError.value ?: ServiceMessageCodec.encode("proj_vm_mutation_failed"))
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // PHASE 5 (Contract V1.2 §4.1 — P5-F1): lifecycle visibility & restore
+    // ------------------------------------------------------------------
+
+    /**
+     * `runCatching` for the F1 snapshot/restore reads that NEVER swallows a
+     * coroutine cancellation (a cancelled read must stay cancelled — it is
+     * not a "failed load").
+     */
+    private inline fun <T> snapshotCatching(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        Result.failure(t)
+    }
+
+    /**
+     * The workspace the lifecycle snapshots currently belong to. Compared on
+     * every active-workspace emission: a WORKSPACE change re-scopes the
+     * sections, a project-only re-emission leaves them alone.
+     */
+    private var sectionWorkspaceId: String? = null
+
+    /**
+     * Opens or closes the ARCHIVED section. Opening loads a SNAPSHOT through
+     * [ProjectRuntimeService.listProjectsInState] (the contract's "load on
+     * open, refresh after restore or retry" rule — no standing observer on
+     * archived rows); the result is a one-shot list, never a live Flow.
+     */
+    fun toggleArchivedSection(expanded: Boolean? = null) {
+        val next = expanded ?: !_state.value.isArchivedSectionExpanded
+        _state.update { it.copy(isArchivedSectionExpanded = next) }
+        if (next) loadLifecycleSnapshot(ProjectLifecycleState.ARCHIVED)
+        else _state.update { it.copy(archivedProjects = emptyList(), archivedError = null, isArchivedLoading = false) }
+    }
+
+    /** Opens or closes the TRASHED section (snapshot semantics identical to [toggleArchivedSection]). */
+    fun toggleTrashedSection(expanded: Boolean? = null) {
+        val next = expanded ?: !_state.value.isTrashedSectionExpanded
+        _state.update { it.copy(isTrashedSectionExpanded = next) }
+        if (next) loadLifecycleSnapshot(ProjectLifecycleState.TRASHED)
+        else _state.update { it.copy(trashedProjects = emptyList(), trashedError = null, isTrashedLoading = false) }
+    }
+
+    /** Explicit refresh of the ARCHIVED snapshot (open section only). */
+    fun reloadArchived() {
+        if (_state.value.isArchivedSectionExpanded) loadLifecycleSnapshot(ProjectLifecycleState.ARCHIVED)
+    }
+
+    /** Explicit refresh of the TRASHED snapshot (open section only). */
+    fun reloadTrashed() {
+        if (_state.value.isTrashedSectionExpanded) loadLifecycleSnapshot(ProjectLifecycleState.TRASHED)
+    }
+
+    private fun reloadOpenLifecycleSections() {
+        reloadArchived()
+        reloadTrashed()
+    }
+
+    /**
+     * One snapshot read for [state]. The workspace id is pinned at acceptance;
+     * a result that lands after the active workspace moved is discarded (the
+     * re-scope already cleared the sections and issued its own read).
+     */
+    private fun loadLifecycleSnapshot(state: ProjectLifecycleState) {
+        val workspace = workspaceRuntimeService.activeWorkspace.value ?: return
+        val pinnedWorkspaceId = workspace.id
+        val archived = state == ProjectLifecycleState.ARCHIVED
+        _state.update {
+            if (archived) it.copy(isArchivedLoading = true, archivedError = null)
+            else it.copy(isTrashedLoading = true, trashedError = null)
+        }
+        viewModelScope.launch {
+            val reader = lifecycleSnapshotReader
+            val result = snapshotCatching {
+                reader?.invoke(pinnedWorkspaceId, state)
+                    ?: projectRuntimeService.listProjectsInState(pinnedWorkspaceId, state)
+            }
+            if (workspaceRuntimeService.activeWorkspace.value?.id != pinnedWorkspaceId) return@launch
+            result
+                .onSuccess { list ->
+                    // Defense in depth: the listing carries ONLY the requested
+                    // state (a DELETED/PURGED row can never sneak in as restorable).
+                    val exact = list.filter { it.lifecycleState == state && it.workspaceId == pinnedWorkspaceId }
+                    _state.update {
+                        if (archived) it.copy(isArchivedLoading = false, archivedProjects = exact)
+                        else it.copy(isTrashedLoading = false, trashedProjects = exact)
+                    }
+                }
+                .onFailure { e ->
+                    val envelope = ServiceMessageCodec.encode("proj_vm_section_load_failed", listOf(e.localizedMessage ?: ""))
+                    _state.update {
+                        if (archived) it.copy(isArchivedLoading = false, archivedError = envelope)
+                        else it.copy(isTrashedLoading = false, trashedError = envelope)
+                    }
+                }
+        }
+    }
+
+    /**
+     * P5-F1: restores an ARCHIVED or TRASHED project to ACTIVE (§27).
+     *
+     *  - the workspace is pinned at acceptance (a mid-flight switch cannot
+     *    retarget the mutation at another workspace);
+     *  - the §27 transition table in [ProjectRuntimeService] decides — ACTIVE,
+     *    DELETED and PURGED rows are refused there and the service's honest
+     *    rejection surfaces verbatim in this feature's error channel;
+     *  - the restored project is NEVER activated here: opening it stays an
+     *    explicit user act ([openProject]) — the active binding is untouched;
+     *  - the live ACTIVE list re-emits on its own (Room flow) and the open
+     *    snapshot sections are reloaded, so the new state is what the user
+     *    sees next.
+     */
+    fun restoreProject(projectId: Long) {
+        val workspace = workspaceRuntimeService.activeWorkspace.value
+        if (workspace == null) {
+            _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_no_active_workspace")) }
+            return
+        }
+        val pinnedWorkspaceId = workspace.id
+        val name = with(_state.value) {
+            (archivedProjects + trashedProjects + projects).firstOrNull { it.id == projectId }?.name
+        }
+        _state.update { it.copy(isRestoringProjectId = projectId) }
+        viewModelScope.launch {
+            val ok = snapshotCatching { projectRuntimeService.restoreProject(pinnedWorkspaceId, projectId) }.getOrElse { false }
+            _state.update { it.copy(isRestoringProjectId = null) }
+            if (workspaceRuntimeService.activeWorkspace.value?.id != pinnedWorkspaceId) return@launch
+            if (ok) {
+                reloadOpenLifecycleSections()
+                _state.update {
+                    it.copy(successMessage = ServiceMessageCodec.encode("proj_vm_restored", listOf(name ?: projectId.toString())))
+                }
+            } else {
+                _state.update {
+                    it.copy(errorMessage = projectRuntimeService.lastError.value ?: ServiceMessageCodec.encode("proj_vm_project_restore_failed"))
                 }
             }
         }
@@ -584,7 +909,7 @@ class ProjectsViewModel(
                 loadSnapshots()
             } else {
                 val message = (outcome as? com.example.application.transfer.TransferOutcome.Failure)?.message
-                    ?: ServiceMessageCodec.encode("proj_vm_restore_failed")
+                    ?: ServiceMessageCodec.encode("proj_vm_project_restore_failed")
                 _state.update { it.copy(errorMessage = message) }
             }
         }

@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -226,6 +227,8 @@ fun MainAppScreen(
      * composes it inside the EXECUTION_DETAIL route with the taskId arg.
      */
     executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
+    /** PHASE 5 (P5-F3): the project Artifact Browser's per-(workspaceId, projectId) VM factory provider. */
+    artifactsViewModelFactory: ((String, Long) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
     /**
      * STEP 2 (navigation modes, D-14): the persisted navigation POLICY
      * (mode + the per-mode toggles) — value + lambda, the exact
@@ -286,6 +289,9 @@ fun MainAppScreen(
     // activeProjectId binding) that the TopBar subtitle and the Home work
     // center compose on.
     val projectsState by projectsViewModel.state.collectAsState()
+    // PHASE 5 (P5-F4): a workspace switch held for an explicit decision — ONE
+    // dialog serves the top-bar switcher and the Settings manager.
+    val settingsState by settingsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     // STEP 1 (navigation back-stack semantics): the shell's single
@@ -839,6 +845,7 @@ fun MainAppScreen(
                         onScreenshotProtection = onScreenshotProtection,
                         // D-FIW-8: the execution center's per-taskId VM factory.
                         executionDetailViewModelFactory = executionDetailViewModelFactory,
+                        artifactsViewModelFactory = artifactsViewModelFactory,
                         // STEP 2: the navigation policy — threaded to the
                         // Settings surface (value + lambda, the theme pattern).
                         navigationSettings = navigationSettings,
@@ -1012,6 +1019,14 @@ fun MainAppScreen(
             }
         }
 
+        settingsState.pendingWorkspaceSwitch?.let { pending ->
+            com.example.presentation.ui.components.WorkspaceSwitchConfirmDialog(
+                pending = pending,
+                currentWorkspaceName = activeWorkspace?.name,
+                onConfirm = { settingsViewModel.confirmPendingSwitch() },
+                onCancel = { settingsViewModel.cancelPendingSwitch() }
+            )
+        }
         if (createWorkspaceOpen) {
             CreateWorkspaceDialog(
                 onConfirm = { name, description ->
@@ -1140,6 +1155,8 @@ private fun WorkspaceNavHost(
     onScreenshotProtection: (Boolean) -> Unit = {},
     /** D-FIW-8: the per-taskId execution-center VM factory provider. */
     executionDetailViewModelFactory: ((String) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
+    /** PHASE 5 (P5-F3): the project Artifact Browser's VM factory provider. */
+    artifactsViewModelFactory: ((String, Long) -> androidx.lifecycle.ViewModelProvider.Factory)? = null,
     /** STEP 2: the navigation policy (value + lambda — the theme pattern). */
     navigationSettings: com.example.domain.core.ui.NavigationSettings = com.example.domain.core.ui.NavigationSettings.DEFAULT,
     onNavigationSettingsChange: (com.example.domain.core.ui.NavigationSettings) -> Unit = {},
@@ -1167,6 +1184,10 @@ private fun WorkspaceNavHost(
         //                 destroying the entry source — both contracts
         //                 now hold simultaneously).
         navCoordinator.navigate(route)
+    }
+    // PHASE 5 (P5-F3): the artifact-browser → Studio open handoff (transient).
+    val pendingArtifactOpen = androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf<com.example.presentation.state.ChatArtifactRef?>(null)
     }
     NavHost(
         navController = navController,
@@ -1230,6 +1251,10 @@ private fun WorkspaceNavHost(
                 // ADR-6 slice 1: the autonomy mutation routes to the SETTINGS
                 // feature ViewModel (authoritative service routing).
                 onAutonomyPolicy = settingsViewModel::setAutonomyPolicy,
+                // PHASE 5 (P5-F3): the browser's open request, consumed under
+                // Studio's live context (see StudioScreen).
+                pendingArtifactOpen = pendingArtifactOpen.value,
+                onPendingArtifactConsumed = { pendingArtifactOpen.value = null },
                 // §4A: NO route-level imePadding — the composer owns the
                 // single IME inset source of this screen.
                 modifier = Modifier.fillMaxSize()
@@ -1252,6 +1277,12 @@ private fun WorkspaceNavHost(
         composable(WorkspaceRoutes.PROJECTS) {
             ProjectsScreen(
                 viewModel = projectsViewModel,
+                // PHASE 5 (P5-F3): the Artifact Browser is entered from a
+                // SPECIFIC project — the route carries that scope and the
+                // service re-verifies it; back returns to this screen.
+                onOpenArtifacts = { project ->
+                    navCoordinator.navigateToSecondary(WorkspaceRoutes.artifacts(project.workspaceId, project.id))
+                },
                 modifier = Modifier.fillMaxSize()
             )
         }
@@ -1414,6 +1445,51 @@ private fun WorkspaceNavHost(
         // factory — workspace-scoped, so another workspace's execution is
         // an honest not-found, never a leak.
         // ------------------------------------------------------------------
+        // PHASE 5 (P5-F3, Contract V1.2 §10.6): the ONE secondary destination
+        // Phase 5 adds — the project-scoped Artifact Browser. The route's
+        // scope arguments are re-verified by the service on every request.
+        composable(
+            route = WorkspaceRoutes.ARTIFACTS_PATTERN,
+            arguments = listOf(
+                androidx.navigation.navArgument("workspaceId") { type = androidx.navigation.NavType.StringType },
+                androidx.navigation.navArgument("projectId") { type = androidx.navigation.NavType.LongType }
+            )
+        ) { entry ->
+            val workspaceId = entry.arguments?.getString("workspaceId")
+            val projectId = entry.arguments?.getLong("projectId")
+            if (workspaceId.isNullOrBlank() || projectId == null || projectId <= 0L || artifactsViewModelFactory == null) {
+                com.example.presentation.ui.screens.artifacts.ArtifactsUnavailable(onBack = { navCoordinator.goBack() })
+            } else {
+                val artifactsViewModel: com.example.presentation.viewmodel.ArtifactsViewModel =
+                    androidx.lifecycle.viewmodel.compose.viewModel(
+                        key = "artifacts_${workspaceId}_$projectId",
+                        factory = artifactsViewModelFactory(workspaceId, projectId)
+                    )
+                LaunchedEffect(workspaceId, projectId) {
+                    artifactsViewModel.open(
+                        com.example.domain.core.artifact.ProjectArtifactAccess(workspaceId, projectId)
+                    )
+                }
+                val shellProjectsState = projectsViewModel.state.collectAsState().value
+                val shellWorkspaceId = viewModel.activeWorkspace.collectAsState().value?.id
+                com.example.presentation.ui.screens.artifacts.ArtifactsScreen(
+                    viewModel = artifactsViewModel,
+                    activeWorkspaceId = shellWorkspaceId,
+                    activeProjectId = shellProjectsState.currentProject?.id?.takeIf { it > 0L },
+                    owningProjectIsActive = shellWorkspaceId == workspaceId && shellProjectsState.currentProject?.id == projectId,
+                    onSwitchToOwningProject = { projectsViewModel.openProject(projectId) },
+                    onOpenInStudio = { ref ->
+                        pendingArtifactOpen.value = ref
+                        // Pushed ON TOP of the browser entry: back from Studio
+                        // returns here (the Back Navigation Contract — the
+                        // execution-detail precedent).
+                        navCoordinator.openSessionFromSecondary(WorkspaceRoutes.STUDIO)
+                    },
+                    onBack = { navCoordinator.goBack() },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
         composable(
             route = WorkspaceRoutes.EXECUTION_DETAIL_PATTERN,
             arguments = listOf(
@@ -1548,30 +1624,25 @@ private fun WorkspaceTopBar(
                     onDismissRequest = { switcherOpen = false }
                 ) {
                     allWorkspaces.forEach { (name, id) ->
+                        val selected = id == activeWorkspaceId
+                        val selectedLabel = stringResource(com.example.R.string.ws_switcher_selected)
                         DropdownMenuItem(
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = name,
-                                        fontWeight = if (id == activeWorkspaceId) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                    if (id == activeWorkspaceId) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme.tertiary,
-                                                    CircleShape
-                                                )
-                                        )
-                                    }
-                                }
+                                // PHASE 5 (P5-F4 §4.4.A): the active workspace is
+                                // marked by TEXT and a check glyph (never colour
+                                // alone) and exposes its selection to accessibility
+                                // services. No execution indicator.
+                                com.example.presentation.ui.components.WorkspaceSwitcherOptionLabel(
+                                    name = name,
+                                    selected = selected,
+                                    selectedLabel = selectedLabel
+                                )
                             },
                             onClick = {
                                 onSwitchWorkspace(id)
                                 switcherOpen = false
-                            }
+                            },
+                            modifier = Modifier.testTag("workspace_option_$id")
                         )
                     }
                     DropdownMenuItem(

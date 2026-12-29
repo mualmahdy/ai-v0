@@ -287,7 +287,14 @@ class StudioViewModel(
          * version history (the versions sheet's data; empty = not loaded).
          */
         val artifactVersions: List<com.example.application.artifacts.ArtifactService.ArtifactVersionInfo> = emptyList(),
-        val errorMessage: UiText? = null
+        val errorMessage: UiText? = null,
+        /**
+         * PHASE 5 (Contract V1.2 §8.2 — P5-F4): the open Artifact Canvas holds
+         * edits the user has not saved as a version yet. Reported by the
+         * canvas; read by the context-switch guard so a workspace/project
+         * switch never discards it silently. Reset when the preview closes.
+         */
+        val hasUnsavedArtifactEdits: Boolean = false
     )
 
     private val _state = MutableStateFlow(StudioUiState())
@@ -402,7 +409,14 @@ class StudioViewModel(
                 executionLog = emptyList(),
                 liveExecution = null,
                 sessionTurnStartMs = 0L,
-                restoredAgentId = null
+                restoredAgentId = null,
+                // PHASE 5 (Contract V1.2 §8.1.4/§8.1.5 — P5-F4): an unsent
+                // Composer draft belongs to the scope being LEFT. It is never
+                // shown under another workspace/project; the switch entry
+                // points (SettingsViewModel / ProjectsViewModel) asked for an
+                // explicit confirmation through the unsaved-work guard before
+                // this sentinel fires, so nothing is dropped silently.
+                promptInput = ""
             )
         }
     }
@@ -436,7 +450,8 @@ class StudioViewModel(
                 activeArtifact = null,
                 artifactContent = null,
                 isArtifactLoading = false,
-                artifactError = null
+                artifactError = null,
+                hasUnsavedArtifactEdits = false
             )
         }
     }
@@ -609,6 +624,17 @@ class StudioViewModel(
         }
     }
 
+    /**
+     * PHASE 5 (§8.2): the canvas reports whether it currently holds unsaved
+     * edits (an edit buffer that differs from the saved content). Pure state
+     * mirror — the save itself stays the canvas's append-only version save.
+     */
+    fun setArtifactEditsDirty(dirty: Boolean) {
+        if (_state.value.hasUnsavedArtifactEdits != dirty) {
+            _state.update { it.copy(hasUnsavedArtifactEdits = dirty) }
+        }
+    }
+
     /** Closes the artifact preview without touching conversation history. */
     fun closeArtifact() = clearArtifactPreview()
 
@@ -751,10 +777,19 @@ class StudioViewModel(
     fun loadArtifactVersions() {
         val service = artifactService ?: return
         val artifact = _state.value.activeArtifact ?: return
+        // PHASE 5 (Contract V1.2 §4.3.2): the version listing is scope-authorized
+        // like reading a version and rolling back — under the scope the
+        // preview was opened in (the artifact's own workspace/project).
+        val workspaceId = workspaceRuntimeService.activeWorkspaceIdOrNull()
+        val projectId = workspaceRuntimeService.activeProjectIdOrNull()
+        val accessorScope = workspaceId?.let { ws ->
+            projectId?.let { ResourceScope.Project(ws, it) } ?: ResourceScope.Workspace(ws)
+        }
         viewModelScope.launch {
-            val versions = runCatching { service.listVersions(artifact.artifactId) }
-                .getOrDefault(emptyList())
-            _state.update { it.copy(artifactVersions = versions) }
+            val versions = runCatching {
+                if (accessorScope == null) null else service.listVersions(accessorScope, artifact.artifactId)
+            }.getOrNull()
+            if (versions != null) _state.update { it.copy(artifactVersions = versions) }
         }
     }
 

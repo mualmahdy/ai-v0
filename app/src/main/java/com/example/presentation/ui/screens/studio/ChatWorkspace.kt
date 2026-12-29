@@ -193,6 +193,8 @@ fun ChatWorkspace(
     /** FIW Stage 1: opens a conversation ATTACHMENT in the shared canvas. */
     onOpenAttachment: (com.example.presentation.state.ChatEntryAttachment) -> Unit = {},
     /** FIW Stage 1: export the ACTIVE canvas artifact to the device (SAF). */
+    /** PHASE 5 (§8.2): the canvas reports unsaved edits to the Studio owner. */
+    onArtifactEditsDirtyChanged: (Boolean) -> Unit = {},
     onExportActiveArtifact: () -> Unit = {},
     /** FIW Stage 1: share the ACTIVE canvas artifact as a real file stream. */
     onShareActiveArtifact: () -> Unit = {},
@@ -572,6 +574,7 @@ fun ChatWorkspace(
                 onRollbackVersion = onRollbackArtifactVersion,
                 onExport = onExportActiveArtifact,
                 onShare = onShareActiveArtifact,
+                onUnsavedEditsChanged = onArtifactEditsDirtyChanged,
                 modifier = Modifier
                     .width(panePolicy.artifactPaneWidthDp.coerceAtLeast(1).dp)
                     .fillMaxHeight()
@@ -601,6 +604,7 @@ fun ChatWorkspace(
                 onRollbackVersion = onRollbackArtifactVersion,
                 onExport = onExportActiveArtifact,
                 onShare = onShareActiveArtifact,
+                onUnsavedEditsChanged = onArtifactEditsDirtyChanged,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)
@@ -1128,6 +1132,23 @@ private fun SessionBrowserSheet(
                 .heightIn(max = 560.dp)
         ) {
             Text(stringResource(R.string.chat_ws_session_browser_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            // PHASE 5 (P5-F2): the browser's CURRENT scope, stated once (shared
+            // + active project, or shared-only when no project is active).
+            val browserScope = LocalSessionBrowserScope.current
+            Text(
+                text = if (browserScope.projectId == null) {
+                    stringResource(R.string.sess_browser_scope_shared_only)
+                } else if (browserScope.projectName != null) {
+                    stringResource(R.string.sess_browser_scope_project, browserScope.projectName!!)
+                } else {
+                    stringResource(R.string.sess_browser_scope_project_unnamed)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .testTag("session_browser_scope_line")
+            )
             Spacer(modifier = Modifier.height(8.dp))
             // FIW Stage 1: the session-package IMPORT entry (SAF pick).
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1259,6 +1280,10 @@ private fun SessionRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // PHASE 5 (P5-F2, Contract V1.2 §4.2 "بيانات الصف"): the scope
+                    // badge and the mode from the REAL enum (ChatMode), spelled
+                    // out as text — never inferred from agentId, never icon-only.
+                    SessionAffiliationLabels(session = session)
                     Text(
                         text = stringResource(
                             R.string.chat_ws_session_stats,

@@ -101,7 +101,13 @@ internal fun SmartArtifactCanvas(
      */
     onExport: () -> Unit = {},
     /** FIW Stage 1: share as a REAL stream (FileProvider content uri). */
-    onShare: () -> Unit = {}
+    onShare: () -> Unit = {},
+    /**
+     * PHASE 5 (Contract V1.2 §8.2 — P5-F4): reports whether the edit buffer
+     * currently differs from the saved content (unsaved edits the user would
+     * lose if the canvas closed). Pure report — the canvas keeps its state.
+     */
+    onUnsavedEditsChanged: (Boolean) -> Unit = {}
 ) {
     val clipboard = LocalClipboardManager.current
     // CLOSURE §8: the editable edit surface (content + save-as-new-version).
@@ -111,6 +117,12 @@ internal fun SmartArtifactCanvas(
     // Load the version history when an artifact opens (once per artifact).
     LaunchedEffect(artifact?.artifactId) {
         if (artifact != null) onLoadVersions()
+    }
+    // PHASE 5 (§8.2): unsaved edits = editing with a buffer that differs from
+    // the saved content. Reported to the owner so a context switch can ask
+    // before discarding; reset whenever the artifact changes or editing ends.
+    LaunchedEffect(editing, editBuffer, content, artifact?.artifactId) {
+        onUnsavedEditsChanged(artifact != null && editing && editBuffer != (content ?: ""))
     }
     Surface(
         tonalElevation = 2.dp,

@@ -63,6 +63,32 @@ interface ConversationSessionRepositoryPort {
             }
         }
 
+    /**
+     * PHASE 5 (P5-F2, Contract V1.2 §4.2 / §7.3): the SESSION BROWSER scope —
+     * the workspace-shared sessions (`projectId == null`) UNION the ACTIVE
+     * project's private sessions. A sibling project's sessions are NEVER
+     * returned; with `activeProjectId = null` only the workspace-shared
+     * sessions are. Unlike [observeSessionsForProject] (which picks ONE of
+     * the two scopes) this is the union the browser requires.
+     *
+     * Default implementation filters [observeSessions] so in-memory test
+     * fakes keep working; the Room implementation delegates to the
+     * SQL-predicate DAO query.
+     */
+    fun observeSessionsInBrowserScope(
+        workspaceId: String,
+        activeProjectId: Long?
+    ): Flow<List<ConversationSession>> =
+        kotlinx.coroutines.flow.flow {
+            observeSessions(workspaceId).collect { sessions ->
+                emit(
+                    sessions.filter { session ->
+                        session.projectId == null || (activeProjectId != null && session.projectId == activeProjectId)
+                    }
+                )
+            }
+        }
+
     /** Live, oldest-first turn list of one session. */
     fun observeTurns(sessionId: ConversationSessionId): Flow<List<com.example.domain.core.session.ConversationTurn>>
 

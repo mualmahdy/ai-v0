@@ -3154,6 +3154,31 @@ class AppLockSettingsViewModelFactory(
  * workspace runtime (the honest gate: another workspace's execution is a
  * not-found, never a leak).
  */
+/**
+ * PHASE 5 (Contract V1.2 §10.1 / §10.6 — P5-F3): builds the project Artifact
+ * Browser's INDEPENDENT ViewModel for ONE (workspaceId, projectId) route
+ * entry. The scope arrives as a route argument and is turned into a typed
+ * [com.example.domain.core.artifact.ProjectArtifactAccess]; the
+ * ArtifactService re-verifies the project's ownership on every request, so a
+ * stale or forged argument can only ever yield "not accessible".
+ */
+class ArtifactsViewModelFactory(
+    private val appContainer: AppContainer,
+    private val workspaceId: String,
+    private val projectId: Long
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(com.example.presentation.viewmodel.ArtifactsViewModel::class.java)) {
+            return com.example.presentation.viewmodel.ArtifactsViewModel(
+                artifactService = appContainer.artifactService,
+                projectRuntimeService = appContainer.projectRuntimeService
+            ) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
+    }
+}
+
 class ExecutionDetailViewModelFactory(
     private val appContainer: AppContainer,
     private val taskId: String
