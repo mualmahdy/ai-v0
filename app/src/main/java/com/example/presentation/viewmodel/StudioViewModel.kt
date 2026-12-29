@@ -751,10 +751,19 @@ class StudioViewModel(
     fun loadArtifactVersions() {
         val service = artifactService ?: return
         val artifact = _state.value.activeArtifact ?: return
+        // PHASE 5 (Contract V1.2 §4.3.2): the version listing is scope-authorized
+        // like reading a version and rolling back — under the scope the
+        // preview was opened in (the artifact's own workspace/project).
+        val workspaceId = workspaceRuntimeService.activeWorkspaceIdOrNull()
+        val projectId = workspaceRuntimeService.activeProjectIdOrNull()
+        val accessorScope = workspaceId?.let { ws ->
+            projectId?.let { ResourceScope.Project(ws, it) } ?: ResourceScope.Workspace(ws)
+        }
         viewModelScope.launch {
-            val versions = runCatching { service.listVersions(artifact.artifactId) }
-                .getOrDefault(emptyList())
-            _state.update { it.copy(artifactVersions = versions) }
+            val versions = runCatching {
+                if (accessorScope == null) null else service.listVersions(accessorScope, artifact.artifactId)
+            }.getOrNull()
+            if (versions != null) _state.update { it.copy(artifactVersions = versions) }
         }
     }
 

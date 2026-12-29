@@ -66,11 +66,27 @@ fun StudioScreen(
     projectsViewModel: com.example.presentation.viewmodel.ProjectsViewModel,
     onNavigate: (String) -> Unit,
     onAutonomyPolicy: (com.example.domain.core.task.AutonomyPolicy) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * PHASE 5 (P5-F3, §4.3.3): an artifact the project browser asked Studio
+     * to open. Composed ONLY when Studio's live context equals the artifact's
+     * owner (the browser checks; the service re-checks on read).
+     */
+    pendingArtifactOpen: com.example.presentation.state.ChatArtifactRef? = null,
+    onPendingArtifactConsumed: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
     val providersState by providersViewModel.state.collectAsState()
     val studioState by studioViewModel.state.collectAsState()
+    // PHASE 5 (P5-F3): consume the browser's open request under the CURRENT
+    // context — StudioViewModel.openArtifact reads under the live scope and
+    // refuses a foreign artifact (never re-bound to the active project).
+    LaunchedEffect(pendingArtifactOpen) {
+        pendingArtifactOpen?.let { ref ->
+            studioViewModel.openArtifact(ref)
+            onPendingArtifactConsumed()
+        }
+    }
     val sessionsState by sessionsViewModel.state.collectAsState()
     val agentsState by agentsViewModel.state.collectAsState()
     val projectsState by projectsViewModel.state.collectAsState()

@@ -106,7 +106,12 @@ import com.example.ui.theme.LocalExtendedColors
 @Composable
 fun ProjectsScreen(
     viewModel: ProjectsViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * PHASE 5 (P5-F3): opens the project-scoped Artifact Browser for ONE
+     * project (the route carries the scope; the service re-verifies it).
+     */
+    onOpenArtifacts: (Project) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -368,7 +373,8 @@ fun ProjectsScreen(
                         },
                         onMove = { moveTarget = project.id },
                         onClone = { viewModel.cloneProject(project.id) },
-                        onSnapshot = { snapshotTarget = project.id }
+                        onSnapshot = { snapshotTarget = project.id },
+                        onArtifacts = { onOpenArtifacts(project) }
                     )
                 }
             }
@@ -692,7 +698,8 @@ private fun ProjectCard(
     onExport: () -> Unit = {},
     onMove: () -> Unit = {},
     onClone: () -> Unit = {},
-    onSnapshot: () -> Unit = {}
+    onSnapshot: () -> Unit = {},
+    onArtifacts: () -> Unit = {}
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Card(
@@ -784,7 +791,8 @@ private fun ProjectCard(
                     onExport = onExport,
                     onMove = onMove,
                     onClone = onClone,
-                    onSnapshot = onSnapshot
+                    onSnapshot = onSnapshot,
+                    onArtifacts = onArtifacts
                 )
             }
         }
@@ -1025,9 +1033,18 @@ private fun ProjectActionsMenu(
     onExport: () -> Unit = {},
     onMove: () -> Unit = {},
     onClone: () -> Unit = {},
-    onSnapshot: () -> Unit = {}
+    onSnapshot: () -> Unit = {},
+    onArtifacts: () -> Unit = {}
 ) {
     DropdownMenu(expanded = menuOpen, onDismissRequest = { setMenuOpen(false) }) {
+        // PHASE 5 (P5-F3): the project's artifacts — the browser is bound to
+        // THIS project (the route carries the scope).
+        DropdownMenuItem(
+            text = { Text(stringResource(com.example.R.string.projects_artifacts)) },
+            leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            onClick = { setMenuOpen(false); onArtifacts() },
+            modifier = Modifier.testTag("btn_open_artifacts")
+        )
         DropdownMenuItem(
             text = { Text(stringResource(com.example.R.string.projects_export)) },
             leadingIcon = { Icon(Icons.Default.IosShare, contentDescription = null, modifier = Modifier.size(18.dp)) },

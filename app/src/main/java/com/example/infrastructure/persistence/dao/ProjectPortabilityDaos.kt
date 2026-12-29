@@ -135,6 +135,31 @@ interface ArtifactDao {
     @Query("UPDATE artifacts SET indexingState = :state, updatedAtEpochMs = :now WHERE id = :id")
     suspend fun updateIndexingState(id: String, state: String, now: Long)
 
+    /**
+     * PHASE 5 (P5-F3, Contract V1.2 §4.3.5): one page of the artifacts OWNED by
+     * exactly (workspaceId, projectId) — both predicates are mandatory (never
+     * nullable). STABLE order (updatedAtEpochMs DESC, id ASC) with a keyset
+     * cursor: the next page starts strictly after (beforeUpdatedAt, afterId).
+     * With a null cursor the whole ordering is returned from the top.
+     */
+    @Query(
+        "SELECT * FROM artifacts WHERE workspaceId = :workspaceId AND projectId = :projectId " +
+            "AND (:beforeUpdatedAt IS NULL OR updatedAtEpochMs < :beforeUpdatedAt " +
+            "     OR (updatedAtEpochMs = :beforeUpdatedAt AND id > :afterId)) " +
+            "ORDER BY updatedAtEpochMs DESC, id ASC LIMIT :limit"
+    )
+    suspend fun forProjectPage(
+        workspaceId: String,
+        projectId: Long,
+        beforeUpdatedAt: Long?,
+        afterId: String?,
+        limit: Int
+    ): List<ArtifactEntity>
+
+    /** PHASE 5 (P5-F3): exactly-owned single load — (workspaceId, projectId) both mandatory. */
+    @Query("SELECT * FROM artifacts WHERE id = :id AND workspaceId = :workspaceId AND projectId = :projectId LIMIT 1")
+    suspend fun byIdForProjectInWorkspace(id: String, workspaceId: String, projectId: Long): ArtifactEntity?
+
     /** Global browser search — respects scope predicates, never bypasses them. */
     @Query(
         "SELECT * FROM artifacts WHERE (:workspaceId IS NULL OR workspaceId = :workspaceId) " +

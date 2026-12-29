@@ -572,6 +572,11 @@ class MainActivity : FragmentActivity() {
                                 // the taskId path argument.
                                 executionDetailViewModelFactory = { taskId ->
                                     com.example.presentation.di.ExecutionDetailViewModelFactory(appContainer, taskId)
+                                },
+                                // PHASE 5 (P5-F3): the project Artifact Browser's
+                                // per-(workspaceId, projectId) VM factory.
+                                artifactsViewModelFactory = { workspaceId, projectId ->
+                                    com.example.presentation.di.ArtifactsViewModelFactory(appContainer, workspaceId, projectId)
                                 }
                             )
                         }

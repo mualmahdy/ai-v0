@@ -2,6 +2,9 @@ package com.example.application.artifacts
 
 import com.example.application.audit.AuditTrailService
 import com.example.domain.core.artifact.ArtifactDescriptor
+import com.example.domain.core.artifact.ArtifactPage
+import com.example.domain.core.artifact.ArtifactPageCursor
+import com.example.domain.core.artifact.ProjectArtifactAccess
 import com.example.domain.core.artifact.ArtifactIndexingState
 import com.example.domain.core.artifact.ArtifactStat
 import com.example.domain.core.artifact.ArtifactType
@@ -393,11 +396,29 @@ class ArtifactService(
         ArtifactVersionInfo(nextVersion, content.size.toLong(), hash, note, createdBy, now, isCurrent = true)
     }
 
-    /** The artifact's append-only version history (oldest first). */
-    suspend fun listVersions(artifactId: String): List<ArtifactVersionInfo> =
-        withContext(Dispatchers.IO) {
-            val current = artifactDao.byId(artifactId)?.currentVersion ?: 1
-            versionDao.forArtifact(artifactId).map {
+    /**
+     * The artifact's append-only version history (oldest first).
+     *
+     * PHASE 5 (Contract V1.2 §4.3.2 — version authorization): the listing
+     * used to take NO accessor scope, so any caller could enumerate an
+     * artifact's versions while reading a version or rolling back required
+     * one. It now resolves the SAME scope check as [readVersion] /
+     * [rollbackToVersion]: a foreign artifact is indistinguishable from
+     * nonexistent (null). The three version operations share one level of
+     * authorization.
+     */
+    suspend fun listVersions(
+        accessorScope: ResourceScope,
+        artifactId: String
+    ): List<ArtifactVersionInfo>? = withContext(Dispatchers.IO) {
+        val artifact = artifactDao.byId(artifactId) ?: return@withContext null
+        val resourceScope = artifactScope(artifact) ?: return@withContext null
+        if (!ScopeRules.canAccess(accessorScope, resourceScope)) {
+            audit(AuditActions.FILE_READ, "ARTIFACT", artifactId, artifact.workspaceId, artifact.projectId, AuditResult.DENIED)
+            return@withContext null
+        }
+        val current = artifact.currentVersion
+        versionDao.forArtifact(artifactId).map {
                 ArtifactVersionInfo(
                     version = it.version,
                     sizeBytes = it.sizeBytes,
@@ -409,6 +430,110 @@ class ArtifactService(
                 )
             }
         }
+
+    // ------------------------------------------------------------------
+    // PHASE 5 (Contract V1.2 §4.3 — P5-F3): the PROJECT ARTIFACT BROWSER API
+    //
+    // Every entry point takes a typed, non-null [ProjectArtifactAccess] and
+    // verifies the project is OWNED by that workspace before touching the
+    // artifact index (fail closed: an unknown or foreign project is
+    // "not accessible", never an empty-but-successful listing that could be
+    // mistaken for one). Listing/reading/rolling back is then bound to rows
+    // owned by EXACTLY that (workspaceId, projectId) — sibling projects,
+    // the parent workspace, other workspaces and Application-scoped rows are
+    // all indistinguishable from nonexistent from here.
+    // ------------------------------------------------------------------
+
+    /** Default page size of the project browser listing. */
+    private val projectBrowsePageSize: Int = 50
+
+    /** True when [access] names a project OWNED by its workspace (fail closed). */
+    private suspend fun ownsProject(access: ProjectArtifactAccess): Boolean =
+        database.projectDao().getProjectByIdForWorkspace(access.projectId, access.workspaceId) != null
+
+    /**
+     * One page of the project's artifacts (§4.3.5): loaded on demand, STABLE
+     * order, [nextCursor] non-null exactly when more rows exist. Null when
+     * the project is not owned by the access's workspace.
+     */
+    suspend fun browseProjectArtifacts(
+        access: ProjectArtifactAccess,
+        cursor: ArtifactPageCursor? = null,
+        limit: Int = projectBrowsePageSize
+    ): ArtifactPage? = withContext(Dispatchers.IO) {
+        if (!ownsProject(access)) return@withContext null
+        val rows = artifactDao.forProjectPage(
+            workspaceId = access.workspaceId,
+            projectId = access.projectId,
+            beforeUpdatedAt = cursor?.updatedAtEpochMs,
+            afterId = cursor?.id,
+            limit = limit + 1
+        )
+        val hasMore = rows.size > limit
+        val page = if (hasMore) rows.take(limit) else rows
+        val next = if (hasMore) page.lastOrNull()?.let { ArtifactPageCursor(it.updatedAtEpochMs, it.id) } else null
+        ArtifactPage(items = page.map { it.toDescriptor() }, nextCursor = next)
+    }
+
+    /** The browser's descriptor: only a row owned by EXACTLY the access scope. */
+    suspend fun projectArtifactDescriptor(
+        access: ProjectArtifactAccess,
+        artifactId: String
+    ): ArtifactDescriptor? = withContext(Dispatchers.IO) {
+        if (!ownsProject(access)) return@withContext null
+        artifactDao.byIdForProjectInWorkspace(artifactId, access.workspaceId, access.projectId)?.toDescriptor()
+    }
+
+    /** True when the artifact's BODY is readable (§4.3.6: a missing body is a state, not a deletion). */
+    suspend fun projectArtifactBodyAvailable(
+        access: ProjectArtifactAccess,
+        artifactId: String
+    ): Boolean? = withContext(Dispatchers.IO) {
+        if (!ownsProject(access)) return@withContext null
+        val row = artifactDao.byIdForProjectInWorkspace(artifactId, access.workspaceId, access.projectId)
+            ?: return@withContext null
+        val root = fileStore.projectRoot(access.projectId)
+        runCatching { fileStore.stat(root, row.storageUri).exists }.getOrDefault(false)
+    }
+
+    /** The browser's current-content read (scope-authorized through the typed access). */
+    suspend fun readProjectArtifactContent(
+        access: ProjectArtifactAccess,
+        artifactId: String
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        if (projectArtifactDescriptor(access, artifactId) == null) return@withContext null
+        readContent(access.resourceScope, artifactId)
+    }
+
+    /** The browser's version listing (§4.3.2 — same authorization as read/rollback). */
+    suspend fun listProjectArtifactVersions(
+        access: ProjectArtifactAccess,
+        artifactId: String
+    ): List<ArtifactVersionInfo>? = withContext(Dispatchers.IO) {
+        if (projectArtifactDescriptor(access, artifactId) == null) return@withContext null
+        listVersions(access.resourceScope, artifactId)
+    }
+
+    /** The browser's single-version read. */
+    suspend fun readProjectArtifactVersion(
+        access: ProjectArtifactAccess,
+        artifactId: String,
+        version: Int
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        if (projectArtifactDescriptor(access, artifactId) == null) return@withContext null
+        readVersion(access.resourceScope, artifactId, version)
+    }
+
+    /** The browser's rollback — append-only, inside the owning scope only. */
+    suspend fun rollbackProjectArtifactVersion(
+        access: ProjectArtifactAccess,
+        artifactId: String,
+        targetVersion: Int,
+        createdBy: String? = null
+    ): ArtifactVersionInfo? = withContext(Dispatchers.IO) {
+        if (projectArtifactDescriptor(access, artifactId) == null) return@withContext null
+        rollbackToVersion(access.resourceScope, artifactId, targetVersion, createdBy)
+    }
 
     /** Reads ONE version's payload (scope-authorized, containment-checked). */
     suspend fun readVersion(
