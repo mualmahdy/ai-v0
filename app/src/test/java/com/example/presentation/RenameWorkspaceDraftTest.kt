@@ -1,7 +1,7 @@
 package com.example.presentation
 
-import com.example.presentation.ui.components.RenameWorkspaceDraft
-import com.example.presentation.ui.components.RenameWorkspaceDraft.Problem
+import com.example.presentation.state.RenameWorkspaceDraft
+import com.example.presentation.state.RenameWorkspaceDraft.Problem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

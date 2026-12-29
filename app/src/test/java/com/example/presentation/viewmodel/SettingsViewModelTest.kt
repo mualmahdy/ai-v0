@@ -224,6 +224,46 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `rename draft - opening seeds the current name, typing is kept and bounded, a rejection keeps it, success clears it`() {
+        val vm = newVm()
+        val ws = vm.activeWorkspace.value!!
+        vm.startRename(ws.id)
+        assertEquals(ws.id, vm.state.value.renamingWorkspaceId)
+        assertEquals("the draft starts from the CURRENT name", ws.name, vm.state.value.renameDraft)
+
+        vm.updateRenameDraft("اسم")
+        assertEquals("اسم", vm.state.value.renameDraft)
+        vm.updateRenameDraft("x".repeat(500))
+        assertEquals("the typing cap bounds the draft", 200, vm.state.value.renameDraft!!.length)
+
+        vm.renameWorkspace(ws.id, "   ") // rejected → the draft is kept for the user to fix
+        assertEquals("set_vm_rename_blank", vm.state.value.renameRejection)
+        assertNotNull(vm.state.value.renameDraft)
+        vm.updateRenameDraft("   اسم مقبول   ") // typing clears the rejection
+        assertNull(vm.state.value.renameRejection)
+
+        vm.renameWorkspace(ws.id, vm.state.value.renameDraft!!)
+        awaitUntilState(vm) { it.renameSuccess != null }
+        assertNull("a completed rename closes the dialog and its draft", vm.state.value.renamingWorkspaceId)
+        assertNull(vm.state.value.renameDraft)
+        assertEquals("اسم مقبول", vm.allWorkspaces.value.single().name)
+    }
+
+    @Test
+    fun `rename draft - closing the dialog drops it and typing outside a rename is ignored`() {
+        val vm = newVm()
+        vm.updateRenameDraft("متسرع")
+        assertNull(vm.state.value.renameDraft)
+        val ws = vm.activeWorkspace.value!!
+        vm.startRename(ws.id)
+        vm.updateRenameDraft("y")
+        assertEquals("y", vm.state.value.renameDraft)
+        vm.startRename(null)
+        assertNull(vm.state.value.renamingWorkspaceId)
+        assertNull(vm.state.value.renameDraft)
+    }
+
+    @Test
     fun `switch - a live execution in the CURRENT workspace holds the switch for an explicit decision`() {
         val current = service.activeWorkspace.value!!.id
         val target = runBlocking { service.createWorkspace("هدف", "") }

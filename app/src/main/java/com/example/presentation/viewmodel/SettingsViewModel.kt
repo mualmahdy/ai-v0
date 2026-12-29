@@ -50,7 +50,9 @@ import kotlinx.coroutines.launch
  *  - Workspace rename (§4.4.C): validated (non-blank, bounded length),
  *    routed through [WorkspaceRuntimeService.renameWorkspace]; the name
  *    lands in the switcher and the top bar through the authoritative flows;
- *    identity and content never change; no DataStore key is involved.
+ *    identity and content never change; no DataStore key is involved. The
+ *    typed draft is OWNED here (§8 — rename-dialog input is unsaved work):
+ *    the dialog is stateless, so the draft survives an Activity recreation.
  *
  * Deliberately NOT moved (documented deferral, next ADR-6 slices):
  *  - setNetworkPolicy — the SESSION network policy is an execution-time
@@ -108,6 +110,12 @@ class SettingsViewModel(
         val pendingWorkspaceSwitch: PendingWorkspaceSwitch? = null,
         /** PHASE 5 (P5-F4): the workspace whose rename dialog is open (null = closed). */
         val renamingWorkspaceId: String? = null,
+        /**
+         * PHASE 5 (P5-F4, §8): the rename draft — the user's typed input, owned
+         * here so it survives an Activity recreation and the dialog's own
+         * popup lifetime (never dropped silently). Null while no rename is open.
+         */
+        val renameDraft: String? = null,
         /** PHASE 5 (P5-F4): honest rejection of a rename attempt (durable key). */
         val renameRejection: String? = null,
         /** PHASE 5 (P5-F4): the last rename that succeeded (dismissed by the screen). */
@@ -208,17 +216,41 @@ class SettingsViewModel(
     /** The longest workspace name the rename accepts (guard, not a product rule). */
     private val maxWorkspaceNameLength: Int = 80
 
-    /** Opens the rename dialog for [workspaceId] (the screen keeps the draft). */
+    /**
+     * Opens (workspaceId != null) or closes (null) the rename dialog. Opening
+     * seeds the draft with the workspace's CURRENT name from the authoritative
+     * registry; the dialog itself is stateless and edits the draft through
+     * [updateRenameDraft].
+     */
     fun startRename(workspaceId: String?) {
-        _state.update { it.copy(renamingWorkspaceId = workspaceId, renameRejection = null) }
+        if (workspaceId == null) {
+            _state.update { it.copy(renamingWorkspaceId = null, renameDraft = null, renameRejection = null) }
+            return
+        }
+        val currentName = allWorkspaces.value.firstOrNull { it.id == workspaceId }?.name ?: ""
+        _state.update { it.copy(renamingWorkspaceId = workspaceId, renameDraft = currentName, renameRejection = null) }
+    }
+
+    /**
+     * Records the typed draft (bounded by the dialog's input cap; typing
+     * clears a previous rejection). Ignored while no rename is open.
+     */
+    fun updateRenameDraft(value: String) {
+        if (_state.value.renamingWorkspaceId == null) return
+        _state.update {
+            it.copy(
+                renameDraft = value.take(com.example.presentation.state.RenameWorkspaceDraft.INPUT_CAP),
+                renameRejection = null
+            )
+        }
     }
 
     /**
      * Renames a workspace through the authoritative service. The name is
      * validated (trimmed, non-blank, bounded); a rejection is reported as a
-     * durable key the screen resolves. Identity (the id) and content are
-     * untouched; the new name reaches the switcher and the top bar through
-     * the service's own flows.
+     * durable key the screen resolves and the DRAFT IS KEPT for the user to
+     * fix. Identity (the id) and content are untouched; the new name reaches
+     * the switcher and the top bar through the service's own flows.
      */
     fun renameWorkspace(workspaceId: String, newName: String) {
         val trimmed = newName.trim()
@@ -234,7 +266,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val ok = runCatching { workspaceRuntimeService.renameWorkspace(workspaceId, trimmed) }.getOrElse { false }
             if (ok) {
-                _state.update { it.copy(renamingWorkspaceId = null, renameRejection = null, renameSuccess = trimmed) }
+                _state.update { it.copy(renamingWorkspaceId = null, renameDraft = null, renameRejection = null, renameSuccess = trimmed) }
             } else {
                 _state.update { it.copy(renameRejection = "set_vm_rename_failed") }
             }

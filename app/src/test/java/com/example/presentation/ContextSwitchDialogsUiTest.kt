@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.presentation.state.UnsavedWork
 import com.example.presentation.ui.components.ProjectSwitchConfirmDialog
-import com.example.presentation.ui.components.RenameWorkspaceDraft
+import com.example.presentation.state.RenameWorkspaceDraft
 import com.example.presentation.ui.components.RenameWorkspaceField
 import com.example.presentation.ui.components.WorkspaceSwitchConfirmDialog
 import com.example.presentation.ui.components.WorkspaceSwitcherOptionLabel

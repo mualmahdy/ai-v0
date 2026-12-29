@@ -16,10 +16,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.presentation.state.RenameWorkspaceDraft
 import com.example.presentation.state.UnsavedWork
 import com.example.presentation.viewmodel.ProjectsViewModel
 import com.example.presentation.viewmodel.SettingsViewModel
@@ -153,29 +150,6 @@ private fun UnsavedWorkLines(work: UnsavedWork) {
 }
 
 /**
- * PHASE 5 (Contract V1.2 §4.4.C — P5-F4): the rename draft's validation. Pure,
- * so the dialog's rules are pinned without a composition: a name is accepted
- * when trimmed-non-blank, within [MAX_NAME_LENGTH], and different from the
- * current one; the dialog's own input cap ([INPUT_CAP]) only bounds typing.
- */
-object RenameWorkspaceDraft {
-    const val MAX_NAME_LENGTH: Int = 80
-    const val INPUT_CAP: Int = 200
-
-    enum class Problem { BLANK, TOO_LONG, REJECTED }
-
-    fun problemOf(draft: String, rejected: Boolean): Problem? = when {
-        draft.isBlank() -> Problem.BLANK
-        draft.trim().length > MAX_NAME_LENGTH -> Problem.TOO_LONG
-        rejected -> Problem.REJECTED
-        else -> null
-    }
-
-    fun canSave(draft: String, initialName: String, problem: Problem?): Boolean =
-        problem == null && draft.trim() != initialName
-}
-
-/**
  * PHASE 5 (§4.4.C — P5-F4): the rename field with its inline reason. Kept
  * popup-free on purpose: Compose text fields inside Popup-based containers
  * (AlertDialog/Dialog) never settle under Robolectric (upstream
@@ -212,25 +186,27 @@ fun RenameWorkspaceField(
 }
 
 /**
- * PHASE 5 (Contract V1.2 §4.4.C — P5-F4): the Workspace rename dialog. The
- * draft survives rotation (rememberSaveable); a rejection is shown inline
- * with its reason; nothing is submitted before the user confirms.
+ * PHASE 5 (Contract V1.2 §4.4.C / §8 — P5-F4): the Workspace rename dialog —
+ * STATELESS. The draft is owned by SettingsViewModel (it survives an Activity
+ * recreation and the dialog's own popup lifetime); a rejection is shown
+ * inline with its reason; nothing is submitted before the user confirms.
  */
 @Composable
 fun RenameWorkspaceDialog(
     initialName: String,
+    draft: String,
     rejectionKey: String?,
+    onDraftChange: (String) -> Unit,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var draft by rememberSaveable { mutableStateOf(initialName) }
     val problem = RenameWorkspaceDraft.problemOf(draft, rejected = rejectionKey != null)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ws_rename_title)) },
         text = {
             Column {
-                RenameWorkspaceField(draft = draft, onDraftChange = { draft = it }, problem = problem)
+                RenameWorkspaceField(draft = draft, onDraftChange = onDraftChange, problem = problem)
             }
         },
         confirmButton = {

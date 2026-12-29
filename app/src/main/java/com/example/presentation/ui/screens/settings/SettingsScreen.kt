@@ -963,14 +963,17 @@ fun SettingsScreen(
         }
     }
 
-    // PHASE 5 (P5-F4 §4.4.C): the rename dialog — the draft lives in the dialog
-    // (rotation-safe); a rejection stays inline with its reason.
+    // PHASE 5 (P5-F4 §4.4.C): the rename dialog — STATELESS; the draft lives in
+    // SettingsViewModel (survives recreation and the dialog's own lifetime);
+    // a rejection stays inline with its reason and the draft is kept.
     val renameTargetId = settingsState.renamingWorkspaceId
     val renameTargetName = allWorkspaces.firstOrNull { it.id == renameTargetId }?.name
     if (renameTargetId != null && renameTargetName != null) {
         com.example.presentation.ui.components.RenameWorkspaceDialog(
             initialName = renameTargetName,
+            draft = settingsState.renameDraft ?: renameTargetName,
             rejectionKey = settingsState.renameRejection,
+            onDraftChange = settingsViewModel::updateRenameDraft,
             onConfirm = { settingsViewModel.renameWorkspace(renameTargetId, it) },
             onDismiss = { settingsViewModel.startRename(null) }
         )
