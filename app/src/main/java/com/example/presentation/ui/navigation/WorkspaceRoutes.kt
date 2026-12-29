@@ -25,6 +25,21 @@ object WorkspaceRoutes {
     const val MORE = "more"
 
     const val PROVIDERS = "providers"
+
+    /**
+     * PHASE 6 (§7.2 — the Budget→Providers direction): the providers surface
+     * gains an OPTIONAL focus argument — the resource whose card the Budget
+     * Providers section pointed at ("فتح المورد"). The screen scrolls to and
+     * highlights that resource; a missing identity stays a real miss (the
+     * honest "not found" state), never auto-created. Optional with a
+     * default, so plain `navigate("providers")` keeps matching.
+     */
+    const val PROVIDERS_PATTERN = "$PROVIDERS?focusResourceId={focusResourceId}"
+
+    /** Builds the providers route with an optional focus resource. */
+    fun providers(focusResourceId: String? = null): String =
+        if (focusResourceId == null) PROVIDERS
+        else "$PROVIDERS?focusResourceId=$focusResourceId"
     const val TASKS = "tasks"
     const val DECISION = "decision"
     const val RADAR = "radar"
@@ -36,8 +51,52 @@ object WorkspaceRoutes {
      * STAGE 7 — the accounting budget surface: period balances, the
      * append-only ledger, holds, and per-provider calculated cost (the
      * Stage-1..6 budget intelligence system's first UI consumer).
+     *
+     * PHASE 6 (§7 — P6-LINK): the SAME route gains OPTIONAL typed deep-link
+     * arguments (all nullable with defaults — plain `navigate("budget")`
+     * keeps matching, so no existing caller or back-stack behavior changes).
+     * The arguments are a NAVIGATION HANDOFF between the Budget and
+     * Providers/Studio surfaces (typed builder + single parse point), never
+     * an authorization: every read re-verifies its live scope.
      */
     const val BUDGET = "budget"
+
+    /** The Budget section the deep link opens (the tab to select). */
+    enum class BudgetTab { OVERVIEW, PROVIDERS, POLICY, PRICING, LEDGER }
+
+    /**
+     * The full route pattern with the OPTIONAL deep-link arguments: the
+     * section tab, and the typed identity filter for the Providers & Models
+     * section (stable ids, never display names).
+     */
+    const val BUDGET_PATTERN =
+        "$BUDGET?tab={tab}&providerId={providerId}&serviceId={serviceId}" +
+            "&resourceId={resourceId}&modelId={modelId}"
+
+    /**
+     * Builds the concrete budget route. With NO arguments this is plain
+     * [BUDGET] — the exact string every existing caller navigates with.
+     */
+    fun budget(
+        tab: BudgetTab? = null,
+        providerId: String? = null,
+        serviceId: String? = null,
+        resourceId: String? = null,
+        modelId: String? = null
+    ): String {
+        val args = buildMap {
+            // The tab travels LOWERCASE in the route string (the
+            // conventional query form — `budget?tab=providers`); the single
+            // parse point (MainAppScreen) matches case-insensitively.
+            tab?.let { put("tab", it.name.lowercase()) }
+            providerId?.let { put("providerId", it) }
+            serviceId?.let { put("serviceId", it) }
+            resourceId?.let { put("resourceId", it) }
+            modelId?.let { put("modelId", it) }
+        }
+        if (args.isEmpty()) return BUDGET
+        return BUDGET + "?" + args.entries.joinToString("&") { "${it.key}=${it.value}" }
+    }
 
     /** CLOSURE §11 — System Health (repair / recovery surface). */
     const val HEALTH = "health"
