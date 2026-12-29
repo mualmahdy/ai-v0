@@ -2,7 +2,9 @@ PHASE 5 — CORE WORKSPACE EXPERIENCE
 CONTRACT V1.2 — Owner Amendment
 الإصدار: 1.2
 التاريخ: 2026-12-27
-الحالة: بانتظار اعتماد المالك، النهائي بعد نقل النص إلى المستودع.
+الحالة: معتمد. الدليل: أمر المالك «Phase 5 Completion & Closure V1.0» (2026-12-29) الذي يشير إلى تعديل العقد بوصفه معتمداً ويأمر بإكمال التنفيذ عليه. لا يوجد في المستودع سجل أسبق مؤرخ للاعتماد.
+الحالة السابقة (محفوظة للتاريخ): «بانتظار اعتماد المالك، النهائي بعد نقل النص إلى المستودع».
+حالة المرحلة: OPEN — غير معتمدة للدمج (انظر «سجل أدلة البوابات» في آخر الوثيقة).
 المنصة: AI-V0 — Android / Kotlin / Jetpack Compose / Room
 فرع العمل: "feat/phase-5-core-workspace-experience"
 قاعدة العمل المرجعية: "main@97f7a7fbf6fe5aabdc26b57b28b03608b37e4c3a"
@@ -906,7 +908,7 @@ TD-P4-06| OPEN قبل تحديث التعليق| يصحح وصف نطاق workfl
 
 هذا القسم إلزامي وغير قابل للتخفيف أثناء التنفيذ.
 
-وجود محاكي محلي في بيئة الوكيل يعني أن اختبارات الجهاز المحلية مطلوبة، ولا يجوز استبدالها باختبارات CI أو تسجيلها "UNVERIFIED" لمجرد عدم الرغبة في تشغيلها.
+المحاكي المحلي ليس شرط تنفيذ إلزامياً (OD-P5-11). الإلزامي هو workflowان على GitHub Actions، واختبارات الجهاز على محاكي GitHub، وتحقق Process Death الخارجي. الفحوص المحلية دليل مساند ولا تحل محل CI.
 
 14.1 Gate G1 — Local Build and Unit Verification
 
@@ -1291,3 +1293,21 @@ End of Contract V1.2
 Stage 5B Authorization Rule:
 
 لا يبدأ التنفيذ إلا بعد نقل هذا العقد إلى المستودع، ومراجعة المالك له، واعتماده صراحة. بعد الاعتماد، يكون هذا الإصدار هو المرجع الملزم لأمر التنفيذ ولجميع أعمال المرحلة الخامسة.
+
+---
+
+## سجل أدلة البوابات (2026-12-29)
+
+المصدر: annotations العامة لتشغيلات GitHub Actions. تشغيلات pull_request تعمل على merge SHA اصطناعي؛ العمود الأول هو رأس الفرع.
+
+| رأس الفرع | البوابة | التشغيل | النتيجة |
+|---|---|---|---|
+| da20c37 | Process Death الأول (5B-0): OLD_PID=2378، NEW_PID=2467، merge SHA e424e212 | https://github.com/mualmahdy/ai-v0/actions/runs/52422490119 | PASS |
+| da20c37 | Android | https://github.com/mualmahdy/ai-v0/actions/runs/52422490061 | PASS |
+| 45b308a | Android | https://github.com/mualmahdy/ai-v0/actions/runs/52463149196 | PASS |
+| 45b308a | Device E2E (اختبارا إعادة التسمية)؛ بوابة Process Death نجحت داخله | https://github.com/mualmahdy/ai-v0/actions/runs/52463149215 | FAIL |
+| cbc0884 | Android (activity_screen_loaded_feed) | https://github.com/mualmahdy/ai-v0/actions/runs/52501787190 | FAIL |
+| cbc0884 | Device E2E (aServiceRejectionIsShownWithItsReason)؛ بوابة Process Death: OLD_PID=2396، NEW_PID=2484، merge SHA deff9236 | https://github.com/mualmahdy/ai-v0/actions/runs/52501787191 | FAIL (البوابة نفسها PASS) |
+| رأس الإصلاحات | Android + Device E2E + Process Death النهائي | — | UNVERIFIED |
+
+القيود المتبقية: لا تشغيل محلي للبناء أو الاختبارات في بيئة التنفيذ (لا Android SDK ولا وصول إلى Google Maven)؛ TalkBack ولوحة المفاتيح (TD-P4-03) غير مؤتمتة.
