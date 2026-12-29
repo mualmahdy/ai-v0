@@ -56,6 +56,18 @@ class ConversationSessionService(
     ): Flow<List<ConversationSession>> =
         repository.observeSessionsForProject(workspaceId, projectId)
 
+    /**
+     * PHASE 5 (P5-F2, Contract V1.2 §4.2): the SESSION BROWSER list — the
+     * workspace-shared sessions UNION the ACTIVE project's private sessions
+     * (sibling projects and other workspaces are excluded by the query).
+     * `activeProjectId = null` ⇒ the workspace-shared sessions only.
+     */
+    fun observeSessionsInBrowserScope(
+        workspaceId: String,
+        activeProjectId: Long?
+    ): Flow<List<ConversationSession>> =
+        repository.observeSessionsInBrowserScope(workspaceId, activeProjectId)
+
     /** Live turn stream of one session. */
     fun observeTurns(sessionId: ConversationSessionId): Flow<List<ConversationTurn>> =
         repository.observeTurns(sessionId)

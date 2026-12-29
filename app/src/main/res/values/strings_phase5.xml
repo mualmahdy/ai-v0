@@ -23,7 +23,16 @@
     <string name="projects_trashed_on">نُقل إلى المهملات في %1$s</string>
     <string name="projects_section_state_expanded">مفتوح</string>
     <string name="projects_section_state_collapsed">مغلق</string>
-    <string name="projects_section_count">(%1$d)</string>
+    <string name="projects_section_count">%1$d</string>
+    <!-- P5-F2 — Session affiliation & filters (§4.2) -->
+    <string name="sess_scope_shared">مشتركة في مساحة العمل</string>
+    <string name="sess_scope_project">خاصة بمشروع: %1$s</string>
+    <string name="sess_scope_project_unnamed">خاصة بمشروع</string>
+    <string name="sess_mode_quick_chat">محادثة سريعة</string>
+    <string name="sess_mode_agent">وكيل</string>
+    <string name="sess_browser_scope_project">الجلسات المشتركة في المساحة + جلسات المشروع: %1$s</string>
+    <string name="sess_browser_scope_project_unnamed">الجلسات المشتركة في المساحة + جلسات المشروع النشط</string>
+    <string name="sess_browser_scope_shared_only">الجلسات المشتركة في مساحة العمل فقط (لا يوجد مشروع نشط)</string>
     <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
     <string name="proj_vm_restored">استُعيد المشروع %1$s إلى الحالة النشطة (لم يصبح المشروع النشط الحالي).</string>
     <string name="proj_vm_project_restore_failed">تعذّرت استعادة المشروع.</string>

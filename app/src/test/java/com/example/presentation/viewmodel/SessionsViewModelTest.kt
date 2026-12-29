@@ -109,15 +109,18 @@ class SessionsViewModelTest {
     }
 
     @Test
-    fun `GAP-14 - a project-bound workspace sees ONLY that project's private sessions`() {
+    fun `GAP-14 + PHASE 5 F2 - a project-bound workspace sees its OWN sessions UNION the shared ones, never a sibling's`() {
         repository.seed(session("s_p7", "ws_a", projectId = 7L))
         repository.seed(session("s_p9", "ws_a", projectId = 9L))
         repository.seed(session("s_shared", "ws_a", projectId = null))
 
         activateWorkspace("ws_a", projectId = 7L)
 
-        val ids = viewModel.state.value.sessions.map { it.id.value }
-        assertEquals("Sibling projects' sessions are invisible", listOf("s_p7"), ids)
+        val ids = viewModel.state.value.sessions.map { it.id.value }.toSet()
+        // Contract V1.2 §4.2/§7.3: the browser scope is the UNION (shared + the
+        // active project's private sessions). The pre-F2 behavior ("ONLY that
+        // project's private sessions") is the gap the contract names.
+        assertEquals("Sibling projects' sessions are invisible", setOf("s_p7", "s_shared"), ids)
     }
 
     @Test
@@ -153,10 +156,12 @@ class SessionsViewModelTest {
         repository.seed(session("s_p8", "ws_a", projectId = 8L))
 
         activateWorkspace("ws_a", projectId = 7L)
-        assertEquals(listOf("s_p7"), viewModel.state.value.sessions.map { it.id.value })
+        assertEquals(setOf("s_p7"), viewModel.state.value.sessions.map { it.id.value }.toSet())
 
         activateWorkspace("ws_a", projectId = 8L)
-        assertEquals(listOf("s_p8"), viewModel.state.value.sessions.map { it.id.value })
+        // collectLatest: the previous project's session is gone the moment the
+        // scope moves (PHASE 5 F2: the union re-shapes per project).
+        assertEquals(setOf("s_p8"), viewModel.state.value.sessions.map { it.id.value }.toSet())
     }
 
     // ------------------------------------------------------------------

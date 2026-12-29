@@ -52,6 +52,15 @@ class RoomConversationSessionRepository(
         }
     }
 
+    /** PHASE 5 (P5-F2): the browser-scope union — SQL predicate in [ConversationSessionDao.forWorkspaceAndActiveProject]. */
+    override fun observeSessionsInBrowserScope(
+        workspaceId: String,
+        activeProjectId: Long?
+    ): Flow<List<ConversationSession>> =
+        sessionDao.forWorkspaceAndActiveProject(workspaceId, activeProjectId).map { rows ->
+            rows.map { it.toDomain() }
+        }
+
     override fun observeTurns(sessionId: ConversationSessionId): Flow<List<ConversationTurn>> {
         return turnDao.forSession(sessionId.value).map { rows ->
             rows.map { it.toDomain() }

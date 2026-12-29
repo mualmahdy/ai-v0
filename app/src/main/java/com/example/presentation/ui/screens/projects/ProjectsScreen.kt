@@ -829,7 +829,7 @@ private fun LifecycleSectionHeader(
         )
         if (count > 0) {
             Text(
-                text = stringResource(com.example.R.string.projects_section_count, count),
+                text = "(${stringResource(com.example.R.string.projects_section_count, count)})",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

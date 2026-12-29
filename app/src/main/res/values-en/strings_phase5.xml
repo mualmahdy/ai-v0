@@ -23,7 +23,16 @@
     <string name="projects_trashed_on">Moved to trash on %1$s</string>
     <string name="projects_section_state_expanded">Expanded</string>
     <string name="projects_section_state_collapsed">Collapsed</string>
-    <string name="projects_section_count">(%1$d)</string>
+    <string name="projects_section_count">%1$d</string>
+    <!-- P5-F2 — Session affiliation & filters (§4.2) -->
+    <string name="sess_scope_shared">Shared in workspace</string>
+    <string name="sess_scope_project">Project: %1$s</string>
+    <string name="sess_scope_project_unnamed">Project session</string>
+    <string name="sess_mode_quick_chat">Quick chat</string>
+    <string name="sess_mode_agent">Agent</string>
+    <string name="sess_browser_scope_project">Workspace-shared sessions + project sessions: %1$s</string>
+    <string name="sess_browser_scope_project_unnamed">Workspace-shared sessions + the active project\'s sessions</string>
+    <string name="sess_browser_scope_shared_only">Workspace-shared sessions only (no active project)</string>
     <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
     <string name="proj_vm_restored">Project %1$s was restored to Active (it was not made the current project).</string>
     <string name="proj_vm_project_restore_failed">The project could not be restored.</string>

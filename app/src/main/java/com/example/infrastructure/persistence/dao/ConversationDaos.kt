@@ -42,6 +42,29 @@ interface ConversationSessionDao {
     )
     suspend fun forWorkspaceAndProjectOnce(workspaceId: String, projectId: Long?): List<ConversationSessionEntity>
 
+    /**
+     * PHASE 5 (P5-F2, Contract V1.2 §4.2 / §7.3): the SESSION BROWSER scope —
+     * "workspaceId = :workspaceId AND (projectId IS NULL OR projectId = :activeProjectId)".
+     * Workspace-shared sessions UNION the active project's private sessions;
+     * a sibling project's sessions are NEVER returned (SQL predicate). With
+     * `activeProjectId = NULL` the second disjunct is never true, so the
+     * result is exactly the workspace-shared sessions (§4.2 "no active
+     * project" rule) — one query, no null-widening. Query-only.
+     */
+    @Query(
+        "SELECT * FROM chat_sessions WHERE workspaceId = :workspaceId " +
+                "AND (projectId IS NULL OR projectId = :activeProjectId) " +
+                "ORDER BY lastActiveAtEpochMs DESC"
+    )
+    fun forWorkspaceAndActiveProject(workspaceId: String, activeProjectId: Long?): Flow<List<ConversationSessionEntity>>
+
+    @Query(
+        "SELECT * FROM chat_sessions WHERE workspaceId = :workspaceId " +
+                "AND (projectId IS NULL OR projectId = :activeProjectId) " +
+                "ORDER BY lastActiveAtEpochMs DESC"
+    )
+    suspend fun forWorkspaceAndActiveProjectOnce(workspaceId: String, activeProjectId: Long?): List<ConversationSessionEntity>
+
     @Query("SELECT * FROM chat_sessions WHERE sessionId = :id LIMIT 1")
     suspend fun byId(id: String): ConversationSessionEntity?
 

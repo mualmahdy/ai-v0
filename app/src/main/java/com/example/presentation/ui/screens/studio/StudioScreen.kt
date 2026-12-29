@@ -208,254 +208,263 @@ fun StudioScreen(
         }
     }
 
-    ChatWorkspace(
-        state = studioState,
-        shellAutonomyPolicy = state.autonomyPolicy,
-        projectName = projectsState.currentProject?.name,
-        activeSessionTitle = sessionsState.sessions
-            .firstOrNull { it.id.value == studioState.activeSessionId }?.title,
-        // FRONTIER SEARCH: the pure filter (title/agent/model, case-insensitive)
-        // runs ONCE here — pane and sheet render the same filtered truth.
-        sessions = com.example.presentation.state.SessionTranscriptExporter.filterSessions(
-            sessionsState.sessions,
-            sessionsState.searchQuery
-        ),
-        llmResources = providersState.materializedResources,
-        // D-FIW-10 (continuation round 2): the model picker's per-resource
-        // honest economics cards (the providers feature VM's projection).
-        modelEconomicsCards = providersViewModel.modelEconomicsCards.collectAsState().value,
-        agents = agentsState.availableAgents,
-        activeAgent = agentsState.activeAgent,
-        isSessionBrowserOpen = sessionsState.isSessionBrowserOpen,
-        sessionSearchQuery = sessionsState.searchQuery,
-        onSessionSearchQueryChange = sessionsViewModel::setSearchQuery,
-        onRenameSession = { sessionId, title ->
-            sessionsViewModel.renameSession(sessionId, title)
-        },
-        onExportSession = { sessionId ->
-            // FIW Stage 1 — UNIFIED EXPORT: the pick-format dialog → the ONE
-            // export service → SAF save-to-device (CreateDocument) with the
-            // platform share sheet as the secondary route. The previous
-            // Markdown-only ACTION_SEND path bypassed the canonical service
-            // (the audit's "two implementations" finding).
-            sessionExportFormatTarget = sessionId
-        },
-        capabilityState = capabilityState,
-        widthClass = widthClass,
-        onNavigate = onNavigate,
-        onPromptInput = studioViewModel::updatePromptInput,
-        onConsumePromptPrefill = studioViewModel::consumePromptPrefill,
-        onSend = {
-            // §5 (Task 2) + FUNCTIONAL CLOSURE (§14): the send consumes the
-            // attachment drafts only when the ViewModel really ACCEPTED it; a
-            // send aborted at the grounding stage hands the drafts BACK (the
-            // user's picks are never silently lost).
-            val accepted = studioViewModel.executePrompt(
-                agent = agentsState.activeAgent,
-                attachments = capabilityState.attachmentDrafts,
-                onSendAborted = { drafts ->
-                    chatCapabilitiesViewModel.restoreAttachmentDrafts(drafts)
+    // PHASE 5 (P5-F2): the session browser's current scope for the rows'
+    // scope badges (sheet and pane) — read from SessionsViewModel state.
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalSessionBrowserScope provides SessionBrowserScope(
+            projectId = sessionsState.activeProjectId,
+            projectName = sessionsState.activeProjectName
+        )
+    ) {
+        ChatWorkspace(
+            state = studioState,
+            shellAutonomyPolicy = state.autonomyPolicy,
+            projectName = projectsState.currentProject?.name,
+            activeSessionTitle = sessionsState.sessions
+                .firstOrNull { it.id.value == studioState.activeSessionId }?.title,
+            // FRONTIER SEARCH: the pure filter (title/agent/model, case-insensitive)
+            // runs ONCE here — pane and sheet render the same filtered truth.
+            sessions = com.example.presentation.state.SessionTranscriptExporter.filterSessions(
+                sessionsState.sessions,
+                sessionsState.searchQuery
+            ),
+            llmResources = providersState.materializedResources,
+            // D-FIW-10 (continuation round 2): the model picker's per-resource
+            // honest economics cards (the providers feature VM's projection).
+            modelEconomicsCards = providersViewModel.modelEconomicsCards.collectAsState().value,
+            agents = agentsState.availableAgents,
+            activeAgent = agentsState.activeAgent,
+            isSessionBrowserOpen = sessionsState.isSessionBrowserOpen,
+            sessionSearchQuery = sessionsState.searchQuery,
+            onSessionSearchQueryChange = sessionsViewModel::setSearchQuery,
+            onRenameSession = { sessionId, title ->
+                sessionsViewModel.renameSession(sessionId, title)
+            },
+            onExportSession = { sessionId ->
+                // FIW Stage 1 — UNIFIED EXPORT: the pick-format dialog → the ONE
+                // export service → SAF save-to-device (CreateDocument) with the
+                // platform share sheet as the secondary route. The previous
+                // Markdown-only ACTION_SEND path bypassed the canonical service
+                // (the audit's "two implementations" finding).
+                sessionExportFormatTarget = sessionId
+            },
+            capabilityState = capabilityState,
+            widthClass = widthClass,
+            onNavigate = onNavigate,
+            onPromptInput = studioViewModel::updatePromptInput,
+            onConsumePromptPrefill = studioViewModel::consumePromptPrefill,
+            onSend = {
+                // §5 (Task 2) + FUNCTIONAL CLOSURE (§14): the send consumes the
+                // attachment drafts only when the ViewModel really ACCEPTED it; a
+                // send aborted at the grounding stage hands the drafts BACK (the
+                // user's picks are never silently lost).
+                val accepted = studioViewModel.executePrompt(
+                    agent = agentsState.activeAgent,
+                    attachments = capabilityState.attachmentDrafts,
+                    onSendAborted = { drafts ->
+                        chatCapabilitiesViewModel.restoreAttachmentDrafts(drafts)
+                    }
+                )
+                if (accepted && capabilityState.attachmentDrafts.isNotEmpty()) {
+                    chatCapabilitiesViewModel.clearAttachmentDrafts()
                 }
-            )
-            if (accepted && capabilityState.attachmentDrafts.isNotEmpty()) {
-                chatCapabilitiesViewModel.clearAttachmentDrafts()
-            }
-        },
-        onCancelExecution = studioViewModel::cancelExecution,
-        // FUNCTIONAL CLOSURE (§6): targeted regenerate — the tapped entry's id.
-        onRegenerate = { assistantEntryId ->
-            studioViewModel.regenerateFromAssistant(
-                assistantEntryId = assistantEntryId,
-                agent = agentsState.activeAgent
-            )
-        },
-        onEditMessage = studioViewModel::editUserMessage,
-        onResetView = studioViewModel::resetTranscriptView,
-        onNewSession = {
-            studioViewModel.startNewSession(agent = agentsState.activeAgent)
-        },
-        onOpenSession = studioViewModel::openSession,
-        onDeleteSession = { sessionId ->
-            sessionsViewModel.deleteSession(sessionId) { deleted ->
-                studioViewModel.onSessionDeleted(deleted)
-            }
-        },
-        onSessionBrowserOpen = sessionsViewModel::setSessionBrowserOpen,
-        onModeChange = studioViewModel::setChatMode,
-        onSelectModel = studioViewModel::selectModel,
-        onSelectAgent = agentsViewModel::selectAgent,
-        onNetworkPolicy = studioViewModel::setNetworkPolicy,
-        onAutonomyPolicy = onAutonomyPolicy,
-        onCreateAgent = { name, role, description, systemPrompt, capabilities ->
-            // §23 (audit 2026): the user authors the agent's execution
-            // capabilities — the contract surface.
-            agentsViewModel.createAgent(
-                name = name,
-                role = role,
-                description = description,
-                systemPrompt = systemPrompt,
-                capabilities = capabilities
-            )
-        },
-        // D-FIW-9 (continuation round 2): the EDIT path — the same dialog's
-        // editor routes to the VM's version-raising full-fidelity save.
-        onUpdateAgent = { agentId, name, role, description, systemPrompt, capabilities ->
-            agentsViewModel.updateAgent(
-                agentId = agentId,
-                name = name,
-                role = role,
-                description = description,
-                systemPrompt = systemPrompt,
-                capabilities = capabilities
-            )
-        },
-        onDeleteAgent = agentsViewModel::deleteAgent,
-        onOpenCapabilities = chatCapabilitiesViewModel::refreshCapabilities,
-        onPickFiles = { uris, mimeTypes ->
-            chatCapabilitiesViewModel.pickFiles(uris, mimeTypes)
-        },
-        onPickFolder = chatCapabilitiesViewModel::pickFolder,
-        onRemoveAttachment = chatCapabilitiesViewModel::removeAttachment,
-        onInvokeSearch = { query ->
-            // FUNCTIONAL CLOSURE (§22): the PENDING block lands FIRST (the
-            // sheet closes immediately), then the real outcome resolves it.
-            val pendingId = studioViewModel.appendPendingCapability(
-                kind = CapabilityKind.SEARCH,
-                // PHASE 3: the pending title is resource-keyed [UiText] — the
-                // SAME key the resolved entry will carry.
-                title = UiText.Res(
-                    "chat_screen_capability_search_title",
-                    listOf(query)
+            },
+            onCancelExecution = studioViewModel::cancelExecution,
+            // FUNCTIONAL CLOSURE (§6): targeted regenerate — the tapped entry's id.
+            onRegenerate = { assistantEntryId ->
+                studioViewModel.regenerateFromAssistant(
+                    assistantEntryId = assistantEntryId,
+                    agent = agentsState.activeAgent
                 )
-            )
-            // CHAT FINAL CLOSURE (§4/§5): the session the invocation belongs
-            // to rides the invocation (pinned scope snapshot end-to-end).
-            chatCapabilitiesViewModel.invokeSearch(
-                query = query,
-                agent = agentsState.activeAgent,
-                sessionId = studioState.activeSessionId
-            ) { entry ->
-                studioViewModel.resolveCapabilityResult(pendingId, entry)
-            }
-        },
-        onInvokeKnowledge = { query ->
-            val pendingId = studioViewModel.appendPendingCapability(
-                kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
-                title = UiText.Res(
-                    "chat_screen_capability_knowledge_title",
-                    listOf(query)
+            },
+            onEditMessage = studioViewModel::editUserMessage,
+            onResetView = studioViewModel::resetTranscriptView,
+            onNewSession = {
+                studioViewModel.startNewSession(agent = agentsState.activeAgent)
+            },
+            onOpenSession = studioViewModel::openSession,
+            onDeleteSession = { sessionId ->
+                sessionsViewModel.deleteSession(sessionId) { deleted ->
+                    studioViewModel.onSessionDeleted(deleted)
+                }
+            },
+            onSessionBrowserOpen = sessionsViewModel::setSessionBrowserOpen,
+            onModeChange = studioViewModel::setChatMode,
+            onSelectModel = studioViewModel::selectModel,
+            onSelectAgent = agentsViewModel::selectAgent,
+            onNetworkPolicy = studioViewModel::setNetworkPolicy,
+            onAutonomyPolicy = onAutonomyPolicy,
+            onCreateAgent = { name, role, description, systemPrompt, capabilities ->
+                // §23 (audit 2026): the user authors the agent's execution
+                // capabilities — the contract surface.
+                agentsViewModel.createAgent(
+                    name = name,
+                    role = role,
+                    description = description,
+                    systemPrompt = systemPrompt,
+                    capabilities = capabilities
                 )
-            )
-            chatCapabilitiesViewModel.invokeKnowledgeRetrieval(
-                query = query,
-                sessionId = studioState.activeSessionId
-            ) { entry ->
-                studioViewModel.resolveCapabilityResult(pendingId, entry)
-            }
-        },
-        onInvokeTool = { toolName, argumentsJson, kind ->
-            val pendingId = studioViewModel.appendPendingCapability(
-                kind = kind,
-                title = UiText.Raw(toolName)
-            )
-            chatCapabilitiesViewModel.invokeTool(
-                toolName = toolName,
-                argumentsJson = argumentsJson,
-                agent = agentsState.activeAgent,
-                isMcp = kind == CapabilityKind.MCP,
-                sessionId = studioState.activeSessionId
-            ) { entry ->
-                studioViewModel.resolveCapabilityResult(pendingId, entry)
-            }
-        },
-        onPingMcp = chatCapabilitiesViewModel::pingMcpServer,
-        onApprove = studioViewModel::approveApproval,
-        onReject = studioViewModel::rejectApproval,
-        // P4: the tapped approval block's OWN id — the retry re-executes
-        // exactly that block's message, never "the last approved one".
-        onRetryAfterApproval = { approvalId ->
-            studioViewModel.retryAfterApproval(
-                approvalId = approvalId,
-                agent = agentsState.activeAgent
-            )
-        },
-        onGrantAlways = studioViewModel::grantAlwaysForApproval,
-        // ARTIFACT CANVAS (§10): the conversation's artifact cards open the
-        // scope-aware preview surface (pane at expanded width, sheet below).
-        onOpenArtifact = studioViewModel::openArtifact,
-        // CLOSURE §8 + FIW Stage 1: the message action opens the naming
-        // dialog; the confirm rides the REAL versioned-artifact pipeline
-        // (linked to the producing turn, card rendered in the timeline).
-        onRequestResultSave = studioViewModel::requestResultSave,
-        onConfirmResultSave = { studioViewModel.confirmResultSave(it) },
-        onDismissResultSave = studioViewModel::dismissResultSaveDialog,
-        // FIW Stage 1: the attachment OPEN cycle — the chips open the shared
-        // canvas (real artifact row → preview/edit/version/export/share).
-        onOpenAttachment = studioViewModel::openChatAttachment,
-        // FIW Stage 1: the artifact EXPORT cycle — SAF save-to-device with
-        // the REAL bytes read through the scope-aware service.
-        onExportActiveArtifact = {
-            studioViewModel.exportActiveArtifact(
-                onReady = { name, mime, bytes ->
-                    pendingDeviceExport = PendingDeviceExport(name, mime, bytes)
-                },
-                onUnavailable = studioViewModel::reportArtifactExchangeUnavailable
-            )
-        },
-        // FIW Stage 1: the artifact SHARE cycle — a REAL file stream through
-        // the FileProvider (containment-checked inside the helper).
-        onShareActiveArtifact = {
-            val activeArtifact = studioState.activeArtifact
-            val projectId = projectsState.currentProject?.id
-            if (activeArtifact == null || projectId == null) {
-                studioViewModel.reportArtifactExchangeUnavailable(
-                    UiText.Raw(shareContext.getString(R.string.chat_screen_share_no_output))
+            },
+            // D-FIW-9 (continuation round 2): the EDIT path — the same dialog's
+            // editor routes to the VM's version-raising full-fidelity save.
+            onUpdateAgent = { agentId, name, role, description, systemPrompt, capabilities ->
+                agentsViewModel.updateAgent(
+                    agentId = agentId,
+                    name = name,
+                    role = role,
+                    description = description,
+                    systemPrompt = systemPrompt,
+                    capabilities = capabilities
                 )
-            } else {
-                val shareIntent = com.example.presentation.ui.components.SandboxFileExchange
-                    .buildShareIntent(
-                        context = shareContext,
-                        projectId = projectId,
-                        relativePath = activeArtifact.storageUri,
-                        mimeType = activeArtifact.mimeType,
-                        title = activeArtifact.name
+            },
+            onDeleteAgent = agentsViewModel::deleteAgent,
+            onOpenCapabilities = chatCapabilitiesViewModel::refreshCapabilities,
+            onPickFiles = { uris, mimeTypes ->
+                chatCapabilitiesViewModel.pickFiles(uris, mimeTypes)
+            },
+            onPickFolder = chatCapabilitiesViewModel::pickFolder,
+            onRemoveAttachment = chatCapabilitiesViewModel::removeAttachment,
+            onInvokeSearch = { query ->
+                // FUNCTIONAL CLOSURE (§22): the PENDING block lands FIRST (the
+                // sheet closes immediately), then the real outcome resolves it.
+                val pendingId = studioViewModel.appendPendingCapability(
+                    kind = CapabilityKind.SEARCH,
+                    // PHASE 3: the pending title is resource-keyed [UiText] — the
+                    // SAME key the resolved entry will carry.
+                    title = UiText.Res(
+                        "chat_screen_capability_search_title",
+                        listOf(query)
                     )
-                if (shareIntent == null) {
+                )
+                // CHAT FINAL CLOSURE (§4/§5): the session the invocation belongs
+                // to rides the invocation (pinned scope snapshot end-to-end).
+                chatCapabilitiesViewModel.invokeSearch(
+                    query = query,
+                    agent = agentsState.activeAgent,
+                    sessionId = studioState.activeSessionId
+                ) { entry ->
+                    studioViewModel.resolveCapabilityResult(pendingId, entry)
+                }
+            },
+            onInvokeKnowledge = { query ->
+                val pendingId = studioViewModel.appendPendingCapability(
+                    kind = CapabilityKind.KNOWLEDGE_RETRIEVAL,
+                    title = UiText.Res(
+                        "chat_screen_capability_knowledge_title",
+                        listOf(query)
+                    )
+                )
+                chatCapabilitiesViewModel.invokeKnowledgeRetrieval(
+                    query = query,
+                    sessionId = studioState.activeSessionId
+                ) { entry ->
+                    studioViewModel.resolveCapabilityResult(pendingId, entry)
+                }
+            },
+            onInvokeTool = { toolName, argumentsJson, kind ->
+                val pendingId = studioViewModel.appendPendingCapability(
+                    kind = kind,
+                    title = UiText.Raw(toolName)
+                )
+                chatCapabilitiesViewModel.invokeTool(
+                    toolName = toolName,
+                    argumentsJson = argumentsJson,
+                    agent = agentsState.activeAgent,
+                    isMcp = kind == CapabilityKind.MCP,
+                    sessionId = studioState.activeSessionId
+                ) { entry ->
+                    studioViewModel.resolveCapabilityResult(pendingId, entry)
+                }
+            },
+            onPingMcp = chatCapabilitiesViewModel::pingMcpServer,
+            onApprove = studioViewModel::approveApproval,
+            onReject = studioViewModel::rejectApproval,
+            // P4: the tapped approval block's OWN id — the retry re-executes
+            // exactly that block's message, never "the last approved one".
+            onRetryAfterApproval = { approvalId ->
+                studioViewModel.retryAfterApproval(
+                    approvalId = approvalId,
+                    agent = agentsState.activeAgent
+                )
+            },
+            onGrantAlways = studioViewModel::grantAlwaysForApproval,
+            // ARTIFACT CANVAS (§10): the conversation's artifact cards open the
+            // scope-aware preview surface (pane at expanded width, sheet below).
+            onOpenArtifact = studioViewModel::openArtifact,
+            // CLOSURE §8 + FIW Stage 1: the message action opens the naming
+            // dialog; the confirm rides the REAL versioned-artifact pipeline
+            // (linked to the producing turn, card rendered in the timeline).
+            onRequestResultSave = studioViewModel::requestResultSave,
+            onConfirmResultSave = { studioViewModel.confirmResultSave(it) },
+            onDismissResultSave = studioViewModel::dismissResultSaveDialog,
+            // FIW Stage 1: the attachment OPEN cycle — the chips open the shared
+            // canvas (real artifact row → preview/edit/version/export/share).
+            onOpenAttachment = studioViewModel::openChatAttachment,
+            // FIW Stage 1: the artifact EXPORT cycle — SAF save-to-device with
+            // the REAL bytes read through the scope-aware service.
+            onExportActiveArtifact = {
+                studioViewModel.exportActiveArtifact(
+                    onReady = { name, mime, bytes ->
+                        pendingDeviceExport = PendingDeviceExport(name, mime, bytes)
+                    },
+                    onUnavailable = studioViewModel::reportArtifactExchangeUnavailable
+                )
+            },
+            // FIW Stage 1: the artifact SHARE cycle — a REAL file stream through
+            // the FileProvider (containment-checked inside the helper).
+            onShareActiveArtifact = {
+                val activeArtifact = studioState.activeArtifact
+                val projectId = projectsState.currentProject?.id
+                if (activeArtifact == null || projectId == null) {
                     studioViewModel.reportArtifactExchangeUnavailable(
-                        UiText.Raw(shareContext.getString(R.string.chat_screen_share_output_unavailable))
+                        UiText.Raw(shareContext.getString(R.string.chat_screen_share_no_output))
                     )
                 } else {
-                    shareContext.startActivity(
-                        android.content.Intent.createChooser(
-                            shareIntent,
-                            shareContext.getString(R.string.chat_screen_share_output_chooser)
+                    val shareIntent = com.example.presentation.ui.components.SandboxFileExchange
+                        .buildShareIntent(
+                            context = shareContext,
+                            projectId = projectId,
+                            relativePath = activeArtifact.storageUri,
+                            mimeType = activeArtifact.mimeType,
+                            title = activeArtifact.name
                         )
-                    )
+                    if (shareIntent == null) {
+                        studioViewModel.reportArtifactExchangeUnavailable(
+                            UiText.Raw(shareContext.getString(R.string.chat_screen_share_output_unavailable))
+                        )
+                    } else {
+                        shareContext.startActivity(
+                            android.content.Intent.createChooser(
+                                shareIntent,
+                                shareContext.getString(R.string.chat_screen_share_output_chooser)
+                            )
+                        )
+                    }
                 }
-            }
-        },
-        // CLOSURE §8: the artifact canvas's full version lifecycle.
-        onLoadArtifactVersions = studioViewModel::loadArtifactVersions,
-        onSaveArtifactVersion = { studioViewModel.saveArtifactCanvasVersion(it) },
-        onRollbackArtifactVersion = studioViewModel::rollbackArtifactVersion,
-        onCloseArtifact = studioViewModel::closeArtifact,
-        onRequestArtifactEdit = studioViewModel::requestArtifactEdit,
-        // ROUND-3 (the silent no-response): the conversation-level error
-        // banner's dismiss path — the message channel finally has a surface.
-        onDismissError = studioViewModel::dismissError,
-        // ROUND-3 (the silent picker): a SAF picker that cannot even LAUNCH
-        // (ROM without a DocumentsUI activity) now surfaces on the composer's
-        // honest attachment-error line instead of dying as a log line.
-        onPickLaunchFailed = { reason ->
-            // PHASE 3: the guard's already-built text rides as [UiText.Raw].
-            chatCapabilitiesViewModel.reportPickLaunchFailure(UiText.Raw(reason))
-        },
-        // FIW Stage 1: session-package import entry (pane + sheet).
-        onImportSessionPackage = {
-            sessionImportLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-        },
-        modifier = modifier
-    )
+            },
+            // CLOSURE §8: the artifact canvas's full version lifecycle.
+            onLoadArtifactVersions = studioViewModel::loadArtifactVersions,
+            onSaveArtifactVersion = { studioViewModel.saveArtifactCanvasVersion(it) },
+            onRollbackArtifactVersion = studioViewModel::rollbackArtifactVersion,
+            onCloseArtifact = studioViewModel::closeArtifact,
+            onRequestArtifactEdit = studioViewModel::requestArtifactEdit,
+            // ROUND-3 (the silent no-response): the conversation-level error
+            // banner's dismiss path — the message channel finally has a surface.
+            onDismissError = studioViewModel::dismissError,
+            // ROUND-3 (the silent picker): a SAF picker that cannot even LAUNCH
+            // (ROM without a DocumentsUI activity) now surfaces on the composer's
+            // honest attachment-error line instead of dying as a log line.
+            onPickLaunchFailed = { reason ->
+                // PHASE 3: the guard's already-built text rides as [UiText.Raw].
+                chatCapabilitiesViewModel.reportPickLaunchFailure(UiText.Raw(reason))
+            },
+            // FIW Stage 1: session-package import entry (pane + sheet).
+            onImportSessionPackage = {
+                sessionImportLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            },
+            modifier = modifier
+        )
+    }
 
     // ------------------------------------------------------------------
     // FIW Stage 1 — the export FORMAT PICKER: one honest dialog offering
