@@ -412,4 +412,135 @@ class ProjectLifecycleVisibilityTest {
         assertEquals(other.id, viewModel.state.value.trashedProjects.single().workspaceId)
         assertTrue(viewModel.state.value.trashedProjects.none { it.workspaceId == homeId })
     }
+
+
+    // ------------------------------------------------------------------
+    // PHASE 5 (Contract V1.2 §8 — applies to F1): unsaved work on project switches
+    // ------------------------------------------------------------------
+
+    private fun attachUnsavedDraft() {
+        viewModel.attachUnsavedWorkProvider {
+            com.example.presentation.state.UnsavedWork.detect(promptInput = "مسودة غير مرسلة", attachmentDraftCount = 0, importingAttachment = false, artifactCanvasEdits = false)
+        }
+    }
+
+    @Test
+    fun `openProject with unsaved work is HELD until the user confirms - and cancelled stays put`() {
+        boot()
+        val current = viewModel.state.value.currentProject!!
+        viewModel.createProject("هدف-المسودة", "")
+        viewModel.state.awaitWhere { it.currentProject?.name == "هدف-المسودة" }
+        val target = viewModel.state.value.currentProject!!
+        viewModel.openProject(current.id)
+        viewModel.state.awaitWhere { it.currentProject?.id == current.id }
+        attachUnsavedDraft()
+
+        viewModel.openProject(target.id)
+        val pending = viewModel.pendingProjectSwitch.value!!
+        assertEquals(ProjectsViewModel.PendingProjectSwitch.PendingAction.OPEN, pending.action)
+        assertEquals(target.id, pending.projectId)
+        assertTrue(pending.unsavedWork.composerDraft)
+        // Nothing moved while held.
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+        assertEquals(current.id, viewModel.state.value.currentProject?.id)
+
+        viewModel.cancelPendingProjectSwitch()
+        assertNull(viewModel.pendingProjectSwitch.value)
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+
+        viewModel.openProject(target.id)
+        assertNotNull(viewModel.pendingProjectSwitch.value)
+        viewModel.confirmPendingProjectSwitch()
+        service.activeWorkspace.awaitWhere { it?.activeProjectId == target.id }
+        assertNull(viewModel.pendingProjectSwitch.value)
+    }
+
+    @Test
+    fun `creating a project with unsaved work creates NOTHING until confirmed - the typed name is kept`() {
+        boot()
+        val current = viewModel.state.value.currentProject!!
+        val wsId = service.activeWorkspace.value!!.id
+        attachUnsavedDraft()
+
+        viewModel.createProject("جديد-معلّق", "وصف")
+        val pending = viewModel.pendingProjectSwitch.value!!
+        assertEquals(ProjectsViewModel.PendingProjectSwitch.PendingAction.CREATE, pending.action)
+        assertEquals("جديد-معلّق", pending.targetName)
+        assertEquals("وصف", pending.targetDescription)
+        assertEquals(0L, pending.projectId)
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+        assertFalse(runBlocking { projectRuntime.listProjectsInState(wsId, ProjectLifecycleState.ACTIVE) }.any { it.name == "جديد-معلّق" })
+
+        viewModel.cancelPendingProjectSwitch()
+        assertNull(viewModel.pendingProjectSwitch.value)
+        assertFalse(runBlocking { projectRuntime.listProjectsInState(wsId, ProjectLifecycleState.ACTIVE) }.any { it.name == "جديد-معلّق" })
+
+        viewModel.createProject("جديد-معلّق", "وصف")
+        viewModel.confirmPendingProjectSwitch()
+        service.activeWorkspace.awaitWhere { it?.activeProjectId?.let { id -> id != current.id } == true }
+        assertNull(viewModel.pendingProjectSwitch.value)
+        val created = runBlocking { projectRuntime.getProject(wsId, service.activeWorkspace.value!!.activeProjectId!!) }!!
+        assertEquals("جديد-معلّق", created.name)
+        assertEquals("وصف", created.description)
+    }
+
+    @Test
+    fun `archiving the CURRENT project with unsaved work is held - a non-current project is not`() {
+        boot()
+        val current = viewModel.state.value.currentProject!!
+        viewModel.createProject("غير-حالي", "")
+        viewModel.state.awaitWhere { it.currentProject?.name == "غير-حالي" }
+        val other = viewModel.state.value.currentProject!!
+        viewModel.openProject(current.id)
+        viewModel.state.awaitWhere { it.currentProject?.id == current.id }
+        attachUnsavedDraft()
+
+        // Non-current: no Studio re-scope → no hold.
+        viewModel.archiveProject(other.id)
+        viewModel.state.awaitWhere { it.projects.none { p -> p.id == other.id } }
+        assertNull(viewModel.pendingProjectSwitch.value)
+
+        // Current: held.
+        viewModel.archiveProject(current.id)
+        val pending = viewModel.pendingProjectSwitch.value!!
+        assertEquals(ProjectsViewModel.PendingProjectSwitch.PendingAction.ARCHIVE, pending.action)
+        assertEquals(current.id, pending.projectId)
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+        viewModel.confirmPendingProjectSwitch()
+        viewModel.state.awaitWhere { it.currentProject == null }
+        assertNull(viewModel.pendingProjectSwitch.value)
+    }
+
+    @Test
+    fun `trashing the CURRENT project with unsaved work is held - cancel keeps the project`() {
+        boot()
+        val current = viewModel.state.value.currentProject!!
+        attachUnsavedDraft()
+        viewModel.trashProject(current.id)
+        assertEquals(ProjectsViewModel.PendingProjectSwitch.PendingAction.TRASH, viewModel.pendingProjectSwitch.value!!.action)
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+        viewModel.cancelPendingProjectSwitch()
+        assertEquals(
+            ProjectLifecycleState.ACTIVE,
+            runBlocking { projectRuntime.getProject(service.activeWorkspace.value!!.id, current.id) }!!.lifecycleState
+        )
+        assertEquals(current.id, service.activeWorkspace.value?.activeProjectId)
+    }
+
+    @Test
+    fun `without unsaved work a project switch or creation is never held`() {
+        boot()
+        val current = viewModel.state.value.currentProject!!
+        viewModel.createProject("هدف-بلا-مسودة", "")
+        viewModel.state.awaitWhere { it.currentProject?.name == "هدف-بلا-مسودة" }
+        val target = viewModel.state.value.currentProject!!
+        viewModel.openProject(current.id)
+        viewModel.state.awaitWhere { it.currentProject?.id == current.id }
+        viewModel.openProject(target.id)
+        assertNull(viewModel.pendingProjectSwitch.value)
+        service.activeWorkspace.awaitWhere { it?.activeProjectId == target.id }
+        viewModel.createProject("ثالث-بلا-مسودة", "")
+        viewModel.state.awaitWhere { it.currentProject?.name == "ثالث-بلا-مسودة" }
+        assertNull(viewModel.pendingProjectSwitch.value)
+    }
 }

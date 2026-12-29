@@ -180,4 +180,127 @@ class SettingsViewModelTest {
         viewModel.dismissError()
         assertNull(viewModel.state.value.errorMessage)
     }
+
+    // ------------------------------------------------------------------
+    // PHASE 5 (Contract V1.2 §4.4 — P5-F4): pre-switch execution check,
+    // unsaved-work confirmation, workspace rename
+    // ------------------------------------------------------------------
+
+    private fun newVm(
+        executions: MutableMap<String, Int> = mutableMapOf(),
+        unsaved: () -> com.example.presentation.state.UnsavedWork = { com.example.presentation.state.UnsavedWork.NONE }
+    ): SettingsViewModel =
+        SettingsViewModel(
+            workspaceRuntimeService = service,
+            activeExecutionsForWorkspace = { id -> executions[id] ?: 0 },
+            unsavedWorkProvider = unsaved
+        )
+
+    @Test
+    fun `rename - a valid name lands in the registry and the active workspace, identity and content unchanged`() {
+        val vm = newVm()
+        val before = vm.activeWorkspace.value!!
+        vm.renameWorkspace(before.id, "  مساحة العمل الجديدة  ")
+        awaitUntilState(vm) { it.renameSuccess != null }
+        assertEquals("مساحة العمل الجديدة", vm.allWorkspaces.value.single().name)
+        assertEquals("مساحة العمل الجديدة", vm.activeWorkspace.value?.name)
+        assertEquals("identity never changes", before.id, vm.activeWorkspace.value?.id)
+        assertEquals("content never changes", before.description, vm.activeWorkspace.value?.description)
+        assertNull(vm.state.value.renameRejection)
+    }
+
+    @Test
+    fun `rename - blank and over-long names are rejected without touching the row`() {
+        val vm = newVm()
+        val before = vm.activeWorkspace.value!!
+        vm.renameWorkspace(before.id, "   ")
+        assertEquals("set_vm_rename_blank", vm.state.value.renameRejection)
+        vm.renameWorkspace(before.id, "x".repeat(81))
+        assertEquals("set_vm_rename_too_long", vm.state.value.renameRejection)
+        assertEquals(before.name, vm.allWorkspaces.value.single().name)
+        assertNull(vm.state.value.renameSuccess)
+        vm.dismissRenameRejection()
+        assertNull(vm.state.value.renameRejection)
+    }
+
+    @Test
+    fun `switch - a live execution in the CURRENT workspace holds the switch for an explicit decision`() {
+        val current = service.activeWorkspace.value!!.id
+        val target = runBlocking { service.createWorkspace("هدف", "") }
+        runBlocking { service.switchWorkspace(current) }
+        val vm = newVm(executions = mutableMapOf(current to 2))
+        awaitUntilState(vm) { it.isSwitchingWorkspace.not() }
+
+        vm.switchWorkspace(target.id)
+        // Held: nothing moved, the pending decision carries the CURRENT workspace's count only.
+        assertEquals(current, service.activeWorkspace.value?.id)
+        val pending = vm.state.value.pendingWorkspaceSwitch!!
+        assertEquals(target.id, pending.targetWorkspaceId)
+        assertEquals(2, pending.activeExecutionCount)
+        assertEquals("هدف", pending.targetWorkspaceName)
+        assertEquals(com.example.presentation.state.UnsavedWork.NONE, pending.unsavedWork)
+
+        vm.confirmPendingSwitch()
+        awaitUntilState(vm) { service.activeWorkspace.value?.id == target.id }
+        assertEquals(target.id, service.activeWorkspace.value?.id)
+        assertNull(vm.state.value.pendingWorkspaceSwitch)
+    }
+
+    @Test
+    fun `switch - staying keeps the current workspace`() {
+        val current = service.activeWorkspace.value!!.id
+        val target = runBlocking { service.createWorkspace("هدف-بقاء", "") }
+        runBlocking { service.switchWorkspace(current) }
+        val vm = newVm(executions = mutableMapOf(current to 1))
+        vm.switchWorkspace(target.id)
+        assertNotNull(vm.state.value.pendingWorkspaceSwitch)
+        vm.cancelPendingSwitch()
+        assertNull(vm.state.value.pendingWorkspaceSwitch)
+        assertEquals(current, service.activeWorkspace.value?.id)
+    }
+
+    @Test
+    fun `switch - an execution attributed to ANOTHER workspace never holds the switch`() {
+        val current = service.activeWorkspace.value!!.id
+        val target = runBlocking { service.createWorkspace("هدف-أخرى", "") }
+        runBlocking { service.switchWorkspace(current) }
+        val vm = newVm(executions = mutableMapOf(target.id to 3))
+        vm.switchWorkspace(target.id)
+        assertNull("no other workspace's execution is inspected", vm.state.value.pendingWorkspaceSwitch)
+        awaitUntilState(vm) { service.activeWorkspace.value?.id == target.id }
+        assertEquals(target.id, service.activeWorkspace.value?.id)
+    }
+
+    @Test
+    fun `switch - unsaved work holds the switch with the owning features' real snapshot`() {
+        val current = service.activeWorkspace.value!!.id
+        val target = runBlocking { service.createWorkspace("هدف-مسودة", "") }
+        runBlocking { service.switchWorkspace(current) }
+        val unsaved = com.example.presentation.state.UnsavedWork(composerDraft = true, attachmentDrafts = 2, importingAttachment = false, artifactCanvasEdits = true)
+        val vm = newVm(unsaved = { unsaved })
+        vm.switchWorkspace(target.id)
+        val pending = vm.state.value.pendingWorkspaceSwitch!!
+        assertEquals(0, pending.activeExecutionCount)
+        assertEquals(unsaved, pending.unsavedWork)
+        assertEquals(current, service.activeWorkspace.value?.id)
+        vm.confirmPendingSwitch()
+        awaitUntilState(vm) { service.activeWorkspace.value?.id == target.id }
+    }
+
+    @Test
+    fun `the attached unsaved-work provider (composition root) is consulted too`() {
+        val current = service.activeWorkspace.value!!.id
+        val target = runBlocking { service.createWorkspace("هدف-مرتبط", "") }
+        runBlocking { service.switchWorkspace(current) }
+        val vm = newVm()
+        vm.attachUnsavedWorkProvider { com.example.presentation.state.UnsavedWork.detect("مسودة", 0, false, false) }
+        vm.switchWorkspace(target.id)
+        assertTrue(vm.state.value.pendingWorkspaceSwitch!!.unsavedWork.composerDraft)
+    }
+
+    private fun awaitUntilState(vm: SettingsViewModel, condition: (SettingsViewModel.SettingsUiState) -> Boolean) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (!condition(vm.state.value) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        condition(vm.state.value) || throw AssertionError("condition not reached: ${vm.state.value}")
+    }
 }

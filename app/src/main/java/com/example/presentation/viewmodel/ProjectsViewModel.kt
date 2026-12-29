@@ -79,6 +79,80 @@ class ProjectsViewModel(
     private val lifecycleSnapshotReader: (suspend (workspaceId: String, state: ProjectLifecycleState) -> List<Project>)? = null
 ) : ViewModel() {
 
+    /**
+     * PHASE 5 (Contract V1.2 §8 — applies to F1 too): late-bound unsaved-work
+     * snapshot from the owning feature ViewModels (attached by the composition
+     * root). A project switch that would discard unsaved work is HELD for an
+     * explicit user decision.
+     */
+    private var unsavedWorkProvider: (() -> com.example.presentation.state.UnsavedWork)? = null
+
+    fun attachUnsavedWorkProvider(provider: () -> com.example.presentation.state.UnsavedWork) {
+        unsavedWorkProvider = provider
+    }
+
+    private fun unsavedWorkSnapshot(): com.example.presentation.state.UnsavedWork =
+        runCatching { unsavedWorkProvider?.invoke() }.getOrNull() ?: com.example.presentation.state.UnsavedWork.NONE
+
+    /**
+     * PHASE 5 (§8): a project switch held because unsaved work would be
+     * discarded — [openProject] for the target, [createProject] (the new
+     * project is activated, which re-scopes every feature), or the
+     * archive/trash of the CURRENT project (which clears the binding and
+     * re-scopes every feature).
+     */
+    data class PendingProjectSwitch(
+        val action: PendingAction,
+        /** The target project; 0 for [PendingAction.CREATE] (not created yet — nothing is created while held). */
+        val projectId: Long,
+        val unsavedWork: com.example.presentation.state.UnsavedWork,
+        /** CREATE only: the typed name/description, kept so the held request runs exactly as typed. */
+        val targetName: String? = null,
+        val targetDescription: String? = null
+    ) {
+        enum class PendingAction { OPEN, CREATE, ARCHIVE, TRASH }
+    }
+
+    private var heldProjectSwitch: PendingProjectSwitch? = null
+    private val _pendingProjectSwitch = MutableStateFlow<PendingProjectSwitch?>(null)
+    /** The project switch awaiting the user's explicit decision (null = none). */
+    val pendingProjectSwitch: StateFlow<PendingProjectSwitch?> = _pendingProjectSwitch.asStateFlow()
+
+    /** §8.1.2: the user confirms — the held project action runs. */
+    fun confirmPendingProjectSwitch() {
+        val pending = heldProjectSwitch ?: return
+        clearPendingProjectSwitch()
+        when (pending.action) {
+            PendingProjectSwitch.PendingAction.OPEN -> openProject(pending.projectId, guardUnsavedWork = false)
+            PendingProjectSwitch.PendingAction.CREATE ->
+                performCreateProject(pending.targetName ?: return, pending.targetDescription ?: "")
+            PendingProjectSwitch.PendingAction.ARCHIVE -> archiveProject(pending.projectId, guardUnsavedWork = false)
+            PendingProjectSwitch.PendingAction.TRASH -> trashProject(pending.projectId, guardUnsavedWork = false)
+        }
+    }
+
+    /** The user stays; nothing changes. */
+    fun cancelPendingProjectSwitch() = clearPendingProjectSwitch()
+
+    private fun clearPendingProjectSwitch() {
+        heldProjectSwitch = null
+        _pendingProjectSwitch.value = null
+    }
+
+    private fun holdForUnsavedWork(
+        action: PendingProjectSwitch.PendingAction,
+        projectId: Long,
+        targetName: String? = null,
+        targetDescription: String? = null
+    ): Boolean {
+        val unsaved = unsavedWorkSnapshot()
+        if (!unsaved.isPresent) return false
+        val pending = PendingProjectSwitch(action, projectId, unsaved, targetName, targetDescription)
+        heldProjectSwitch = pending
+        _pendingProjectSwitch.value = pending
+        return true
+    }
+
     /** CLOSURE §4.4: a snapshot the user can restore. */
     data class SnapshotEntry(
         val id: String,
@@ -274,6 +348,16 @@ class ProjectsViewModel(
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_create_name_required")) }
             return
         }
+        // PHASE 5 (§8): the new project is ACTIVATED, which re-scopes Studio —
+        // hold the whole request (nothing is created yet) for an explicit
+        // decision when unsaved work would be lost.
+        if (holdForUnsavedWork(PendingProjectSwitch.PendingAction.CREATE, 0L, name, description)) return
+        performCreateProject(name, description)
+    }
+
+    private fun performCreateProject(name: String, description: String) {
+        val workspace = workspaceRuntimeService.activeWorkspace.value
+            ?: return
         viewModelScope.launch {
             val created = runCatching {
                 projectRuntimeService.createProject(
@@ -306,7 +390,9 @@ class ProjectsViewModel(
      * setActiveProject, and the activeWorkspace mirror re-emits so this
      * feature (and every other scoped feature) re-scopes.
      */
-    fun openProject(projectId: Long) {
+    fun openProject(projectId: Long) = openProject(projectId, guardUnsavedWork = true)
+
+    private fun openProject(projectId: Long, guardUnsavedWork: Boolean) {
         val workspace = workspaceRuntimeService.activeWorkspace.value
         if (workspace == null) {
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_no_active_workspace")) }
@@ -316,6 +402,9 @@ class ProjectsViewModel(
             _state.update { it.copy(errorMessage = ServiceMessageCodec.encode("proj_vm_already_active")) }
             return
         }
+        // PHASE 5 (§8): switching the active project re-scopes Studio — hold the
+        // switch for an explicit decision when unsaved work would be lost.
+        if (guardUnsavedWork && holdForUnsavedWork(PendingProjectSwitch.PendingAction.OPEN, projectId)) return
         _state.update { it.copy(isSwitchingProjectId = projectId) }
         viewModelScope.launch {
             // setActiveProject returns Unit (a rejected selection is a
@@ -373,11 +462,27 @@ class ProjectsViewModel(
      * hidden project (§27: archived projects are refused by selectProject).
      */
     fun archiveProject(projectId: Long) {
+        archiveProject(projectId, guardUnsavedWork = true)
+    }
+
+    private fun archiveProject(projectId: Long, guardUnsavedWork: Boolean) {
+        // PHASE 5 (§8): archiving the CURRENT project clears the binding (§27) and
+        // re-scopes Studio — hold it for an explicit decision when unsaved work exists.
+        if (guardUnsavedWork && _state.value.currentProject?.id == projectId &&
+            holdForUnsavedWork(PendingProjectSwitch.PendingAction.ARCHIVE, projectId)
+        ) return
         lifecycleMutation(projectId, ServiceMessageCodec.encode("proj_vm_archived")) { ws -> projectRuntimeService.archiveProject(ws, projectId) }
     }
 
     /** Soft-delete to trash; an active binding is cleared first (§27). */
     fun trashProject(projectId: Long) {
+        trashProject(projectId, guardUnsavedWork = true)
+    }
+
+    private fun trashProject(projectId: Long, guardUnsavedWork: Boolean) {
+        if (guardUnsavedWork && _state.value.currentProject?.id == projectId &&
+            holdForUnsavedWork(PendingProjectSwitch.PendingAction.TRASH, projectId)
+        ) return
         lifecycleMutation(projectId, ServiceMessageCodec.encode("proj_vm_trashed")) { ws ->
             projectRuntimeService.trashProject(ws, projectId)
         }

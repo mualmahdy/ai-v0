@@ -89,6 +89,38 @@
     <string name="art_vm_versions_unavailable">Could not load the versions of this artifact.</string>
     <string name="art_vm_rollback_rejected">Rollback refused: this scope may not modify the artifact.</string>
     <string name="art_vm_rolled_back">Version %1$d was created with the content of the selected version.</string>
+    <!-- P5-F4 — Workspace switch clarity & rename (§4.4) / unsaved work (§8) -->
+    <string name="ws_switch_confirm_title">Switch workspace?</string>
+    <string name="ws_switch_confirm_target">You will move to \"%1$s\".</string>
+    <string name="ws_switch_confirm_execution">There are %1$d active executions in the current workspace \"%2$s\".</string>
+    <string name="ws_switch_confirm_execution_pinned">An execution stays bound to its original pinned context (the workspace, project and session it started in) and is not re-bound to the new workspace; its result is saved to its original session. This execution will not be followed on screen after the switch.</string>
+    <string name="ws_switch_confirm_discard">The unsaved work listed above will be lost if you continue.</string>
+    <string name="ws_switch_confirm">Switch</string>
+    <string name="ws_switch_stay">Stay</string>
+    <string name="unsaved_composer_draft">Unsent text in the composer.</string>
+    <string name="unsaved_attachment_drafts">%1$d selected or preparing attachments.</string>
+    <string name="unsaved_import_in_flight">An attachment import that has not completed.</string>
+    <string name="unsaved_canvas_edits">Unsaved edits in the artifact canvas.</string>
+    <string name="proj_switch_confirm_title">Change the active project?</string>
+    <string name="proj_switch_confirm_open">\"%1$s\" will become the active project.</string>
+    <string name="proj_switch_confirm_archive">\"%1$s\", the current active project, will be archived.</string>
+    <string name="proj_switch_confirm_trash">\"%1$s\", the current active project, will be moved to trash.</string>
+    <string name="proj_switch_confirm_create">\"%1$s\" will be created and become the active project.</string>
+    <string name="proj_switch_confirm">Continue</string>
+    <string name="ws_rename_title">Rename workspace</string>
+    <string name="ws_rename_label">New name</string>
+    <string name="ws_rename_blank">A blank name is not accepted.</string>
+    <string name="ws_rename_too_long">The name is longer than the allowed limit (80 characters).</string>
+    <string name="ws_rename_failed">The new name could not be saved.</string>
+    <string name="ws_rename_confirm">Save</string>
+    <string name="ws_rename_action">Rename</string>
+    <string name="ws_rename_action_cd">Rename workspace %1$s</string>
+    <string name="ws_rename_done">The workspace was renamed to \"%1$s\".</string>
+    <string name="ws_switcher_selected">Active</string>
+    <!-- P5-F4 — ViewModel messages -->
+    <string name="set_vm_rename_blank">A blank name is not accepted.</string>
+    <string name="set_vm_rename_too_long">The name is longer than the allowed limit (80 characters).</string>
+    <string name="set_vm_rename_failed">The new name could not be saved.</string>
     <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
     <string name="proj_vm_restored">Project %1$s was restored to Active (it was not made the current project).</string>
     <string name="proj_vm_project_restore_failed">The project could not be restored.</string>

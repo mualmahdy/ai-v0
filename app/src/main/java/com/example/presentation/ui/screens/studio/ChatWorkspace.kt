@@ -193,6 +193,8 @@ fun ChatWorkspace(
     /** FIW Stage 1: opens a conversation ATTACHMENT in the shared canvas. */
     onOpenAttachment: (com.example.presentation.state.ChatEntryAttachment) -> Unit = {},
     /** FIW Stage 1: export the ACTIVE canvas artifact to the device (SAF). */
+    /** PHASE 5 (§8.2): the canvas reports unsaved edits to the Studio owner. */
+    onArtifactEditsDirtyChanged: (Boolean) -> Unit = {},
     onExportActiveArtifact: () -> Unit = {},
     /** FIW Stage 1: share the ACTIVE canvas artifact as a real file stream. */
     onShareActiveArtifact: () -> Unit = {},
@@ -572,6 +574,7 @@ fun ChatWorkspace(
                 onRollbackVersion = onRollbackArtifactVersion,
                 onExport = onExportActiveArtifact,
                 onShare = onShareActiveArtifact,
+                onUnsavedEditsChanged = onArtifactEditsDirtyChanged,
                 modifier = Modifier
                     .width(panePolicy.artifactPaneWidthDp.coerceAtLeast(1).dp)
                     .fillMaxHeight()
@@ -601,6 +604,7 @@ fun ChatWorkspace(
                 onRollbackVersion = onRollbackArtifactVersion,
                 onExport = onExportActiveArtifact,
                 onShare = onShareActiveArtifact,
+                onUnsavedEditsChanged = onArtifactEditsDirtyChanged,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 720.dp)

@@ -458,6 +458,9 @@ fun StudioScreen(
                     }
                 }
             },
+        // PHASE 5 (§8.2): the canvas's unsaved edits reach the Studio owner
+        // for the context-switch guard.
+        onArtifactEditsDirtyChanged = studioViewModel::setArtifactEditsDirty,
             // CLOSURE §8: the artifact canvas's full version lifecycle.
             onLoadArtifactVersions = studioViewModel::loadArtifactVersions,
             onSaveArtifactVersion = { studioViewModel.saveArtifactCanvasVersion(it) },

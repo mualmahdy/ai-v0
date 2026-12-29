@@ -62,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -288,6 +289,9 @@ fun MainAppScreen(
     // activeProjectId binding) that the TopBar subtitle and the Home work
     // center compose on.
     val projectsState by projectsViewModel.state.collectAsState()
+    // PHASE 5 (P5-F4): a workspace switch held for an explicit decision — ONE
+    // dialog serves the top-bar switcher and the Settings manager.
+    val settingsState by settingsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     // STEP 1 (navigation back-stack semantics): the shell's single
@@ -1015,6 +1019,14 @@ fun MainAppScreen(
             }
         }
 
+        settingsState.pendingWorkspaceSwitch?.let { pending ->
+            com.example.presentation.ui.components.WorkspaceSwitchConfirmDialog(
+                pending = pending,
+                currentWorkspaceName = activeWorkspace?.name,
+                onConfirm = { settingsViewModel.confirmPendingSwitch() },
+                onCancel = { settingsViewModel.cancelPendingSwitch() }
+            )
+        }
         if (createWorkspaceOpen) {
             CreateWorkspaceDialog(
                 onConfirm = { name, description ->
@@ -1612,30 +1624,25 @@ private fun WorkspaceTopBar(
                     onDismissRequest = { switcherOpen = false }
                 ) {
                     allWorkspaces.forEach { (name, id) ->
+                        val selected = id == activeWorkspaceId
+                        val selectedLabel = stringResource(com.example.R.string.ws_switcher_selected)
                         DropdownMenuItem(
                             text = {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = name,
-                                        fontWeight = if (id == activeWorkspaceId) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                    if (id == activeWorkspaceId) {
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .background(
-                                                    MaterialTheme.colorScheme.tertiary,
-                                                    CircleShape
-                                                )
-                                        )
-                                    }
-                                }
+                                // PHASE 5 (P5-F4 §4.4.A): the active workspace is
+                                // marked by TEXT and a check glyph (never colour
+                                // alone) and exposes its selection to accessibility
+                                // services. No execution indicator.
+                                com.example.presentation.ui.components.WorkspaceSwitcherOptionLabel(
+                                    name = name,
+                                    selected = selected,
+                                    selectedLabel = selectedLabel
+                                )
                             },
                             onClick = {
                                 onSwitchWorkspace(id)
                                 switcherOpen = false
-                            }
+                            },
+                            modifier = Modifier.testTag("workspace_option_$id")
                         )
                     }
                     DropdownMenuItem(

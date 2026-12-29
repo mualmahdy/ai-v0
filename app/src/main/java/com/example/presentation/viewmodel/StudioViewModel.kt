@@ -287,7 +287,14 @@ class StudioViewModel(
          * version history (the versions sheet's data; empty = not loaded).
          */
         val artifactVersions: List<com.example.application.artifacts.ArtifactService.ArtifactVersionInfo> = emptyList(),
-        val errorMessage: UiText? = null
+        val errorMessage: UiText? = null,
+        /**
+         * PHASE 5 (Contract V1.2 §8.2 — P5-F4): the open Artifact Canvas holds
+         * edits the user has not saved as a version yet. Reported by the
+         * canvas; read by the context-switch guard so a workspace/project
+         * switch never discards it silently. Reset when the preview closes.
+         */
+        val hasUnsavedArtifactEdits: Boolean = false
     )
 
     private val _state = MutableStateFlow(StudioUiState())
@@ -402,7 +409,14 @@ class StudioViewModel(
                 executionLog = emptyList(),
                 liveExecution = null,
                 sessionTurnStartMs = 0L,
-                restoredAgentId = null
+                restoredAgentId = null,
+                // PHASE 5 (Contract V1.2 §8.1.4/§8.1.5 — P5-F4): an unsent
+                // Composer draft belongs to the scope being LEFT. It is never
+                // shown under another workspace/project; the switch entry
+                // points (SettingsViewModel / ProjectsViewModel) asked for an
+                // explicit confirmation through the unsaved-work guard before
+                // this sentinel fires, so nothing is dropped silently.
+                promptInput = ""
             )
         }
     }
@@ -436,7 +450,8 @@ class StudioViewModel(
                 activeArtifact = null,
                 artifactContent = null,
                 isArtifactLoading = false,
-                artifactError = null
+                artifactError = null,
+                hasUnsavedArtifactEdits = false
             )
         }
     }
@@ -606,6 +621,17 @@ class StudioViewModel(
                     artifactError = null
                 )
             }
+        }
+    }
+
+    /**
+     * PHASE 5 (§8.2): the canvas reports whether it currently holds unsaved
+     * edits (an edit buffer that differs from the saved content). Pure state
+     * mirror — the save itself stays the canvas's append-only version save.
+     */
+    fun setArtifactEditsDirty(dirty: Boolean) {
+        if (_state.value.hasUnsavedArtifactEdits != dirty) {
+            _state.update { it.copy(hasUnsavedArtifactEdits = dirty) }
         }
     }
 

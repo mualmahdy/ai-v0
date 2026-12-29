@@ -423,6 +423,22 @@ class MainActivity : FragmentActivity() {
         } else {
             LayoutDirection.Ltr
         }
+        // PHASE 5 (Contract V1.2 §8 — P5-F4/F1): the unsaved-work snapshot the
+        // context-switch guards read — composed HERE from the owning feature
+        // ViewModels' real state (Studio composer + canvas, chat attachment
+        // drafts). The guards live in SettingsViewModel (workspace switch)
+        // and ProjectsViewModel (project switch); neither reads another
+        // feature's state itself.
+        val unsavedWorkSnapshot: () -> com.example.presentation.state.UnsavedWork = {
+            com.example.presentation.state.UnsavedWork.detect(
+                promptInput = studioViewModel.state.value.promptInput,
+                attachmentDraftCount = chatCapabilitiesViewModel.state.value.attachmentDrafts.size,
+                importingAttachment = chatCapabilitiesViewModel.state.value.isImportingAttachment,
+                artifactCanvasEdits = studioViewModel.state.value.hasUnsavedArtifactEdits
+            )
+        }
+        settingsViewModel.attachUnsavedWorkProvider(unsavedWorkSnapshot)
+        projectsViewModel.attachUnsavedWorkProvider(unsavedWorkSnapshot)
         setContent {
             // STAGE 7 — the REAL theme setting: the persisted policy resolves
             // against the live system dark-mode at composition time (SYSTEM

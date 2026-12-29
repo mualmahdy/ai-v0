@@ -89,6 +89,38 @@
     <string name="art_vm_versions_unavailable">تعذّر تحميل إصدارات هذا المخرج.</string>
     <string name="art_vm_rollback_rejected">رُفض التراجع: لا يملك هذا النطاق صلاحية تعديل المخرج.</string>
     <string name="art_vm_rolled_back">أُنشئ الإصدار %1$d بمحتوى النسخة المحددة.</string>
+    <!-- P5-F4 — Workspace switch clarity & rename (§4.4) / unsaved work (§8) -->
+    <string name="ws_switch_confirm_title">تبديل مساحة العمل؟</string>
+    <string name="ws_switch_confirm_target">ستنتقل إلى «%1$s».</string>
+    <string name="ws_switch_confirm_execution">يوجد %1$d تنفيذ نشط في مساحة العمل الحالية «%2$s».</string>
+    <string name="ws_switch_confirm_execution_pinned">التنفيذ مرتبط بسياقه الأصلي (المساحة والمشروع والجلسة التي بدأ فيها) ولا يُعاد ربطه بالمساحة الجديدة؛ تُحفظ نتيجته في جلسته الأصلية. لن تتابع هذا التنفيذ على الشاشة بعد التبديل.</string>
+    <string name="ws_switch_confirm_discard">سيُفقد العمل غير المحفوظ المذكور أعلاه إن واصلت.</string>
+    <string name="ws_switch_confirm">تبديل</string>
+    <string name="ws_switch_stay">البقاء</string>
+    <string name="unsaved_composer_draft">نص غير مرسل في حقل الكتابة.</string>
+    <string name="unsaved_attachment_drafts">%1$d مرفق محدد أو قيد التجهيز.</string>
+    <string name="unsaved_import_in_flight">استيراد مرفق لم يكتمل بعد.</string>
+    <string name="unsaved_canvas_edits">تعديلات غير محفوظة في لوحة المخرج.</string>
+    <string name="proj_switch_confirm_title">تغيير المشروع النشط؟</string>
+    <string name="proj_switch_confirm_open">سيصبح «%1$s» هو المشروع النشط.</string>
+    <string name="proj_switch_confirm_archive">ستُؤرشف «%1$s» وهو المشروع النشط الحالي.</string>
+    <string name="proj_switch_confirm_trash">سيُنقل «%1$s» وهو المشروع النشط الحالي إلى المهملات.</string>
+    <string name="proj_switch_confirm_create">سيُنشأ «%1$s» ويصبح هو المشروع النشط.</string>
+    <string name="proj_switch_confirm">متابعة</string>
+    <string name="ws_rename_title">إعادة تسمية مساحة العمل</string>
+    <string name="ws_rename_label">الاسم الجديد</string>
+    <string name="ws_rename_blank">لا يقبل اسم فارغ.</string>
+    <string name="ws_rename_too_long">الاسم أطول من الحد المسموح (80 حرفاً).</string>
+    <string name="ws_rename_failed">تعذّر حفظ الاسم الجديد.</string>
+    <string name="ws_rename_confirm">حفظ</string>
+    <string name="ws_rename_action">إعادة تسمية</string>
+    <string name="ws_rename_action_cd">إعادة تسمية مساحة العمل %1$s</string>
+    <string name="ws_rename_done">حُدّث اسم مساحة العمل إلى «%1$s».</string>
+    <string name="ws_switcher_selected">نشطة</string>
+    <!-- P5-F4 — ViewModel messages -->
+    <string name="set_vm_rename_blank">لا يقبل اسم فارغ.</string>
+    <string name="set_vm_rename_too_long">الاسم أطول من الحد المسموح (80 حرفاً).</string>
+    <string name="set_vm_rename_failed">تعذّر حفظ الاسم الجديد.</string>
     <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
     <string name="proj_vm_restored">استُعيد المشروع %1$s إلى الحالة النشطة (لم يصبح المشروع النشط الحالي).</string>
     <string name="proj_vm_project_restore_failed">تعذّرت استعادة المشروع.</string>

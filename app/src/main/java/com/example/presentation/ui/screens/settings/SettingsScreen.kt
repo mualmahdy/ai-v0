@@ -21,6 +21,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachMoney
@@ -45,6 +47,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -178,6 +181,17 @@ fun SettingsScreen(
         settingsState.errorMessage?.let { error ->
             snackbarHostState.showSnackbar(error)
             settingsViewModel.dismissError()
+        }
+    }
+    // PHASE 5 (P5-F4 §4.4.C): a completed rename is confirmed once, honestly
+    // (the resource-keyed message resolves with the new name at display).
+    val renameDoneMessage: String? = settingsState.renameSuccess?.let { name ->
+        stringResource(R.string.ws_rename_done, name)
+    }
+    LaunchedEffect(renameDoneMessage) {
+        if (renameDoneMessage != null) {
+            snackbarHostState.showSnackbar(renameDoneMessage)
+            settingsViewModel.dismissRenameSuccess()
         }
     }
     LaunchedEffect(appLockState?.errorMessage) {
@@ -787,7 +801,8 @@ fun SettingsScreen(
                                 } else stringResource(R.string.set_workspace_no_project),
                                 isActive = isActive,
                                 isSwitching = isActive.not() && settingsState.isSwitchingWorkspace,
-                                onClick = { settingsViewModel.switchWorkspace(workspace.id) }
+                                onClick = { settingsViewModel.switchWorkspace(workspace.id) },
+                                onRename = { settingsViewModel.startRename(workspace.id) }
                             )
                         }
                     }
@@ -948,6 +963,18 @@ fun SettingsScreen(
         }
     }
 
+    // PHASE 5 (P5-F4 §4.4.C): the rename dialog — the draft lives in the dialog
+    // (rotation-safe); a rejection stays inline with its reason.
+    val renameTargetId = settingsState.renamingWorkspaceId
+    val renameTargetName = allWorkspaces.firstOrNull { it.id == renameTargetId }?.name
+    if (renameTargetId != null && renameTargetName != null) {
+        com.example.presentation.ui.components.RenameWorkspaceDialog(
+            initialName = renameTargetName,
+            rejectionKey = settingsState.renameRejection,
+            onConfirm = { settingsViewModel.renameWorkspace(renameTargetId, it) },
+            onDismiss = { settingsViewModel.startRename(null) }
+        )
+    }
     if (createWorkspaceOpen) {
         CreateWorkspaceSettingsDialog(
             onConfirm = { name, description ->
@@ -1211,7 +1238,9 @@ private fun WorkspaceCard(
     projectLabel: String,
     isActive: Boolean,
     isSwitching: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    /** PHASE 5 (P5-F4 §4.4.C): opens the rename dialog for this workspace. */
+    onRename: () -> Unit = {}
 ) {
     Card(
         modifier = Modifier
@@ -1267,6 +1296,20 @@ private fun WorkspaceCard(
                     StatusBadge(networkPolicyLabel, MaterialTheme.colorScheme.secondary, filled = false)
                     StatusBadge(projectLabel, MaterialTheme.colorScheme.outline, filled = false)
                 }
+            }
+            // PHASE 5 (§4.4.C): rename — identity and content never change.
+            IconButton(
+                onClick = onRename,
+                modifier = Modifier
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("btn_rename_workspace_$workspaceName")
+            ) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.ws_rename_action_cd, workspaceName),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             if (!isActive) {
                 Icon(

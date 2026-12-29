@@ -114,6 +114,8 @@ fun ProjectsScreen(
     onOpenArtifacts: (Project) -> Unit = {}
 ) {
     val state by viewModel.state.collectAsState()
+    // PHASE 5 (§8): a project switch held because unsaved work would be lost.
+    val pendingProjectSwitch by viewModel.pendingProjectSwitch.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     var createOpen by rememberSaveable { mutableStateOf(false) }
     var renameTarget by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -451,6 +453,18 @@ fun ProjectsScreen(
         }
     }
 
+    pendingProjectSwitch?.let { pending ->
+        val pendingName = pending.targetName
+            ?: (state.projects + state.archivedProjects + state.trashedProjects)
+                .firstOrNull { it.id == pending.projectId }?.name
+            ?: ""
+        com.example.presentation.ui.components.ProjectSwitchConfirmDialog(
+            pending = pending,
+            projectName = pendingName,
+            onConfirm = { viewModel.confirmPendingProjectSwitch() },
+            onCancel = { viewModel.cancelPendingProjectSwitch() }
+        )
+    }
     if (createOpen) {
         CreateProjectDialog(
             onConfirm = { name, description ->
