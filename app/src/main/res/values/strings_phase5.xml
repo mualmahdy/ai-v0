@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  PHASE 5 (Contract V1.2) — Core Workspace Experience strings (Arabic default).
+  Every key here has an English twin in values-en/strings_phase5.xml (§9.3).
+  ============================================================================
+-->
+<resources>
+    <!-- P5-F1 — Project lifecycle visibility & restore (§4.1) -->
+    <string name="projects_section_archived">المشاريع المؤرشفة</string>
+    <string name="projects_section_trashed">المشاريع في المهملات</string>
+    <string name="projects_section_archived_empty">لا توجد مشاريع مؤرشفة في هذه المساحة.</string>
+    <string name="projects_section_trashed_empty">لا توجد مشاريع في مهملات هذه المساحة.</string>
+    <string name="projects_section_loading">جارٍ تحميل القسم…</string>
+    <string name="projects_section_retry">إعادة المحاولة</string>
+    <string name="projects_section_toggle_cd">فتح أو إغلاق قسم %1$s</string>
+    <string name="projects_lifecycle_hint">يمكن استعادة المشاريع المؤرشفة أو المهملة إلى الحالة النشطة. لا يصبح المشروع المستعاد هو المشروع النشط تلقائياً؛ فتحه عملية صريحة منك.</string>
+    <string name="projects_restore_to_active">استعادة</string>
+    <string name="projects_restore_cd">استعادة المشروع %1$s إلى الحالة النشطة</string>
+    <string name="projects_state_archived">مؤرشف</string>
+    <string name="projects_state_trashed">في المهملات</string>
+    <string name="projects_archived_on">أُرشف في %1$s</string>
+    <string name="projects_trashed_on">نُقل إلى المهملات في %1$s</string>
+    <string name="projects_section_state_expanded">مفتوح</string>
+    <string name="projects_section_state_collapsed">مغلق</string>
+    <string name="projects_section_count">(%1$d)</string>
+    <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
+    <string name="proj_vm_restored">استُعيد المشروع %1$s إلى الحالة النشطة (لم يصبح المشروع النشط الحالي).</string>
+    <string name="proj_vm_project_restore_failed">تعذّرت استعادة المشروع.</string>
+    <string name="proj_vm_section_load_failed">تعذّر تحميل قسم المشاريع: %1$s</string>
+</resources>

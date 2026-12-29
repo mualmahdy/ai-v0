@@ -101,7 +101,7 @@
     <string name="projects_import_progress">Importing…</string>
     <string name="projects_list_empty_hint">Create this workspace\'s first project to start working inside its isolated scope.</string>
     <string name="projects_list_empty_title">No active projects</string>
-    <string name="projects_list_header">Workspace projects</string>
+    <string name="projects_list_header">Active projects</string>
     <string name="projects_move">Move project</string>
     <string name="projects_none_current">No active project — choose one from the list or create a new one.</string>
     <string name="projects_open">Open project</string>

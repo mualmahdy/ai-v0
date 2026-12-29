@@ -57,7 +57,7 @@
     <string name="projects_subtitle">مشاريع مساحة العمل النشطة — إنشاء وفتح وتبديل وإدارة</string>
     <string name="projects_current_header">المشروع الحالي</string>
     <string name="projects_none_current">لا مشروع نشط — اختر مشروعًا من القائمة أو أنشئ مشروعًا جديدًا.</string>
-    <string name="projects_list_header">مشاريع المساحة</string>
+    <string name="projects_list_header">المشاريع النشطة</string>
     <string name="projects_list_empty_title">لا مشاريع نشطة</string>
     <string name="projects_list_empty_hint">أنشئ أول مشروع لهذه المساحة ليبدأ العمل ضمن نطاقه المعزول.</string>
     <string name="projects_create">مشروع جديد</string>

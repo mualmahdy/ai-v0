@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ============================================================================
+  PHASE 5 (Contract V1.2) — Core Workspace Experience strings (English).
+  Every key here has an Arabic twin in values/strings_phase5.xml (§9.3).
+  ============================================================================
+-->
+<resources>
+    <!-- P5-F1 — Project lifecycle visibility & restore (§4.1) -->
+    <string name="projects_section_archived">Archived projects</string>
+    <string name="projects_section_trashed">Trashed projects</string>
+    <string name="projects_section_archived_empty">No archived projects in this workspace.</string>
+    <string name="projects_section_trashed_empty">No projects in this workspace\'s trash.</string>
+    <string name="projects_section_loading">Loading section…</string>
+    <string name="projects_section_retry">Retry</string>
+    <string name="projects_section_toggle_cd">Expand or collapse the %1$s section</string>
+    <string name="projects_lifecycle_hint">Archived and trashed projects can be restored to Active. A restored project does not become the active project automatically; opening it is an explicit action.</string>
+    <string name="projects_restore_to_active">Restore</string>
+    <string name="projects_restore_cd">Restore project %1$s to Active</string>
+    <string name="projects_state_archived">Archived</string>
+    <string name="projects_state_trashed">In trash</string>
+    <string name="projects_archived_on">Archived on %1$s</string>
+    <string name="projects_trashed_on">Moved to trash on %1$s</string>
+    <string name="projects_section_state_expanded">Expanded</string>
+    <string name="projects_section_state_collapsed">Collapsed</string>
+    <string name="projects_section_count">(%1$d)</string>
+    <!-- P5-F1 — ViewModel durable envelopes (ServiceMessageCodec keys) -->
+    <string name="proj_vm_restored">Project %1$s was restored to Active (it was not made the current project).</string>
+    <string name="proj_vm_project_restore_failed">The project could not be restored.</string>
+    <string name="proj_vm_section_load_failed">Could not load the projects section: %1$s</string>
+</resources>

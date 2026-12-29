@@ -247,7 +247,11 @@ class ProjectsViewModelTest {
         }
         // The workspace mirror (every feature's re-scope trigger) moved too.
         assertEquals(sandbox.id, service.activeWorkspace.value?.activeProjectId)
-        // No bleed: the other project is still in the list.
+        // No bleed: the other project is still in the list. Awaited on the flow
+        // (the suite's determinism rule): since 5B-1 a re-scope CANCELS the
+        // superseded Room collectors (they used to leak and emit late), so
+        // the re-scoped list lands on the new collector's own emission.
+        viewModel.state.awaitWhere { it.projects.any { p -> p.id == second.id } }
         assertTrue(viewModel.state.value.projects.any { it.id == second.id })
     }
 
