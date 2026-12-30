@@ -921,4 +921,6 @@
     <string name="chat_sheets_econ_price_authority_absent">The pricing authority is absent in this build</string>
     <string name="chat_sheets_econ_rate_limits">Rate limits: %1$s req/min • %2$s tok/min</string>
     <string name="chat_sheets_econ_entitlement_line">Active entitlement (%1$s) — remaining: %2$s</string>
+    <string name="chat_header_more_cd">More chat actions</string>
+    <string name="more_search_clear_cd">Clear search</string>
 </resources>

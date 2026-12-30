@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.infrastructure.persistence.dao.CostDimensionRow
 import com.example.infrastructure.persistence.dao.PeriodBalanceRow
+import com.example.presentation.state.Phase6SpacePolicy
+import com.example.presentation.ui.format.displayDate
 import com.example.presentation.ui.format.displayDateTime
 import com.example.presentation.ui.format.displayMicroCurrency
 
@@ -109,7 +111,8 @@ internal fun PeriodBalanceCard(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = row.periodId,
+                    // A date identifies the period to a person; the raw id stays in the tag.
+                    text = displayDate(row.periodStartEpochMs),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
@@ -181,7 +184,7 @@ internal fun PeriodBalanceCard(
             }
             androidx.compose.foundation.layout.BoxWithConstraints {
                 if (maxWidth < 480.dp) {
-                    Column {
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                             statLimit()
                             statPosted()
@@ -243,26 +246,24 @@ internal fun PeriodLifecycleBadge(
 
 @Composable
 internal fun UtilizationLine(postedToLimit: Float, holdsToLimit: Float) {
-    val postedPct = if (postedToLimit.isNaN()) null else (postedToLimit * 100).toInt()
-    val holdsPct = if (holdsToLimit.isNaN()) null else (holdsToLimit * 100).toInt()
-    val text = when {
-        postedPct == null && holdsPct == null -> stringResource(R.string.budget_utilization_no_limit)
-        else -> buildString {
+    // Signed ledger effects: the policy turns them into consumed/held shares.
+    val usage = Phase6SpacePolicy.budgetUsage(postedToLimit, holdsToLimit)
+    val text = if (usage.consumedPercent == null && usage.heldPercent == null) {
+        stringResource(R.string.budget_utilization_no_limit)
+    } else {
+        buildString {
             append(stringResource(R.string.budget_utilization_prefix))
-            append(postedPct?.let { "$it%" } ?: "—")
+            append(usage.consumedPercent?.let { "$it%" } ?: "—")
             append(stringResource(R.string.budget_utilization_posted))
-            append(holdsPct?.let { "$it%" } ?: "—")
+            append(usage.heldPercent?.let { "$it%" } ?: "—")
             append(stringResource(R.string.budget_utilization_holds))
         }
     }
-    val warning = (postedPct ?: 0) >= 80 || (holdsPct ?: 0) >= 80
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = when {
-            warning -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        }
+        color = if (usage.warning) MaterialTheme.colorScheme.error
+        else MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
 
@@ -280,29 +281,32 @@ internal fun BalanceStat(
         color = if (highlight) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
         else MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+        // Label line over the amount: two rows instead of three stacked ones.
+        Column(modifier = Modifier.padding(vertical = 6.dp, horizontal = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                    tint = if (highlight) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = value,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

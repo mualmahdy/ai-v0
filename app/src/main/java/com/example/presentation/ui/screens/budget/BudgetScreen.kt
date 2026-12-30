@@ -1,5 +1,6 @@
 package com.example.presentation.ui.screens.budget
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
@@ -163,7 +164,17 @@ fun BudgetScreen(
             }
         }
 
-        // ---- The ACTIVE section ----
+        // ---- The ACTIVE section (width-capped so money rows stay scannable
+        // on tablets and landscape) ----
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .widthIn(max = com.example.presentation.state.Phase6SpacePolicy.BUDGET_CONTENT_MAX_WIDTH_DP.dp)
+                .fillMaxWidth()
+        ) {
         when (state.selectedTab) {
             WorkspaceRoutes.BudgetTab.OVERVIEW -> BudgetOverviewSection(
                 viewModel = viewModel,
@@ -243,6 +254,8 @@ fun BudgetScreen(
                 holds = holds,
                 globalCalculatedCost = globalCalculatedCost
             )
+        }
+        }
         }
     }
 

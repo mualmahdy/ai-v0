@@ -7,17 +7,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -70,8 +71,9 @@ import com.example.domain.core.resource.ResourceType
 import com.example.domain.core.session.ConversationSession
 import com.example.presentation.state.ChatAdaptiveLayout
 import com.example.presentation.state.ChatCapabilityKey
-import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatCapabilityStatus
+import com.example.presentation.state.Phase6SpacePolicy
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.navigation.NavWidthClass
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
@@ -380,7 +382,11 @@ fun ChatWorkspace(
             )
         }
 
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            // Wide columns: timeline, banner and composer keep a readable measure.
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             // ---- 1. The UNIFIED STUDIO HEADER (§5.3 — one header, not two
             // stacked bars; the shell's WorkspaceTopBar is not composed on
             // this route) ----
@@ -395,6 +401,7 @@ fun ChatWorkspace(
                 // PHASE 6: the shell facts + the focus-mode resolver output.
                 shell = shell,
                 headerMode = headerMode,
+                imeVisible = imeBottomPx > 0,
                 // UI POLISH §6 ("important states", no internals): the live
                 // execution state — a compact indicator while the assistant
                 // works (real phases only — never engine internals).
@@ -459,7 +466,10 @@ fun ChatWorkspace(
                 // persists a versioned project artifact linked to the turn.
                 onSaveAsArtifact = { onRequestResultSave(it) },
                 onOpenAttachment = onOpenAttachment,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
+                    .fillMaxWidth()
             )
 
             // PHASE 3 (D-16, Wave 2): the staged composer prefill (the
@@ -491,6 +501,7 @@ fun ChatWorkspace(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                     modifier = Modifier
+                        .widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                         .testTag("conversation_error_banner")
@@ -559,7 +570,8 @@ fun ChatWorkspace(
                 // governance layer's remaining budget (REMAINING_UNKNOWN
                 // hides the gauge — never a fabricated bar).
                 contextTokensUsed = state.sessionTotalTokens,
-                contextTokensRemaining = state.remainingBudget
+                contextTokensRemaining = state.remainingBudget,
+                modifier = Modifier.widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
             )
         }
 

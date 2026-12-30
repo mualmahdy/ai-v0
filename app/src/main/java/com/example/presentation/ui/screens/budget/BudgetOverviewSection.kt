@@ -56,6 +56,7 @@ internal fun BudgetOverviewSection(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("budget_overview_section"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ---------- The authority card (what governs RIGHT NOW) ----------

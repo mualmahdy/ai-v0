@@ -76,6 +76,7 @@ internal fun BudgetPricingSection(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("budget_pricing_section"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ---------- The pricing editor's entry ----------

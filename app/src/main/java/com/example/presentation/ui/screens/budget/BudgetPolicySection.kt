@@ -55,6 +55,7 @@ internal fun BudgetPolicySection(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("budget_policy_section"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {

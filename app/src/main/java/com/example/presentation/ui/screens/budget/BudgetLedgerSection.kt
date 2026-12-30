@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.infrastructure.persistence.dao.PeriodBalanceRow
 import com.example.infrastructure.persistence.dao.ProviderCostRow
+import com.example.presentation.ui.format.displayDate
 import com.example.presentation.ui.format.displayMicroCurrency
 import com.example.presentation.viewmodel.BudgetViewModel
 
@@ -60,6 +61,7 @@ internal fun BudgetLedgerSection(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().testTag("budget_ledger_section"),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ---------- The period chooser (the honest current selection) ----------
@@ -84,7 +86,7 @@ internal fun BudgetLedgerSection(
                         onClick = { viewModel.selectPeriod(row.periodId) },
                         label = {
                             Text(
-                                text = row.periodId.takeLast(10),
+                                text = displayDate(row.periodStartEpochMs) + " – " + displayDate(row.periodEndEpochMs),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -97,7 +99,14 @@ internal fun BudgetLedgerSection(
 
         // ---------- The append-only ledger (the selected period) ----------
         item {
-            SectionTitle(text = stringResource(R.string.budget_section_ledger, state.selectedPeriodId ?: "—"))
+            val selectedStart = periodBalances
+                .firstOrNull { it.periodId == state.selectedPeriodId }?.periodStartEpochMs
+            SectionTitle(
+                text = stringResource(
+                    R.string.budget_section_ledger,
+                    selectedStart?.let { displayDate(it) } ?: "—"
+                )
+            )
         }
         if (ledgerEntries.isEmpty()) {
             item { HonestEmptyCard(text = stringResource(R.string.budget_ledger_empty)) }
