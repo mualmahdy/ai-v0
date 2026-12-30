@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ext_mcp_token">Auth token</string>
+    <string name="ext_mcp_token_hint">Bearer token (empty = delete)</string>
+    <string name="ext_mcp_token_save">Save</string>
+    <string name="ext_mcp_terminal">Sandbox terminal</string>
+    <string name="ext_mcp_run">Run</string>
+</resources>

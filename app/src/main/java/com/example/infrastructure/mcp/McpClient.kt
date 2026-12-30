@@ -12,13 +12,9 @@ import com.example.domain.core.tools.ToolFailure
 import com.example.domain.core.tools.ToolOutput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -49,8 +45,23 @@ class McpClient(
      * listing, runtime diagnostics). Previously the bridge returned hardcoded
      * canned strings — an illusion of capability.
      */
-    private val inProcessTools: Map<String, suspend (Map<String, Any?>) -> Outcome<ToolOutput, ToolFailure>> = emptyMap()
+    private val inProcessTools: Map<String, suspend (Map<String, Any?>) -> Outcome<ToolOutput, ToolFailure>> = emptyMap(),
+    /** Bearer token of a server id, read from secure storage on every request. */
+    private val tokenProvider: suspend (String) -> String? = { null }
 ) {
+    private val sessions = ConcurrentHashMap<String, McpSession>()
+
+    // Longer read timeout than discovery needs: sandbox commands run up to 30s.
+    private val toolClient = client.newBuilder().readTimeout(70, TimeUnit.SECONDS).build()
+
+    private fun sessionFor(server: McpServerDescriptor): McpSession =
+        sessions.getOrPut("${server.id}|${server.endpointUri}") {
+            McpSession(
+                endpoint = server.endpointUri,
+                transport = OkHttpMcpTransport(server.endpointUri, toolClient, egressControl),
+                bearerToken = { tokenProvider(server.id) }
+            )
+        }
 
     /**
      * Executes the MCP protocol handshake (initialize → initialized → tools/list)
@@ -99,120 +110,17 @@ class McpClient(
             )
         }
 
-        // Remote HTTP / SSE discovery — with a REAL MCP handshake (FIX F-8):
-        //   initialize → notifications/initialized → tools/list
+        // Remote discovery: initialize → notifications/initialized → tools/list
         try {
-            // Step 1: initialize handshake (capability negotiation).
-            val initPayload = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", UUID.randomUUID().toString())
-                put("method", "initialize")
-                put("params", JSONObject().apply {
-                    put("protocolVersion", "2024-11-05")
-                    put("capabilities", JSONObject())
-                    put("clientInfo", JSONObject().apply {
-                        put("name", "AI-V0-MCP-Client")
-                        put("version", "1.0")
-                    })
-                })
-            }
-            val initRequest = egressControl.applyEgressScope(
-                Request.Builder()
-                    .url(server.endpointUri)
-                    .post(initPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                    .header("Accept", "application/json, text/event-stream")
-                    .header("User-Agent", "AI-V0-MCP-Client/1.0")
-            ).build()
-
-            // FIX R-4: responses are closed on every path (.use).
-            val initOk = client.newCall(initRequest).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string() ?: "{}"
-                    val json = JSONObject(body)
-                    // A compliant MCP server replies with result.serverInfo; a
-                    // non-MCP endpoint (404 HTML, proxies…) won't — refuse to
-                    // "discover" tools from a non-MCP response.
-                    json.optJSONObject("result")?.has("serverInfo") == true
-                } else false
-            }
-            if (!initOk) {
-                return@withContext Outcome.Error(
-                    failure = "MCP initialize handshake failed for ${server.name} (${server.endpointUri})",
-                    diagnosticMessage = "خادم ${server.name} لم يُكمل مصافحة MCP (initialize) — لا يمكن اكتشاف أدواته بأمان."
-                )
-            }
-
-            // Step 2: notifications/initialized (per spec, before requests).
-            val initializedPayload = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("method", "notifications/initialized")
-                put("params", JSONObject())
-            }
-            client.newCall(
-                egressControl.applyEgressScope(
-                    Request.Builder()
-                        .url(server.endpointUri)
-                        .post(initializedPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                        .header("Accept", "application/json, text/event-stream")
-                ).build()
-            ).execute().use { /* notification — no response body expected */ }
-
-            // Step 3: tools/list (real discovery after capability negotiation).
-            val listToolsPayload = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", UUID.randomUUID().toString())
-                put("method", "tools/list")
-                put("params", JSONObject())
-            }
-
-            val request = egressControl.applyEgressScope(
-                Request.Builder()
-                    .url(server.endpointUri)
-                    .post(listToolsPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                    .header("Accept", "application/json, text/event-stream")
-                    .header("User-Agent", "AI-V0-MCP-Client/1.0")
-            ).build()
-
-            // FIX R-4: response closed on every path.
-            val response = client.newCall(request).execute()
-            response.use {
-                if (it.isSuccessful) {
-                    val body = it.body?.string() ?: "{}"
-                    val json = JSONObject(body)
-                    val resultObj = json.optJSONObject("result") ?: json
-                    val toolsArr = resultObj.optJSONArray("tools") ?: JSONArray()
-
-                    val discoveredTools = mutableListOf<McpDiscoveredTool>()
-                    for (i in 0 until toolsArr.length()) {
-                        val toolObj = toolsArr.getJSONObject(i)
-                        discoveredTools.add(
-                            McpDiscoveredTool(
-                                name = toolObj.optString("name", "unnamed_tool"),
-                                description = toolObj.optString("description", ""),
-                                inputSchemaJson = toolObj.optJSONObject("inputSchema")?.toString() ?: "{}"
-                            )
-                        )
-                    }
-
-                    Outcome.Success(
-                        server.copy(
-                            health = HealthStatus.HEALTHY,
-                            exposedTools = discoveredTools
-                        )
-                    )
-                } else {
-                    val code = it.code
-                    Outcome.Error(
-                        failure = "MCP discovery HTTP $code for ${server.name} (${server.endpointUri})",
-                        diagnosticMessage = "خادم MCP ${server.name} أعاد رمز HTTP $code أثناء محاولة الاكتشاف."
-                    )
-                }
-            }
+            Outcome.Success(
+                server.copy(health = HealthStatus.HEALTHY, exposedTools = sessionFor(server).listTools())
+            )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
+            val code = (e as? McpException)?.code ?: e::class.java.simpleName
             Outcome.Error(
-                failure = "MCP discovery failed for ${server.name}: ${e::class.java.simpleName} - ${e.message}",
-                diagnosticMessage = "تعذّر الوصول إلى خادم MCP ${server.name}: ${e.localizedMessage ?: e.message ?: "خطأ غير معروف"}"
+                failure = "MCP discovery failed for ${server.name}: $code - ${e.message}",
+                diagnosticMessage = "تعذّر التحقق من خادم MCP ${server.name} [$code]: ${e.message}"
             )
         }
     }
@@ -241,92 +149,56 @@ class McpClient(
             return@withContext executeInProcessTool(toolName, arguments, startTime)
         }
 
-        // Execute over HTTP / SSE
+        // Execute over Streamable HTTP
         try {
             val argsJson = JSONObject()
-            arguments.forEach { (k, v) -> argsJson.put(k, v) }
-
-            val rpcPayload = JSONObject().apply {
-                put("jsonrpc", "2.0")
-                put("id", UUID.randomUUID().toString())
-                put("method", "tools/call")
-                put("params", JSONObject().apply {
-                    put("name", toolName)
-                    put("arguments", argsJson)
-                })
-            }
-
-            val request = egressControl.applyEgressScope(
-                Request.Builder()
-                    .url(server.endpointUri)
-                    .post(rpcPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                    .header("Accept", "application/json, text/event-stream")
-                    .header("User-Agent", "AI-V0-MCP-Client/1.0")
-            ).build()
-
-            // A3 (CLOSURE FINAL STAGE §5/item 3): explicit ownership — closed
-            // on EVERY path (the non-2xx branch and a JSON parse throw
-            // previously leaked the connection; the sibling discovery path
-            // at line ~176 already uses this shape).
-            client.newCall(request).execute().use { response ->
-                val duration = System.currentTimeMillis() - startTime
-
-                if (response.isSuccessful) {
-                    val body = response.body?.string() ?: "{}"
-                    val json = JSONObject(body)
-
-                    if (json.has("error")) {
-                        val errObj = json.getJSONObject("error")
-                        val errMsg = errObj.optString("message", "خطأ غير محدد من خادم MCP")
-                        return@withContext Outcome.Error(
-                            failure = ToolFailure.InternalExecutionError(errMsg),
-                            diagnosticMessage = errMsg
-                        )
-                    }
-
-                    val resultObj = json.optJSONObject("result") ?: json
-                    val contentArr = resultObj.optJSONArray("content")
-                    val outputText = if (contentArr != null && contentArr.length() > 0) {
-                        val sb = StringBuilder()
-                        for (i in 0 until contentArr.length()) {
-                            val c = contentArr.getJSONObject(i)
-                            if (c.optString("type") == "text") {
-                                sb.append(c.optString("text")).append("\n")
-                            }
-                        }
-                        sb.toString().trim()
-                    } else {
-                        resultObj.optString("text", resultObj.toString())
-                    }
-
-                    Outcome.Success(
-                        value = ToolOutput(
-                            content = outputText,
-                            rawBytesCount = outputText.toByteArray().size.toLong()
-                        ),
-                        metadata = OutcomeMetadata(durationMs = duration, providerId = server.id)
+            arguments.forEach { (k, v) -> argsJson.put(k, JSONObject.wrap(v) ?: JSONObject.NULL) }
+            val result = sessionFor(server).callTool(toolName, argsJson)
+            if (result.isError) {
+                Outcome.Error(
+                    failure = ToolFailure.InternalExecutionError(result.text),
+                    diagnosticMessage = result.text
+                )
+            } else {
+                Outcome.Success(
+                    value = ToolOutput(
+                        content = result.text,
+                        rawBytesCount = result.text.toByteArray().size.toLong()
+                    ),
+                    metadata = OutcomeMetadata(
+                        durationMs = System.currentTimeMillis() - startTime,
+                        providerId = server.id
                     )
-                } else {
-                    Outcome.Error(
-                        failure = ToolFailure.InternalExecutionError("فشل طلب MCP HTTP: رمز الاستجابة ${response.code}"),
-                        diagnosticMessage = "استجابة غير صالحة من خادم MCP"
-                    )
-                }
+                )
             }
         } catch (e: java.net.SocketTimeoutException) {
             Outcome.Error(
-                failure = ToolFailure.ExecutionTimeout(10000L),
+                failure = ToolFailure.ExecutionTimeout(70000L),
                 diagnosticMessage = "انتهت مهلة استجابة خادم MCP."
             )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
+            val code = (e as? McpException)?.code ?: e::class.java.simpleName
             Outcome.Error(
                 failure = ToolFailure.CapabilityUnavailable(
                     capabilityName = toolName,
-                    message = "تعذر الاتصال بخادم MCP: ${e.localizedMessage}"
+                    message = "تعذر الاتصال بخادم MCP [$code]: ${e.message}"
                 ),
-                diagnosticMessage = e.localizedMessage ?: "خطأ في اتصال MCP"
+                diagnosticMessage = "[$code] ${e.message}"
             )
+        }
+    }
+
+    /** Drops cached sessions of a server (token changed or server disabled). */
+    suspend fun forget(serverId: String) = withContext(Dispatchers.IO) {
+        sessions.keys.filter { it.startsWith("$serverId|") }.forEach { key ->
+            val session = sessions.remove(key) ?: return@forEach
+            try {
+                session.close()
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                // The server expires abandoned sessions by itself.
+            }
         }
     }
 

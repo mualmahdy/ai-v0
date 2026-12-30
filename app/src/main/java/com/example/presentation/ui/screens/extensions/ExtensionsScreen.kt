@@ -1,5 +1,6 @@
 package com.example.presentation.ui.screens.extensions
 
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,8 @@ fun ExtensionsScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.state.collectAsState()
+    var tokenTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var terminalTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var addMcpOpen by rememberSaveable { mutableStateOf(false) }
     var runSkillTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var connectIntegrationTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -210,6 +213,20 @@ fun ExtensionsScreen(
                                 onCheckedChange = { viewModel.toggleMcpServer(server.id) },
                                 modifier = Modifier.testTag("switch_mcp_${server.id}")
                             )
+                        }
+                        if (!server.endpointUri.startsWith("inprocess://")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = { tokenTarget = server.id },
+                                    modifier = Modifier.testTag("btn_token_mcp_${server.id}")
+                                ) { Text(stringResource(R.string.ext_mcp_token)) }
+                                if (server.isEnabled && server.exposedTools.any { it.name == "run_command" }) {
+                                    TextButton(
+                                        onClick = { viewModel.clearTerminal(); terminalTarget = server.id },
+                                        modifier = Modifier.testTag("btn_terminal_mcp_${server.id}")
+                                    ) { Text(stringResource(R.string.ext_mcp_terminal)) }
+                                }
+                            }
                         }
                         if (server.exposedTools.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(6.dp))
@@ -445,6 +462,25 @@ fun ExtensionsScreen(
         )
     }
 
+    tokenTarget?.let { serverId ->
+        McpTokenDialog(
+            onConfirm = { token ->
+                viewModel.setMcpToken(serverId, token)
+                tokenTarget = null
+            },
+            onDismiss = { tokenTarget = null }
+        )
+    }
+
+    terminalTarget?.let { serverId ->
+        McpTerminalDialog(
+            log = state.terminalLog,
+            busy = state.terminalBusy,
+            onRun = { viewModel.runTerminalCommand(serverId, it) },
+            onDismiss = { terminalTarget = null }
+        )
+    }
+
     // ---- Run skill dialog ----
     // GAP-19 (ADR-6 step 6): the form GENERATES from the manifest's declared
     // parameters (no skill-id string branching).
@@ -516,6 +552,80 @@ private fun AddMcpDialog(
             ) {
                 Text(stringResource(R.string.ext_add_mcp_confirm), fontWeight = FontWeight.Bold)
             }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+    )
+}
+
+@Composable
+private fun McpTokenDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    // Deliberately not rememberSaveable: a secret must not enter saved instance state.
+    var token by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ext_mcp_token), fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it },
+                label = { Text(stringResource(R.string.ext_mcp_token_hint)) },
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().testTag("input_mcp_token")
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(token) }) { Text(stringResource(R.string.ext_mcp_token_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+    )
+}
+
+@Composable
+private fun McpTerminalDialog(
+    log: String,
+    busy: Boolean,
+    onRun: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var command by rememberSaveable { mutableStateOf("") }
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ext_mcp_terminal), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Shell text is always left-to-right, even in the Arabic UI.
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+                ) {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(
+                            text = log,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.fillMaxWidth().height(260.dp)
+                                .verticalScroll(scroll).testTag("terminal_log")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = command,
+                        onValueChange = { command = it },
+                        label = { Text("$") },
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        ),
+                        modifier = Modifier.fillMaxWidth().testTag("terminal_input")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onRun(command); command = "" },
+                enabled = !busy && command.isNotBlank()
+            ) { Text(stringResource(R.string.ext_mcp_run)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )

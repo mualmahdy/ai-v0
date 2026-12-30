@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 class ExtensionManager(
     private val componentRegistry: ComponentRegistry,
     private val mcpClient: McpClient = McpClient(),
+    private val credentialStore: com.example.domain.ports.provider.SecureCredentialStoragePort? = null,
     /**
      * P1-15 FIX (audit 2026 §28): the integration gateway is now ALWAYS
      * injected by the composition root as an EGRESS-CONTROLLED instance —
@@ -64,6 +65,8 @@ class ExtensionManager(
 
     private val _plugins = MutableStateFlow<List<PluginManifest>>(emptyList())
     val plugins: StateFlow<List<PluginManifest>> = _plugins.asStateFlow()
+
+    private val registeredMcpTools = java.util.concurrent.CopyOnWriteArraySet<String>()
 
     private val _mcpServers = MutableStateFlow<List<McpServerDescriptor>>(emptyList())
     val mcpServers: StateFlow<List<McpServerDescriptor>> = _mcpServers.asStateFlow()
@@ -155,18 +158,9 @@ class ExtensionManager(
                 )
             ),
             McpServerDescriptor(
-                id = "mcp_filesystem_bridge",
-                name = "Local Filesystem MCP Server",
-                endpointUri = "http://127.0.0.1:8080/sse",
-                transportType = McpTransportType.SSE,
-                health = HealthStatus.UNKNOWN,
-                isEnabled = true,
-                exposedTools = emptyList()
-            ),
-            McpServerDescriptor(
                 id = "mcp_github_context",
                 name = "GitHub Context MCP Server",
-                endpointUri = "https://mcp.github.com/v1",
+                endpointUri = "https://api.githubcopilot.com/mcp/",
                 transportType = McpTransportType.HTTP_STREAM,
                 health = HealthStatus.UNKNOWN,
                 isEnabled = true,
@@ -219,9 +213,22 @@ class ExtensionManager(
                 if (configs.isNotEmpty()) {
                     val enabledMap = configs.associate { it.id to it.isEnabled }
                     _mcpServers.update { list ->
+                        val known = list.map { it.id }.toSet()
+                        // User-added servers survive a restart (UNKNOWN until verified).
+                        val restored = configs
+                            .filter { it.id !in known && USER_SERVER_ID.matches(it.id) }
+                            .map {
+                                McpServerDescriptor(
+                                    id = it.id,
+                                    name = it.name,
+                                    endpointUri = it.endpointOrConfig,
+                                    transportType = McpTransportType.HTTP_STREAM,
+                                    isEnabled = it.isEnabled
+                                )
+                            }
                         list.map { s ->
                             enabledMap[s.id]?.let { s.copy(isEnabled = it) } ?: s
-                        }
+                        } + restored
                     }
                     registerMcpToolsInRegistry()
                 }
@@ -242,6 +249,9 @@ class ExtensionManager(
      * fabricating capabilities that were never verified to exist.
      */
     private fun registerMcpToolsInRegistry() {
+        // Unregister first: disabled, failed or removed tools must not stay callable.
+        registeredMcpTools.forEach { componentRegistry.unregisterTool(it) }
+        registeredMcpTools.clear()
         for (server in _mcpServers.value) {
             if (!server.isEnabled) continue
             if (server.health != HealthStatus.HEALTHY) {
@@ -249,7 +259,8 @@ class ExtensionManager(
                 // until pingAndDiscoverMcpServer() completes a real handshake.
                 continue
             }
-            for (mcpTool in server.exposedTools) {
+            // Shell tools are user-driven (terminal) only, never agent-callable.
+            for (mcpTool in server.exposedTools.filter { it.name != TERMINAL_TOOL }) {
                     val inferredCaps = when {
                         mcpTool.name.contains("read") || mcpTool.name.contains("list") -> setOf(CapabilityType.FILE_STORAGE, CapabilityType.FILE_READ, CapabilityType.MCP_INVOCATION, CapabilityType.TOOL_EXECUTION)
                         mcpTool.name.contains("diag") || mcpTool.name.contains("system") -> setOf(CapabilityType.SYSTEM_EXECUTION, CapabilityType.MCP_INVOCATION, CapabilityType.TOOL_EXECUTION)
@@ -269,6 +280,7 @@ class ExtensionManager(
                         }
                     }
                     componentRegistry.registerTool(toolAdapter)
+                    registeredMcpTools.add(toolAdapter.declaration.name)
                 }
         }
     }
@@ -338,8 +350,12 @@ class ExtensionManager(
             ?: return Outcome.Error("خادم MCP غير موجود: $serverId")
 
         val result = mcpClient.discoverServer(server)
-        if (result is Outcome.Success) {
-            val updated = result.value
+        // A failed check must not leave a stale HEALTHY status or stale tools.
+        val updated = when (result) {
+            is Outcome.Success -> result.value
+            else -> server.copy(health = HealthStatus.UNAVAILABLE, exposedTools = emptyList())
+        }
+        if (server.isEnabled) {
             _mcpServers.update { list ->
                 list.map { if (it.id == serverId) updated else it }
             }
@@ -388,7 +404,7 @@ class ExtensionManager(
         registerMcpToolsInRegistry()
     }
 
-    fun registerNewMcpServer(name: String, endpointUri: String, transport: McpTransportType = McpTransportType.SSE) {
+    fun registerNewMcpServer(name: String, endpointUri: String, transport: McpTransportType = McpTransportType.HTTP_STREAM): String {
         // FIX F-11 (audit c03919d): a newly registered server starts with NO
         // exposed tools and UNKNOWN health. Previously it was instantly given
         // a fake "custom_mcp_query" tool as if it had been discovered. Real
@@ -405,6 +421,34 @@ class ExtensionManager(
         _mcpServers.update { it + newServer }
         registerMcpToolsInRegistry()
         persistExtensionConfig(newServer.id, "MCP_SERVER", newServer.name, newServer.endpointUri, true, newServer.health == HealthStatus.HEALTHY, newServer.health.name)
+        return newServer.id
+    }
+
+    /** Stores (or, when blank, deletes) a server's bearer token in the Keystore vault. */
+    suspend fun setMcpToken(serverId: String, token: String): Outcome<Unit, String> {
+        val store = credentialStore
+            ?: return Outcome.Error("مخزن الأسرار غير متاح — لم يُحفظ الرمز.")
+        val alias = mcpTokenAlias(serverId)
+        val outcome = if (token.isBlank()) store.deleteSecret(alias) else store.storeSecret(alias, token.trim())
+        mcpClient.forget(serverId)
+        _mcpServers.update { list ->
+            list.map {
+                if (it.id == serverId) it.copy(health = HealthStatus.UNKNOWN, exposedTools = emptyList()) else it
+            }
+        }
+        registerMcpToolsInRegistry()
+        return outcome
+    }
+
+    /** Runs one user-typed command through the server's sandboxed shell tool. */
+    suspend fun runTerminalCommand(serverId: String, command: String): Outcome<ToolOutput, ToolFailure> {
+        val server = _mcpServers.value.firstOrNull { it.id == serverId }
+        if (server == null || !server.isEnabled || server.exposedTools.none { it.name == TERMINAL_TOOL }) {
+            return Outcome.Error(
+                ToolFailure.CapabilityUnavailable(TERMINAL_TOOL, "الطرفية غير متاحة: تحقّق من الخادم أولاً.")
+            )
+        }
+        return mcpClient.callTool(server, TERMINAL_TOOL, mapOf("command" to command))
     }
 
     private fun persistExtensionConfig(id: String, type: String, name: String, endpoint: String, isEnabled: Boolean, isConnected: Boolean, health: String) {
@@ -429,5 +473,11 @@ class ExtensionManager(
                 // Ignore non-fatal db save error
             }
         }
+    }
+
+    companion object {
+        const val TERMINAL_TOOL = "run_command"
+        private val USER_SERVER_ID = Regex("mcp_\\d+")
+        fun mcpTokenAlias(serverId: String) = "mcp_token_$serverId"
     }
 }

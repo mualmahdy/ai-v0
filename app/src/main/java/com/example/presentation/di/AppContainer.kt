@@ -868,8 +868,13 @@ class AppContainer(context: Context) {
             componentRegistry = componentRegistry,
             mcpClient = McpClient(
                 egressControl = egressControl,
-                inProcessTools = inProcessMcpTools
+                inProcessTools = inProcessMcpTools,
+                tokenProvider = { serverId ->
+                    val stored = secureCredentialStorage.getSecret(ExtensionManager.mcpTokenAlias(serverId))
+                    (stored as? com.example.domain.core.Outcome.Success)?.value
+                }
             ),
+            credentialStore = secureCredentialStorage,
             // P1-15 (audit 2026 §28): ONE egress-controlled IntegrationGateway
             // for the whole process (previously this constructed an UNGOVERNED
             // OkHttpClient outside EgressControl, and ExtensionManager could

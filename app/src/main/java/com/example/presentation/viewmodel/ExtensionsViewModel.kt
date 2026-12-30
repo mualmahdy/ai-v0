@@ -42,6 +42,8 @@ class ExtensionsViewModel(
         val plugins: List<com.example.domain.core.extension.PluginManifest> = emptyList(),
         /** The registered MCP servers (health + discovered tools). */
         val mcpServers: List<com.example.domain.core.extension.McpServerDescriptor> = emptyList(),
+        val terminalLog: String = "",
+        val terminalBusy: Boolean = false,
         /** The external integrations (GitHub / Drive / Notion …). */
         val integrations: List<com.example.domain.core.extension.IntegrationDescriptor> = emptyList(),
         /** The feature's own transient diagnostic channel (local banner). */
@@ -116,8 +118,39 @@ class ExtensionsViewModel(
 
     fun pingMcpServer(serverId: String) {
         viewModelScope.launch {
-            extensionManager.pingAndDiscoverMcpServer(serverId)
+            val result = extensionManager.pingAndDiscoverMcpServer(serverId)
+            if (result is com.example.domain.core.Outcome.Error) {
+                _state.update { it.copy(errorMessage = result.diagnosticMessage) }
+            }
         }
+    }
+
+    fun setMcpToken(serverId: String, token: String) {
+        viewModelScope.launch {
+            val result = extensionManager.setMcpToken(serverId, token)
+            if (result is com.example.domain.core.Outcome.Error) {
+                _state.update { it.copy(errorMessage = result.diagnosticMessage) }
+            }
+        }
+    }
+
+    fun runTerminalCommand(serverId: String, command: String) {
+        if (command.isBlank() || _state.value.terminalBusy) return
+        _state.update { it.copy(terminalBusy = true, terminalLog = it.terminalLog + "$ $command\n") }
+        viewModelScope.launch {
+            val text = when (val result = extensionManager.runTerminalCommand(serverId, command)) {
+                is com.example.domain.core.Outcome.Success -> result.value.content
+                is com.example.domain.core.Outcome.Error -> "! " + result.diagnosticMessage.ifBlank { result.failure.toString() }
+                is com.example.domain.core.Outcome.Degraded -> "! " + result.diagnosticMessage
+            }
+            _state.update {
+                it.copy(terminalBusy = false, terminalLog = (it.terminalLog + text + "\n").takeLast(20_000))
+            }
+        }
+    }
+
+    fun clearTerminal() {
+        _state.update { it.copy(terminalLog = "") }
     }
 
     fun registerMcpServer(name: String, endpointUri: String) {

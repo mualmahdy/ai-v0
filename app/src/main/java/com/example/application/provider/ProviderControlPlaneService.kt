@@ -1179,7 +1179,8 @@ class ProviderControlPlaneService(
                 client = governedHttpClientFactory.create(
                     connectTimeoutSeconds = 10,
                     readTimeoutSeconds = 30
-                )
+                ),
+                apiKeyProvider = { getSecret(config.authAlias ?: config.id) }
             )
         }
     }

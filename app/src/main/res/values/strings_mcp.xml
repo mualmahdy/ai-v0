@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ext_mcp_token">رمز المصادقة</string>
+    <string name="ext_mcp_token_hint">رمز Bearer (فارغ = حذف)</string>
+    <string name="ext_mcp_token_save">حفظ</string>
+    <string name="ext_mcp_terminal">الطرفية المعزولة</string>
+    <string name="ext_mcp_run">تنفيذ</string>
+</resources>
