@@ -3,16 +3,16 @@
 Contract: `docs/contracts/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md`
 Branch: `feat/phase-6-core-interaction-economic-workspace`
 Base SHA (main at execution start): `f2f1b284b6d3cfae16c4770aa9240566af037eed`
-Series: `git format-patch f2f1b284..HEAD` — 8 commits
-(the series' final commit is this report's own commit; its SHA is the `From`
-line of `0008-*.patch`, and the series is delivered as the patch bundle
-alongside this report).
+Series: the full `git format-patch f2f1b284..HEAD` bundle is delivered
+alongside this report (its final commit is this report's own commit, so the
+series' exact SHA list lives in the delivered patch headers — never in this
+self-referencing text).
 Main was never rewritten; the branch contains only phase-6 work (no
 unrelated changes).
 
 ## 1. Delivery bundle
 
-- `p6-patch/0001..0008-*.patch` — the full series, applicable to the base
+- `p6-patch/0001..*.patch` — the full series, applicable to the base
   SHA with `git am` (rehearsed — §6).
 - This report + the gate reports + the defect register (also committed in
   the series):
@@ -124,18 +124,22 @@ git clone <repo> verify && cd verify
 git checkout f2f1b284b6d3cfae16c4770aa9240566af037eed
 git checkout -b verify-phase-6
 git am p6-patch/*.patch          # applies cleanly (rehearsed)
-git rev-parse 'HEAD^{tree}'      # == bbb13c03fe9cb1defe5a7a1b0ee011e7b3acdba7
-                                #  (identical to the branch HEAD tree)
+git rev-parse 'HEAD^{tree}'      # must EQUAL the delivering branch's
+                                 # 'HEAD^{tree}' byte-for-byte
 # then (TZ=UTC):
 ./gradlew :app:compileDebugKotlin          # rc=0 (rehearsed)
 ./gradlew :app:testDebugUnitTest           # rc=0 — 2135/0 on the clone (rehearsed)
 ```
 
-Rehearsal record (this execution, 2026-12-30): `git am` → all 8 patches
-applied without conflicts; tree identity verified byte-for-byte;
-compileDebugKotlin rc=0; the clone's own testDebugUnitTest run = **2135
-tests, 0 failures**. TD-P5-04 and TD-P5-05 are thereby closed
-(see the debt addendum §1).
+Rehearsal record (this execution, 2026-12-30), performed twice:
+1. Code-series rehearsal (every code + report commit): `git am` applied
+   all patches without conflicts; the applied clone's tree equaled the
+   branch tree byte-for-byte; `compileDebugKotlin` rc=0; the clone's own
+   `testDebugUnitTest` = **2135 tests, 0 failures**.
+2. Final-series rehearsal (the delivered bundle, adding only this
+   report + the debt addendum on top): `git am` clean; tree identity
+   re-verified against the delivering branch's tree.
+TD-P5-04 and TD-P5-05 are thereby closed (see the debt addendum §1).
 
 ## 7. Acceptance statement (contract §16)
 
