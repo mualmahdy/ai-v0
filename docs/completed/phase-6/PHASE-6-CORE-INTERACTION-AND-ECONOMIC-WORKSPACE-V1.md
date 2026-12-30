@@ -53,8 +53,8 @@
 
 ### 1.2 فصل المسارات والوثائق
 
-- `docs/UI-REDESIGN-TRACK.md` يصف مسار تفكيك ADR-6 القديم، ويعلن اكتمال شرائحه الثماني. لا يُستخدم لتفسير Phase 6 الحالية.
-- `docs/SLICE-6-CONTINUATION-STUDY.md` دراسة تاريخية لمهام Radar / Decision / Workflows التي نُفذت لاحقاً في مسار ADR-6. ليست عقد المرحلة السادسة الحالية.
+- `docs/completed/2026-09-ui-and-product-closure/UI-REDESIGN-TRACK.md` يصف مسار تفكيك ADR-6 القديم، ويعلن اكتمال شرائحه الثماني. لا يُستخدم لتفسير Phase 6 الحالية.
+- `docs/completed/2026-09-ui-and-product-closure/SLICE-6-CONTINUATION-STUDY.md` دراسة تاريخية لمهام Radar / Decision / Workflows التي نُفذت لاحقاً في مسار ADR-6. ليست عقد المرحلة السادسة الحالية.
 - المرحلة السادسة الحالية هي المرحلة التالية بعد إغلاق Phase 5B، كما يسجل `.project/state.json`.
 - `D-15` أبقى «المزيد» في ثلاث مجموعات وأجّل نموذج المراكز الخمسة إلى مراجعة Phase 6. هذا العقد يعيد فتح قرار بنية «المزيد» ضمن نطاق أمر المالك الجديد، لكنه لا يغيّر الوجهات الرئيسية أو أنماط التنقل.
 
@@ -831,13 +831,13 @@ CI على Final HEAD نفسه:
 ## 17. مراجع المصدر الملزمة
 
 - `docs/PRODUCT-DECISIONS.md` — D-14 / D-15 / D-16.
-- `docs/phase-0/PHASE-0-OPEN-DECISIONS.md` — OD-03 / OD-04 وتاريخ Five Hubs.
-- `docs/reports/STEP-3-IA-CLOSURE.md` — حدود قرار IA السابق والتمييز بين الوصول والاكتشاف.
-- `docs/UI-REDESIGN-TRACK.md` — سجل مسار ADR-6 القديم؛ لا يفسر Phase 6 الحالية.
-- `docs/contracts/PHASE-4-WORKSPACE-GEOMETRY-AND-RESPONSIVE-SHELL-V1.md` — هندسة القشرة وعقود المساحة.
-- `docs/contracts/PHASE-5-CLOSURE-AMENDMENT-V1.3.md` — ضوابط إغلاق Phase 5 والديون.
-- `docs/reports/PHASE-5-CLOSURE-REPORT-2026-12-29.md` — تقرير التسليم وقبول F1–F4.
-- `docs/ECONOMIC-GOVERNANCE-ROADMAP.md` — سياسات الميزانية والتسعير والعملة والحجوزات والديون الاقتصادية.
+- `docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md` — OD-03 / OD-04 وتاريخ Five Hubs.
+- `docs/completed/phase-0-navigation/STEP-3-IA-CLOSURE.md` — حدود قرار IA السابق والتمييز بين الوصول والاكتشاف.
+- `docs/completed/2026-09-ui-and-product-closure/UI-REDESIGN-TRACK.md` — سجل مسار ADR-6 القديم؛ لا يفسر Phase 6 الحالية.
+- `docs/completed/phase-4/PHASE-4-WORKSPACE-GEOMETRY-AND-RESPONSIVE-SHELL-V1.md` — هندسة القشرة وعقود المساحة.
+- `docs/completed/phase-5/PHASE-5-CLOSURE-AMENDMENT-V1.3.md` — ضوابط إغلاق Phase 5 والديون.
+- `docs/completed/phase-5/PHASE-5-CLOSURE-REPORT-2026-12-29.md` — تقرير التسليم وقبول F1–F4.
+- `docs/completed/2026-11-integration-economics-rctevd/ECONOMIC-GOVERNANCE-ROADMAP.md` — سياسات الميزانية والتسعير والعملة والحجوزات والديون الاقتصادية.
 - `docs/CHAT-FINAL-CLOSURE.md` — ثوابت الجلسة والتنفيذ والتخطيط التكيفي؛ يجب reconcile فقرة IME مع Manifest الحالي.
 - `app/src/main/java/com/example/presentation/ui/MainAppScreen.kt` — القشرة والهيدر وIME gate.
 - `app/src/main/java/com/example/presentation/ui/screens/studio/ChatWorkspace.kt` و`ChatComposer.kt` — Studio layout وcomposer.

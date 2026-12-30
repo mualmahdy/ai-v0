@@ -1,7 +1,7 @@
 # UI Design Closure — سجل الإغلاق والتحقق النهائي
 
 > التاريخ: 2026-09-20 · الأساس: فرع `main` عند `7a4d3a8` + هذه الحزمة (سلسلة باتشات `git am`).
-> المرجع التشريحي: `docs/UI-DESIGN-CLOSURE-AUDIT.md` (المرحلة A — الأدلة).
+> المرجع التشريحي: `docs/completed/2026-09-ui-and-product-closure/UI-DESIGN-CLOSURE-AUDIT.md` (المرحلة A — الأدلة).
 > قاعدة التصنيف: **مُثبَت فعليًا = VERIFIED بالتشغيل، لا مجرد ترجمة ناجحة.**
 
 ---

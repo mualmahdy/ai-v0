@@ -1,6 +1,6 @@
 # PHASE 6 — P6-6: FINAL DELIVERY REPORT
 
-Contract: `docs/contracts/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md`
+Contract: `docs/completed/phase-6/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md`
 Branch: `feat/phase-6-core-interaction-economic-workspace`
 Base SHA (main at execution start): `f2f1b284b6d3cfae16c4770aa9240566af037eed`
 Series: the full `git format-patch f2f1b284..HEAD` bundle is delivered
@@ -16,13 +16,13 @@ unrelated changes).
   SHA with `git am` (rehearsed — §6).
 - This report + the gate reports + the defect register (also committed in
   the series):
-  - `docs/reports/PHASE-6-P6-0-BASELINE-AND-EVIDENCE-FREEZE.md`
-  - `docs/reports/PHASE-6-P6-1-DESIGN-BLUEPRINT.md`
-  - `docs/reports/PHASE-6-P6-2-FIVE-HUBS.md`
-  - `docs/reports/PHASE-6-P6-3-STUDIO-FOCUS-AND-IME.md`
-  - `docs/reports/PHASE-6-P6-4-BUDGET-ECONOMIC-CONTROL-CENTER.md`
-  - `docs/reports/PHASE-6-P6-5-VISUAL-AND-BEHAVIORAL-CLOSURE.md`
-  - `docs/reports/PHASE-6-DEFECT-REGISTER.md`
+  - `docs/completed/phase-6/PHASE-6-P6-0-BASELINE-AND-EVIDENCE-FREEZE.md`
+  - `docs/completed/phase-6/PHASE-6-P6-1-DESIGN-BLUEPRINT.md`
+  - `docs/completed/phase-6/PHASE-6-P6-2-FIVE-HUBS.md`
+  - `docs/completed/phase-6/PHASE-6-P6-3-STUDIO-FOCUS-AND-IME.md`
+  - `docs/completed/phase-6/PHASE-6-P6-4-BUDGET-ECONOMIC-CONTROL-CENTER.md`
+  - `docs/completed/phase-6/PHASE-6-P6-5-VISUAL-AND-BEHAVIORAL-CLOSURE.md`
+  - `docs/completed/phase-6/PHASE-6-DEFECT-REGISTER.md`
   - `docs/TECH-DEBT-REGISTER-PHASE6-ADDENDUM.md`
 
 ## 2. Changed files (base → HEAD)
@@ -104,7 +104,7 @@ ReverseLegTranscriptDiagnosticsTest (studio→settings with IME up at
   the identical failing set reproduces at the BASE commit (control run);
   CI baselines stay authoritative (TD-P6-03).
 
-## 5. Defects (full register: `docs/reports/PHASE-6-DEFECT-REGISTER.md`)
+## 5. Defects (full register: `docs/completed/phase-6/PHASE-6-DEFECT-REGISTER.md`)
 
 - **P0 (both) closed in-phase:** P6-R01/R02 — provider cost never shown as
   workspace cost; workspace truth from the attribution ledger; the

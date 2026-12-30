@@ -68,7 +68,7 @@ to destination count/order, no conversation-experience redesign, no
 project/execution centers, no Settings rebuild beyond what language and
 formatting require.
 
-**Evidence base:** `docs/phase-0/PHASE-0-OPEN-DECISIONS.md` (OD-05/OD-06
+**Evidence base:** `docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md` (OD-05/OD-06
 options history — preserved as history), `BILINGUAL-READINESS-AUDIT.md`
 (§3/§4/§7 — the structural readiness: zero physical Left/Right, the
 single RTL pin at MainActivity, no embedded fonts),
@@ -155,13 +155,13 @@ reopened; no sixth top-level destination; no destination removed; no
 order/route/label/icon-identity change; W2 (the five-hubs redistribution)
 explicitly NOT activated.
 
-**Evidence base:** `docs/phase-0/PHASE-0-OPEN-DECISIONS.md` (the options
+**Evidence base:** `docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md` (the options
 history — preserved as history), the Step 3 execution order (scenario
 A/A/A), the ten path-pinned "More" entries in `NavigationShellTest`,
 `NAVIGATION-ALTERNATIVES-ANALYSIS.md` §0, and the measured repo state
 (`DashboardScreen.kt`, `WorkspaceRoutes.kt`, `TopLevelDestinations.kt`,
 `strings.xml` labels). Closure report with the discoverability walkthrough
-and gate evidence: `docs/reports/STEP-3-IA-CLOSURE.md`.
+and gate evidence: `docs/completed/phase-0-navigation/STEP-3-IA-CLOSURE.md`.
 
 **Reopen when:** the product owner explicitly issues a new decision order
 (per decision — the three reopen clauses above govern each).
@@ -173,7 +173,7 @@ and gate evidence: `docs/reports/STEP-3-IA-CLOSURE.md`.
 **Decision (2026-12-07, product owner — "Navigation Architecture Decision
 Freeze"):** the navigation architecture is FROZEN at **three modes**,
 superseding the five-independent-alternatives framing (A–E) studied in
-Phase 0 (`docs/phase-0/NAVIGATION-ALTERNATIVES-ANALYSIS.md` §3; the study
+Phase 0 (`docs/completed/phase-0-navigation/NAVIGATION-ALTERNATIVES-ANALYSIS.md` §3; the study
 is preserved there as the decision's evidence base, re-framed by its
 governing §0). This is an APPROVED architectural amendment, final for the
 current phase — not a proposal for re-discussion. The prior decision log
@@ -233,7 +233,7 @@ Size Classes, Compose capabilities and the versions actually present in
 the project must be respected when finalizing them.
 
 **What this decision does NOT resolve** (remains open in
-`docs/phase-0/PHASE-0-OPEN-DECISIONS.md`): the final destination list and
+`docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md`): the final destination list and
 order within the modes (the remainder of OD-01), the return-to-source
 policy (OD-07), the "More" structure (OD-03), radar placement (OD-04),
 the language-selection mechanism (OD-05), number/date/currency formats
@@ -292,7 +292,7 @@ layout direction (AR→RTL, EN→LTR)** an approved product requirement:
   is **3,171 quoted Arabic literals across 199 main-source Kotlin files**
   (+ ~197 raw-string blocks, vs 177 resource strings and 156 stringResource
   call sites in 8 closure-era files) — the inventory, method and per-wave
-  extraction plan are in `docs/phase-0/BILINGUAL-READINESS-AUDIT.md`.
+  extraction plan are in `docs/completed/phase-0-navigation/BILINGUAL-READINESS-AUDIT.md`.
 - Phase 0 itself performs NO extraction and adds NO English resources (the
   execution order's change boundary); the strings.xml header comment stating
   "no second language" was updated in the same phase (comment only).
@@ -392,7 +392,7 @@ OD-05/PD-UI-10). This decision's standing rule is UNCHANGED and now ACTIVE:
   scope manageable).
 - Measured scope at `a44d05a`: 3,171 inline Arabic literals in 199
   main-source Kotlin files + ~197 raw-string blocks (method + per-file
-  counts: `docs/phase-0/BILINGUAL-READINESS-AUDIT.md`); the extraction
+  counts: `docs/completed/phase-0-navigation/BILINGUAL-READINESS-AUDIT.md`); the extraction
   waves, ordering proposal and per-screen definition-of-done are defined
   there for the owner's adoption.
 - The expansion covered by this reopen INCLUDES layout direction (logical

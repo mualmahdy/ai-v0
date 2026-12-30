@@ -1,7 +1,7 @@
 # PHASE 6 — P6-2: FIVE HUBS (Capability Center Re-IA)
 
 Gate: P6-2 of the ratified contract
-`docs/contracts/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md` (§4.A).
+`docs/completed/phase-6/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md` (§4.A).
 Branch: `feat/phase-6-core-interaction-economic-workspace` (base `f2f1b284`).
 Status: **DONE — verified locally** (all evidence commands below ran in the
 execution sandbox; no gate was claimed PASS without a recorded run).

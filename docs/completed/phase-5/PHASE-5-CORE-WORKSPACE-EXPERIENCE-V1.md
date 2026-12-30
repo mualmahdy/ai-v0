@@ -92,7 +92,7 @@ Repository| "mualmahdy/ai-v0"
 Base branch| "main"
 Base SHA| "97f7a7fbf6fe5aabdc26b57b28b03608b37e4c3a"
 Working branch| "feat/phase-5-core-workspace-experience"
-Contract file| "docs/contracts/PHASE-5-CORE-WORKSPACE-EXPERIENCE-V1.md"
+Contract file| "docs/completed/phase-5/PHASE-5-CORE-WORKSPACE-EXPERIENCE-V1.md"
 Debt register| "docs/TECH-DEBT-REGISTER.md"
 
 تم التحقق سابقاً من أن "main@97f7a7f" يحتوي دمج المرحلة الرابعة، وأن فرع المرحلة الخامسة انطلق من هذه القاعدة.

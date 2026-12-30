@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-29  
 **Repository:** `mualmahdy/ai-v0`  
-**Contract superseded/amended:** `docs/contracts/PHASE-5-CORE-WORKSPACE-EXPERIENCE-V1.md` (V1.2)  
+**Contract superseded/amended:** `docs/completed/phase-5/PHASE-5-CORE-WORKSPACE-EXPERIENCE-V1.md` (V1.2)  
 **Base:** `main@97f7a7fbf6fe5aabdc26b57b28b03608b37e4c3a`  
 **Implementation head reviewed:** `68dc4e2cd6ae47e7d0cec108344f8898eb9d5a0e`  
 **PR:** https://github.com/mualmahdy/ai-v0/pull/13

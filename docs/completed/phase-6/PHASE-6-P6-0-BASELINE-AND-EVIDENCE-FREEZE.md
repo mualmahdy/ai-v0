@@ -1,7 +1,7 @@
 # Phase 6 — P6-0 Baseline & Evidence Freeze
 
 **التاريخ:** 2026-12-29 — **الحالة:** GATE PASSED (أُعد هذا التقرير قبل أي تعديل كود)
-**العقد:** `docs/contracts/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md` (V1.0)
+**العقد:** `docs/completed/phase-6/PHASE-6-CORE-INTERACTION-AND-ECONOMIC-WORKSPACE-V1.md` (V1.0)
 **أمر التنفيذ:** أمر مباشر من المالك، معتمد — `Execution Status: AUTHORIZED`
 
 ---

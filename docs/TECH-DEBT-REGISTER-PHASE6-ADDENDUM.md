@@ -12,7 +12,7 @@ path, never auto-expanded scope.
 - The finding (Phase 5): only one `testDebugUnitTest` execution was
   evidenced; `compileDebugKotlin`, `assembleDebug`,
   `compileDebugAndroidTestKotlin`, and the Release Bundle were not.
-- Phase 6 evidence (final tree, docs/reports/
+- Phase 6 evidence (final tree, docs/completed/phase-6/
   PHASE-6-P6-5-VISUAL-AND-BEHAVIORAL-CLOSURE.md §1): **all five** gates ran
   with recorded commands and results — compileDebugKotlin
   (BUILD SUCCESSFUL), testDebugUnitTest (**2135 tests, 0 failures, 0

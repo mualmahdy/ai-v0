@@ -6,7 +6,7 @@
 > المرجع الأساسي: مواصفة UI/UX v1.1 · التدقيق المكمل: AI-V0-UIUX-Spec-v1.1-Gap-Audit-Report.
 > الوكيل المنفذ: GLM 5.3 — بأمر تنفيذ معتمد للمرحلة صفر فقط.
 > **تحديث 2026-12-07: صدر أمر «تجميد القرار المعماري للتنقل» عن مالك المنتج ونُفّذ تحديث توثيقي على نفس الفرع — انظر §13.**
-> **تحديث 2026-12-09: صدر أمر «الخطوة 3 — إغلاق بنية المعلومات والوجهات» (السيناريو A/A/A) عن مالك المنتج ونُفّذ على فرع مستقل `feat/step-3-ia-destinations` (توثيق فقط، لا كود تطبيق) — انظر §14؛ سجل القرار D-15 في `docs/PRODUCT-DECISIONS.md`، وتقرير الإغلاق الكامل بالأدلة في `docs/reports/STEP-3-IA-CLOSURE.md`.**
+> **تحديث 2026-12-09: صدر أمر «الخطوة 3 — إغلاق بنية المعلومات والوجهات» (السيناريو A/A/A) عن مالك المنتج ونُفّذ على فرع مستقل `feat/step-3-ia-destinations` (توثيق فقط، لا كود تطبيق) — انظر §14؛ سجل القرار D-15 في `docs/PRODUCT-DECISIONS.md`، وتقرير الإغلاق الكامل بالأدلة في `docs/completed/phase-0-navigation/STEP-3-IA-CLOSURE.md`.**
 
 ---
 
@@ -19,7 +19,7 @@
 - لم يُستخرج أي نص من Kotlin، ولم تُنشأ موارد إنجليزية (مسموح التنفيذ في مراحل لاحقة حصراً).
 - لم يُعدّل Theme أو Design Tokens أو سلوك أي ميزة، ولم تُلمس الرادارات أو المحادثة أو التنقل.
 - لم تُشغَّل اختبارات التطبيق (لا حاجة لها في مرحلة توثيق، ولا يوصف أي اختبار بأنه ناجح) — ما شُغّل فعلياً موصوف في §8.
-- النماذج المرئية HTML/CSS مستقلة تحت `docs/phase-0/mockups/` — لا علاقة لها ببناء التطبيق ولا يجوز دمجها فيه.
+- النماذج المرئية HTML/CSS مستقلة تحت `docs/completed/phase-0-navigation/mockups/` — لا علاقة لها ببناء التطبيق ولا يجوز دمجها فيه.
 
 ## 3. حالة المسارات
 
@@ -28,13 +28,13 @@
 | 1 — حسم قرارات اللغة | **مكتمل** | تحديث D-1/D-12 في `docs/PRODUCT-DECISIONS.md` (بنصوص RESOLVED تحفظ التاريخ) + تحديث تعليق `strings.xml` + جرد الجاهزية اللغوية | `BILINGUAL-READINESS-AUDIT.md`؛ القياسات: 3,171 حرفية عربية/199 ملفاً، 177 سلسلة موارد، 156 موضع stringResource، تثبيت RTL مفرد في `MainActivity.kt:346`، صفر Left/Right فيزيائية، جزيرتا LTR في `ChatRichContent.kt:347,420` |
 | 2 — حسم مرجع ADR-6 | **مكتمل التحقيق — النتيجة UNRESOLVED** | توثيق التحقيق الكامل (§4 أدناه) ورفعه قراراً مفتوحاً (OD-02) بثلاثة خيارات للمالك | سجل Git كاملاً (163 التزاماً × 7 فروع)؛ مستودعا المالك الآخران؛ البحث العالمي في GitHub؛ عدّ الـ72 موضع استشهاد |
 | 3 — خريطة التعقيد والمخاطر | **مكتمل** | `UI-COMPLEXITY-AND-RISK-MAP.md`: 13 ملفاً مستهدفاً + عنقود المحادثة (15,222 سطراً/18 ملفاً) + خريطة ملكية 22 VM + ربط بمراحل المواصفة + قائمة «لا يُفكك لمجرد الأسطر» | قياسات wc/rg عند a44d05a (مثلاً: StudioViewModel 3,634؛ BudgetScreen 1,918؛ MainAppScreen 1,297) |
-| 4 — بدائل التنقل | **مكتمل — ثم حُسم القرار** | `NAVIGATION-ALTERNATIVES-ANALYSIS.md`: البدائل A-E × المعايير الـ14 × مصفوفة الأجهزة (6 عروض × اتجاهين) + فصل IA/قشرة + توصية مشروطة + **نماذج مرئية تفاعلية** (5 بدائل وقت التسليم × 6 شاشات × 6 مقاسات × لغتان) — **ثم اعتمد المالك القرار (2026-12-07): ثلاثة أنماط فقط؛ أُضيف §0 الحاكم لوثيقة التحديث وحُدّثت النماذج للأنماط الثلاثة (انظر §13)** | `docs/phase-0/mockups/index.html` (+ styles.css/app.js) — متحقق منها سلوكياً وبصرياً (انعكاس RTL/LTR والأشرطة بعتبتي 600/840 وأزرار الطي/اللوحات)؛ تحديث 2026-12-07 أعاد التحقق (§13.3) |
+| 4 — بدائل التنقل | **مكتمل — ثم حُسم القرار** | `NAVIGATION-ALTERNATIVES-ANALYSIS.md`: البدائل A-E × المعايير الـ14 × مصفوفة الأجهزة (6 عروض × اتجاهين) + فصل IA/قشرة + توصية مشروطة + **نماذج مرئية تفاعلية** (5 بدائل وقت التسليم × 6 شاشات × 6 مقاسات × لغتان) — **ثم اعتمد المالك القرار (2026-12-07): ثلاثة أنماط فقط؛ أُضيف §0 الحاكم لوثيقة التحديث وحُدّثت النماذج للأنماط الثلاثة (انظر §13)** | `docs/completed/phase-0-navigation/mockups/index.html` (+ styles.css/app.js) — متحقق منها سلوكياً وبصرياً (انعكاس RTL/LTR والأشرطة بعتبتي 600/840 وأزرار الطي/اللوحات)؛ تحديث 2026-12-07 أعاد التحقق (§13.3) |
 | 5 — الرجوع وحفظ السياق | **مكتمل** | `NAVIGATION-JOURNEYS-AND-RETURN.md`: مصفوفة 13 رحلة (متوقع §6.2 مقابل فعلي مستنبط من الكود) + جرد NavigationShellTest (7 اختبارات: ما يثبته وما لا يثبته) + اتجاه الحل للمرحلة 4 | `MainAppScreen.kt:597-603,717-733,990`؛ النتيجة المحورية: الرجوع من كل الثانويات يهبط إلى الرئيسية — مخالف موثق السبب |
 | 6 — الراداران وصدق التنفيذ | **مكتمل** | تحديد الرادارين من الكود + مراجعة صدق حالات التنفيذ | «رادار القدرات التشغيلية» قسم داخل الحوكمة (`GovernanceScreen.kt:697`) مشتق من `CapabilityRadarService` (BUILD/TEST_EXECUTION = **PLANNED** بصدق: `CapabilityRadarService.kt:534`)؛ «رادار التطور التقني» شاشة مستقلة (`RadarScreen.kt`) بدورة حياة ترقية محكومة؛ `run_code`/`run_tests` ترفضان بصدق عبر `HonestUnavailableRunnerAdapter` (D-FIW-1/D-RCTE-1 BLOCKED) — **لا تصميم يوحي ببيئة تنفيذ جاهزة** |
 
 ## 4. التحقيق في ADR-6 (التصنيف: UNRESOLVED)
 
-المرجع الحاكم المذكور في `docs/UI-REDESIGN-TRACK.md:4` هو «ADR-6 (03-adr-set.md §10) + خطة §12/§13 (04-implementation-plan.md)». التحقيق:
+المرجع الحاكم المذكور في `docs/completed/2026-09-ui-and-product-closure/UI-REDESIGN-TRACK.md:4` هو «ADR-6 (03-adr-set.md §10) + خطة §12/§13 (04-implementation-plan.md)». التحقيق:
 
 1. **سجل Git كاملاً:** بعد `--unshallow` وجلب كل الفروع (163 التزاماً، 7 فروع): الملفان **لم يوجدا قط** في أي التزام أو فرع (فحص `git log --all --name-only` + `git ls-tree` لكل رأس فرع). لا وسوم في المستودع.
 2. **مستودعات المالك الأخرى:** `ai-v0-before-merge` (لقطة تطبيق بلا docs/) و`ai-v0-ultimate` (README + PDF — ليس شيفرة التطبيق أصلاً): لا أثر.
@@ -92,27 +92,27 @@
 - `app/src/main/res/values/strings.xml` — التعليق التوثيقي للرأس فقط (لا سلاسل).
 
 **مضاف (10):**
-- `docs/phase-0/PHASE-0-EXECUTION-REPORT.md` (هذا الملف)
-- `docs/phase-0/BILINGUAL-READINESS-AUDIT.md`
-- `docs/phase-0/UI-COMPLEXITY-AND-RISK-MAP.md`
-- `docs/phase-0/NAVIGATION-ALTERNATIVES-ANALYSIS.md`
-- `docs/phase-0/NAVIGATION-JOURNEYS-AND-RETURN.md`
-- `docs/phase-0/PHASE-0-TEST-PLAN.md`
-- `docs/phase-0/PHASE-0-OPEN-DECISIONS.md`
-- `docs/phase-0/mockups/index.html` + `styles.css` + `app.js` (النموذج التفاعلي الموحد — كان للبدائل الخمسة وقت التسليم؛ حُدّث 2026-12-07 للأنماط الثلاثة المعتمدة — §13)
+- `docs/completed/phase-0-navigation/PHASE-0-EXECUTION-REPORT.md` (هذا الملف)
+- `docs/completed/phase-0-navigation/BILINGUAL-READINESS-AUDIT.md`
+- `docs/completed/phase-0-navigation/UI-COMPLEXITY-AND-RISK-MAP.md`
+- `docs/completed/phase-0-navigation/NAVIGATION-ALTERNATIVES-ANALYSIS.md`
+- `docs/completed/phase-0-navigation/NAVIGATION-JOURNEYS-AND-RETURN.md`
+- `docs/completed/phase-0-navigation/PHASE-0-TEST-PLAN.md`
+- `docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md`
+- `docs/completed/phase-0-navigation/mockups/index.html` + `styles.css` + `app.js` (النموذج التفاعلي الموحد — كان للبدائل الخمسة وقت التسليم؛ حُدّث 2026-12-07 للأنماط الثلاثة المعتمدة — §13)
 
 **تأكيد عدم المساس:** لا تغيير في أي ملف Kotlin، أو Gradle، أو Manifest، أو قاعدة بيانات، أو موارد غير التعليق المذكور — قابل للتحقق بـ `git diff --stat a44d05a..phase-0/product-architecture-readiness`.
 
 **محدّث بتحديث 2026-12-07 (تجميد معمارية التنقل — 11 ملفاً، لا إضافات):**
 - `docs/PRODUCT-DECISIONS.md` — سجل قرار جديد D-14 (السجل السابق محفوظ كاملاً).
-- `docs/phase-0/NAVIGATION-ALTERNATIVES-ANALYSIS.md` — قسم حاكم جديد §0 + تأطير الدراسة الأصلية كأساس تاريخي.
-- `docs/phase-0/PHASE-0-OPEN-DECISIONS.md` — إغلاق جزء النمط من OD-01 + تحديث خريطة الموانع.
-- `docs/phase-0/PHASE-0-EXECUTION-REPORT.md` — هذا القسم (§13) + تصحيح المواضع المتأثرة (§3/§6/§10/§11).
-- `docs/phase-0/NAVIGATION-JOURNEYS-AND-RETURN.md` — تحديث المراجع إلى الأنماط الثلاثة + قيد استقلال الشريط الثانوي.
-- `docs/phase-0/UI-COMPLEXITY-AND-RISK-MAP.md` — تحديث مراجع المخاطر والمراحل.
-- `docs/phase-0/PHASE-0-TEST-PLAN.md` — إعادة تعريف TN-12 + تحديث TN-03/TN-11 + إضافة TN-14..TN-17.
-- `docs/phase-0/BILINGUAL-READINESS-AUDIT.md` — تحديث سطر الشرط المسبق في §8 فقط.
-- `docs/phase-0/mockups/index.html` + `styles.css` + `app.js` — إعادة بناء النماذج التفاعلية على ثلاثة أنماط فقط.
+- `docs/completed/phase-0-navigation/NAVIGATION-ALTERNATIVES-ANALYSIS.md` — قسم حاكم جديد §0 + تأطير الدراسة الأصلية كأساس تاريخي.
+- `docs/completed/phase-0-navigation/PHASE-0-OPEN-DECISIONS.md` — إغلاق جزء النمط من OD-01 + تحديث خريطة الموانع.
+- `docs/completed/phase-0-navigation/PHASE-0-EXECUTION-REPORT.md` — هذا القسم (§13) + تصحيح المواضع المتأثرة (§3/§6/§10/§11).
+- `docs/completed/phase-0-navigation/NAVIGATION-JOURNEYS-AND-RETURN.md` — تحديث المراجع إلى الأنماط الثلاثة + قيد استقلال الشريط الثانوي.
+- `docs/completed/phase-0-navigation/UI-COMPLEXITY-AND-RISK-MAP.md` — تحديث مراجع المخاطر والمراحل.
+- `docs/completed/phase-0-navigation/PHASE-0-TEST-PLAN.md` — إعادة تعريف TN-12 + تحديث TN-03/TN-11 + إضافة TN-14..TN-17.
+- `docs/completed/phase-0-navigation/BILINGUAL-READINESS-AUDIT.md` — تحديث سطر الشرط المسبق في §8 فقط.
+- `docs/completed/phase-0-navigation/mockups/index.html` + `styles.css` + `app.js` — إعادة بناء النماذج التفاعلية على ثلاثة أنماط فقط.
 
 ## 11. التصنيف الختامي
 
@@ -176,7 +176,7 @@
 - **OD-03 (بنية «المزيد»): الإبقاء** على المجموعات الثلاث والبطاقات القائمة (إحدى عشرة فعلياً — انظر §14.2)؛ نموذج المراكز الخمسة (§5.2) يُسجَّل مرجعاً مستقبلياً للمرحلة 6 فقط — المسار W2 غير مفعّل.
 - **OD-04 (موضع الرادارين): الإبقاء** على الفصل والمواضع الحالية (التشغيلي داخل الحوكمة؛ التطور التقني شاشة مستقلة) — ممنوع الدمج، ولا مساس بمنطق الرادارات أو بواباتها.
 
-سجل القرار الرسمي: `docs/PRODUCT-DECISIONS.md` (D-15). تقرير الإغلاق الكامل بالأدلة (بوابات التحقق بأعدادها الفعلية وSHA تشغيلها، ومراجعة قابلية الاكتشاف الاستكشافية، وشروط إعادة الفتح، والديون): `docs/reports/STEP-3-IA-CLOSURE.md`.
+سجل القرار الرسمي: `docs/PRODUCT-DECISIONS.md` (D-15). تقرير الإغلاق الكامل بالأدلة (بوابات التحقق بأعدادها الفعلية وSHA تشغيلها، ومراجعة قابلية الاكتشاف الاستكشافية، وشروط إعادة الفتح، والديون): `docs/completed/phase-0-navigation/STEP-3-IA-CLOSURE.md`.
 
 ### 14.1 حدود هذا التحديث
 

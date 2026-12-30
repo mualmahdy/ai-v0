@@ -10,7 +10,7 @@
          (UI-UX spec v1.1 PD-UI-08/09 — see the D-1/D-12 RESOLVED
          records in docs/PRODUCT-DECISIONS.md). English resources are
          NOT added yet: screen-by-screen string extraction remains the
-         mandatory prerequisite (docs/phase-0/BILINGUAL-READINESS-AUDIT.md).
+         mandatory prerequisite (docs/completed/phase-0-navigation/BILINGUAL-READINESS-AUDIT.md).
          ================================================================ -->
 
     <!-- Navigation shell (bottom bar + adaptive rail share one taxonomy) -->
