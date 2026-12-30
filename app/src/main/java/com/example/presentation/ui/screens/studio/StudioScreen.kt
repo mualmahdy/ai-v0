@@ -5,8 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.example.R
@@ -73,7 +73,14 @@ fun StudioScreen(
      * owner (the browser checks; the service re-checks on read).
      */
     pendingArtifactOpen: com.example.presentation.state.ChatArtifactRef? = null,
-    onPendingArtifactConsumed: () -> Unit = {}
+    onPendingArtifactConsumed: () -> Unit = {},
+    /**
+     * PHASE 6 (§5.3): the shell facts for the UNIFIED STUDIO HEADER — the
+     * workspace identity + the ONE switcher + status + recalls + the
+     * app-settings route. Handed down as value+lambda (§9.1); null keeps
+     * the header's degraded identity-only form.
+     */
+    shell: com.example.presentation.ui.components.StudioShellContext? = null
 ) {
     val state by viewModel.uiState.collectAsState()
     val providersState by providersViewModel.state.collectAsState()
@@ -115,9 +122,15 @@ fun StudioScreen(
         chatCapabilitiesViewModel.bindConversationKey(conversationKey)
     }
 
-    // §19 (Task 2): the adaptive width class (the same M3 breakpoints the
-    // navigation shell uses — chat-first / sessions+chat / sessions+chat+context).
-    val widthClass = navWidthClassForWidthDp(LocalConfiguration.current.screenWidthDp)
+    // §19 (Task 2) + PHASE 6 (§8.2): the adaptive width class (the same M3
+    // breakpoints the navigation shell uses — chat-first / sessions+chat /
+    // sessions+chat+context) — now resolved from the CONSTRAINTS the
+    // composition actually measured, not from LocalConfiguration alone (a
+    // resizable/split window keeps the classes honest with the real frame).
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        val widthClass = navWidthClassForWidthDp(maxWidth.value.toInt())
 
     // ------------------------------------------------------------------
     // UI POLISH (§4 — Creation group honesty): the LLM connection fact the
@@ -250,6 +263,8 @@ fun StudioScreen(
             modelEconomicsCards = providersViewModel.modelEconomicsCards.collectAsState().value,
             agents = agentsState.availableAgents,
             activeAgent = agentsState.activeAgent,
+            // PHASE 6 (§5.3): the shell facts reach the unified header.
+            shell = shell,
             isSessionBrowserOpen = sessionsState.isSessionBrowserOpen,
             sessionSearchQuery = sessionsState.searchQuery,
             onSessionSearchQueryChange = sessionsViewModel::setSearchQuery,
@@ -585,6 +600,7 @@ fun StudioScreen(
             }
         )
     }
+    } // PHASE 6 (§8.2): BoxWithConstraints — widthClass from real constraints
 }
 
 /**

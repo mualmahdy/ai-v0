@@ -104,9 +104,35 @@ class BudgetViewModel(
     private val entitlementManagement: EntitlementManagementService? = null
 ) : ViewModel() {
 
+    /**
+     * PHASE 6 (§7.2): a typed provider identity for the Providers & Models
+     * section's focus — STABLE ids only (never display names), carried by
+     * the deep-link handoff and re-verified against the LIVE stores on
+     * every read (the route argument is never an authorization).
+     */
+    data class ProviderIdentity(
+        val providerId: String,
+        val serviceId: String? = null,
+        val resourceId: String? = null,
+        val modelId: String? = null
+    )
+
     data class BudgetUiState(
         /** The selected period id (null = nothing selected yet). */
         val selectedPeriodId: String? = null,
+        /**
+         * PHASE 6 (§6.2): the ACTIVE section (tab) of the Economic Control
+         * Center — feature state (survives recomposition; a workspace
+         * switch keeps the section but re-scopes every feed).
+         */
+        val selectedTab: com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab =
+            com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.OVERVIEW,
+        /**
+         * PHASE 6 (§7.2): the Providers & Models section's identity focus
+         * (null = the full list). Cleared on workspace switch (§9.4: a
+         * workspace change never carries the previous filter).
+         */
+        val providerFilter: ProviderIdentity? = null,
         /** The feature's honest error channel. */
         val errorMessage: UiText? = null,
         /** Stage 2 — what governs the workspace right now (null = not yet loaded
@@ -138,7 +164,24 @@ class BudgetViewModel(
         /** FIW Stage 3 — every recorded entitlement, derived state included. */
         val entitlements: List<EntitlementManagementService.EntitlementView> = emptyList(),
         /** FIW Stage 3 — entitlement registration in flight. */
-        val isSavingEntitlement: Boolean = false
+        val isSavingEntitlement: Boolean = false,
+        /**
+         * PHASE 6 (§6.2/§6.8): the focused editors' open flags — the
+         * sheets are the Budget screen's own full-height surfaces (the
+         * ProvidersViewModel wizard-flag precedent); a flag false means
+         * the editor is not composed (its draft is the sheet's own
+         * rememberSaveable state while open).
+         */
+        val isPolicyEditorOpen: Boolean = false,
+        val isPricingEditorOpen: Boolean = false,
+        val isFxEditorOpen: Boolean = false,
+        val isEntitlementEditorOpen: Boolean = false,
+        /**
+         * PHASE 6 (§6.4): the typed identity the pricing editor was asked
+         * to prefill from (a provider unit's «إدارة السعر» action). The
+         * sheet consumes it ONCE when it opens and the prefill clears.
+         */
+        val pricingPrefill: ProviderIdentity? = null
     )
 
     private val _state = MutableStateFlow(BudgetUiState())
@@ -173,8 +216,26 @@ class BudgetViewModel(
             dashboardService.periodBalances(nowEpochMs())
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** The calculated cost by provider over the pricing chain (live). */
-    val costByProvider: StateFlow<List<ProviderCostRow>> =
+    /**
+     * PHASE 6 (P6-R01 — the P0 closure): the WORKSPACE-SCOPED ACTUAL cost by
+     * provider (the attribution-ledger feed — currencies never merge,
+     * ACTUAL/ESTIMATED separated, UNKNOWN counted). THIS is the only feed
+     * the Providers & Models section may label as this workspace's cost.
+     */
+    val workspaceCostByProvider: StateFlow<List<com.example.infrastructure.persistence.dao.CostDimensionRow>> =
+        currentWorkspace.flatMapLatest { ws ->
+            if (ws == null) flowOf(emptyList())
+            else dashboardService.costByProviderForWorkspace(ws)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /**
+     * PHASE 6 (P6-R01/R02): the GLOBAL CALCULATED cost by provider over the
+     * pricing chain — currency-grouped, explicitly LABELED global by its
+     * consumer (the chain's `calculation_scope_id` is NULL on every written
+     * row, so nothing here may be presented as a workspace total). Displayed
+     * only as the tagged global block in the Ledger section.
+     */
+    val globalCalculatedCostByProvider: StateFlow<List<ProviderCostRow>> =
         dashboardService.costByProvider()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -223,6 +284,67 @@ class BudgetViewModel(
             else dashboardService.holds(s.selectedPeriodId)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * PHASE 6 (§6.4): one provider/service/model unit's TYPED economics for
+     * the Providers & Models section — the price resolution comes from the
+     * ONE authority ([EconomicGovernanceService.resolvePricing] — precedence
+     * MODEL > SERVICE > PROVIDER, never re-derived in the UI), the
+     * entitlements are the workspace-visible provider matches, and the cost
+     * rows are this workspace's ACTUAL attributed cost per (provider,
+     * currency). The unit set is the honest UNION of what the feature's own
+     * sources record (pricing evidence, attributed cost, entitlements) — no
+     * fabricated identities.
+     */
+    data class ProviderUnitEconomics(
+        val providerId: String,
+        val serviceId: String? = null,
+        val modelId: String? = null,
+        /** The authority's resolution (null = the authority is absent in this build). */
+        val priceResolution: com.example.domain.core.budget.PriceResolution? = null,
+        /** This workspace's visible, provider-matched, active entitlements. */
+        val entitlements: List<com.example.application.budget.EntitlementManagementService.EntitlementView> = emptyList(),
+        /** This workspace's ACTUAL attributed cost rows (one per currency). */
+        val costRows: List<com.example.infrastructure.persistence.dao.CostDimensionRow> = emptyList()
+    )
+
+    val providerUnits: StateFlow<List<ProviderUnitEconomics>> =
+        combine(
+            state.map { it.pricingEntries to it.entitlements },
+            workspaceCostByProvider,
+            currentWorkspace
+        ) { (pricing, entitlements), costs, ws ->
+            val economics = legacyEconomics
+            // The honest unit set: distinct typed identities recorded by
+            // this feature's own sources.
+            val identities = buildSet {
+                pricing.forEach { e -> add(Triple(e.providerId, e.serviceId, e.modelId)) }
+                costs.forEach { row -> add(Triple(row.dimKey, null, null)) }
+                entitlements.forEach { view -> add(Triple(view.providerId, null, null)) }
+            }
+            identities.mapNotNull { (providerId, serviceId, modelId) ->
+                if (providerId.isBlank()) return@mapNotNull null
+                val resolution = economics?.let { eco ->
+                    runCatching { eco.resolvePricing(providerId, serviceId, modelId) }.getOrNull()
+                }
+                ProviderUnitEconomics(
+                    providerId = providerId,
+                    serviceId = serviceId,
+                    modelId = modelId,
+                    priceResolution = resolution,
+                    entitlements = entitlements.filter {
+                        it.providerId == providerId && it.isWindowActive
+                    },
+                    costRows = costs.filter { it.dimKey == providerId }
+                )
+            }
+                // Count-based ordering only (entries) — a cross-currency sum
+                // would itself mix currencies (P6-R02).
+                .sortedWith(
+                    compareByDescending<ProviderUnitEconomics> { u -> u.costRows.sumOf { it.entries } }
+                        .thenBy { it.providerId }
+                )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     init {
         // Auto-select the first period once rows arrive (the user lands on a
         // real period, not an empty pane next to existing data).
@@ -243,10 +365,14 @@ class BudgetViewModel(
                     currentWorkspace.value = ws
                     if (previous != ws) {
                         // A stale selected period of the PREVIOUS workspace
-                        // must never carry over (WS-E requirement 8).
+                        // must never carry over (WS-E requirement 8) — and
+                        // PHASE 6 (§9.4): a workspace switch also never
+                        // carries the Providers & Models identity focus of
+                        // the PREVIOUS workspace.
                         _state.update {
                             it.copy(
                                 selectedPeriodId = null,
+                                providerFilter = null,
                                 periodsWorkspaceId = ws,
                                 authority = if (ws == null) null else it.authority,
                                 authorityWorkspaceId = if (ws == null) null else it.authorityWorkspaceId
@@ -287,6 +413,93 @@ class BudgetViewModel(
     /** Selects the period whose ledger + holds feeds the screen renders. */
     fun selectPeriod(periodId: String) {
         _state.update { it.copy(selectedPeriodId = periodId) }
+    }
+
+    /** PHASE 6 (§6.2): selects the ACTIVE section (tab). */
+    fun selectTab(tab: com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab) {
+        _state.update { it.copy(selectedTab = tab) }
+    }
+
+    /** PHASE 6 (§6.8): opens/closes one of the focused editor sheets. */
+    fun setEditorOpen(editor: EditorKind, open: Boolean) {
+        _state.update {
+            val cleared = if (!open && editor == EditorKind.PRICING) {
+                it.copy(pricingPrefill = null)
+            } else {
+                it
+            }
+            when (editor) {
+                EditorKind.POLICY -> cleared.copy(isPolicyEditorOpen = open)
+                EditorKind.PRICING -> cleared.copy(isPricingEditorOpen = open)
+                EditorKind.FX -> cleared.copy(isFxEditorOpen = open)
+                EditorKind.ENTITLEMENT -> cleared.copy(isEntitlementEditorOpen = open)
+            }
+        }
+    }
+
+    /**
+     * PHASE 6 (§6.4 — the Budget→Budget direction of the bridge): opens the
+     * pricing editor PREFILLED with one unit's typed identity (the card's
+     * «إدارة السعر» action). The prefill is consumed by the sheet when it
+     * composes; closing the editor clears it.
+     */
+    fun prefillPricingEditor(identity: ProviderIdentity) {
+        _state.update {
+            it.copy(pricingPrefill = identity, isPricingEditorOpen = true)
+        }
+    }
+
+    /** PHASE 6 (§6.8): the Budget focused editors. */
+    enum class EditorKind { POLICY, PRICING, FX, ENTITLEMENT }
+
+    /** PHASE 6 (§7.2): clears the Providers & Models identity focus. */
+    fun clearProviderFilter() {
+        _state.update { it.copy(providerFilter = null) }
+    }
+
+    /**
+     * PHASE 6 (§7.2 — P6-LINK): applies a TYPED deep-link handoff (from
+     * Providers or Studio). An explicit tab selects that section; a typed
+     * identity routes to the Providers & Models section focused on that
+     * identity (the section re-verifies against its LIVE feeds — a stale
+     * identity simply finds no matching card, never fabricated content).
+     */
+    fun applyDeepLink(
+        tab: com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab?,
+        providerId: String?,
+        serviceId: String?,
+        resourceId: String?,
+        modelId: String?
+    ) {
+        val identity = if (providerId.isNullOrBlank() && serviceId.isNullOrBlank() &&
+            resourceId.isNullOrBlank() && modelId.isNullOrBlank()
+        ) {
+            null
+        } else {
+            ProviderIdentity(
+                providerId = providerId?.takeIf { it.isNotBlank() } ?: "",
+                serviceId = serviceId?.takeIf { it.isNotBlank() },
+                resourceId = resourceId?.takeIf { it.isNotBlank() },
+                modelId = modelId?.takeIf { it.isNotBlank() }
+            )
+        }
+        _state.update {
+            it.copy(
+                selectedTab = when {
+                    tab != null -> tab
+                    identity != null ->
+                        com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.PROVIDERS
+                    else -> it.selectedTab
+                },
+                providerFilter = when {
+                    // An identity always REPLACES the focus; a PROVIDERS-tab
+                    // link with NO identity explicitly clears it.
+                    identity != null -> identity
+                    tab == com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.PROVIDERS -> null
+                    else -> it.providerFilter
+                }
+            )
+        }
     }
 
     /** The service's own utilization derivation for a balance row. */
@@ -381,11 +594,15 @@ class BudgetViewModel(
                     }
                 }
         }
-        // FIW Stage 3 — the recorded entitlements (workspace-INDEPENDENT
-        // records; the derived state loads with the same projection).
+        // FIW Stage 3 — the recorded entitlements, scoped to the CURRENT
+        // workspace's visibility (PHASE 6 §7.1/§9.4: a WORKSPACE-scoped
+        // entitlement of ANOTHER workspace never appears in this one's
+        // surface; workspace-agnostic scopes stay visible — the service
+        // owns the semantics, the same one the model picker's projection
+        // uses).
         val entitlementManagementService = entitlementManagement
         if (entitlementManagementService != null) {
-            runCatching { entitlementManagementService.listEntitlements() }
+            runCatching { entitlementManagementService.listEntitlementsForWorkspace(wsId) }
                 .onSuccess { views ->
                     _state.update { it.copy(entitlements = views) }
                 }
@@ -639,18 +856,22 @@ class BudgetViewModel(
      * STAGE 2C — register an immutable FX rule through the management
      * surface. Raw editor STRINGS validated BEFORE any write (WS-F
      * discipline): currencies via [MoneyInput.parseCurrency], the rate via
-     * [FxRateInput.parse] (exact decimal, strictly positive), the effective
-     * window as epoch-ms TEXT (blank "from" = now; blank "until" =
-     * open-ended; from must precede until). Invalid input is a VISIBLE
-     * error; a conflicting duplicate / rejected registration is surfaced
-     * honestly — never a silent overwrite of a used rule.
+     * [FxRateInput.parse] (exact decimal, strictly positive).
+     *
+     * PHASE 6 (§6.7 — no raw epoch-ms user fields): the effective window
+     * arrives as PARSED EPOCH VALUES from the presentation layer (the
+     * editor parses its human `yyyy-MM-dd` fields — blank "from" = now,
+     * blank "until" = open-ended — and shows a live formatted preview);
+     * the SEMANTIC contract stays HERE: from must strictly precede until.
+     * Invalid input is a VISIBLE error; a conflicting duplicate / rejected
+     * registration is surfaced honestly — never a silent overwrite.
      */
     fun registerFxRule(
         fromCurrencyText: String,
         toCurrencyText: String,
         rateText: String,
-        effectiveFromText: String,
-        effectiveUntilText: String,
+        effectiveFromEpochMs: Long?,
+        effectiveUntilEpochMs: Long?,
         sourceAuthorityText: String
     ) {
         val management = fxRuleManagement
@@ -679,29 +900,13 @@ class BudgetViewModel(
                 return
             }
         }
-        val now = nowEpochMs()
-        // Blank "from" = now; blank "until" = open-ended. Non-blank text must
-        // be a valid epoch-ms value (never silently coerced).
-        val effectiveFrom: Long
-        if (effectiveFromText.isBlank()) {
-            effectiveFrom = now
-        } else {
-            val parsed = effectiveFromText.trim().toLongOrNull()
-            if (parsed == null) {
-                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_from")) }
-                return
-            }
-            effectiveFrom = parsed
-        }
-        var effectiveUntil: Long? = null
-        if (effectiveUntilText.isNotBlank()) {
-            val parsed = effectiveUntilText.trim().toLongOrNull()
-            if (parsed == null) {
-                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_until")) }
-                return
-            }
-            effectiveUntil = parsed
-        }
+        // The ViewModel is the ONE clock authority of this form (the
+        // pre-phase-6 contract preserved): a BLANK "from" = now (the
+        // injected clock, never a wall clock), a blank "until" =
+        // open-ended. The sheet's human date fields parse to epoch-ms and
+        // pass NULL when blank — the resolution stays here.
+        val effectiveFrom = effectiveFromEpochMs ?: nowEpochMs()
+        val effectiveUntil = effectiveUntilEpochMs
         if (effectiveUntil != null && effectiveFrom >= effectiveUntil) {
             _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_fx_window")) }
             return
@@ -748,6 +953,11 @@ class BudgetViewModel(
      * FIW Stage 3 — the entitlement REGISTRATION action (the engine's own
      * shape validation; honest field-level errors; verification stays
      * UNKNOWN — a user-registered record is not provider evidence).
+     *
+     * PHASE 6 (§6.7 — no raw epoch-ms user fields): the validity window
+     * arrives as PARSED EPOCH VALUES from the presentation layer (the
+     * editor parses its human `yyyy-MM-dd` fields with a live formatted
+     * preview); the ordering SEMANTIC stays HERE.
      */
     fun registerEntitlement(
         providerIdText: String,
@@ -760,8 +970,8 @@ class BudgetViewModel(
         currencyText: String,
         creditLimitText: String,
         creditUnitText: String,
-        startsAtText: String,
-        expiresAtText: String,
+        startsAtEpochMs: Long?,
+        expiresAtEpochMs: Long?,
         resetPolicyText: String
     ) {
         val management = entitlementManagement
@@ -804,18 +1014,8 @@ class BudgetViewModel(
             _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_currency_period")) }
             return
         }
-        val startsAt = startsAtText.trim().takeIf { it.isNotEmpty() }?.let {
-            it.toLongOrNull() ?: run {
-                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_from")) }
-                return
-            }
-        }
-        val expiresAt = expiresAtText.trim().takeIf { it.isNotEmpty() }?.let {
-            it.toLongOrNull() ?: run {
-                _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_until")) }
-                return
-            }
-        }
+        val startsAt = startsAtEpochMs
+        val expiresAt = expiresAtEpochMs
         if (startsAt != null && expiresAt != null && startsAt >= expiresAt) {
             _state.update { it.copy(inputError = UiText.Res("budget_vm_invalid_entitlement_window")) }
             return

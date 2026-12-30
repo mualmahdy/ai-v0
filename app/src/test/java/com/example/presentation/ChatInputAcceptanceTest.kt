@@ -363,8 +363,14 @@ class ChatInputAcceptanceTest {
     // ------------------------------------------------------------------
 
     @Test
-    @Config(sdk = [36], qualifiers = "w700dp-h1000dp")
+    @Config(sdk = [36], qualifiers = "w800dp-h1000dp")
     fun `MEDIUM layout - sessions pane and composer both visible`() {
+        // PHASE 6 (P6-D01): the qualifier moved from w700 to w800 — the
+        // restored 420dp chat-minimum guard means the sessions pane needs
+        // 220 (pane min) + 420 (chat min) + 80 (rail) + padding of real
+        // width; w700's ~620dp of chat shell honestly falls back to the
+        // sessions SHEET now (the contract-§5.4 downgrade), and w800 gives
+        // the pane a robust margin while staying inside the MEDIUM band.
         openChatScreen()
         composeRule.onNodeWithTag("sessions_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_composer").assertIsDisplayed()
@@ -379,16 +385,17 @@ class ChatInputAcceptanceTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w1060dp-h1000dp")
+    @Config(sdk = [36], qualifiers = "w1120dp-h1000dp")
     fun `EXPANDED layout - context pane and composer both visible`() {
         // PHASE 4 RESPONSIVE (the qualifier moved from w900 to w1060): at
         // EXPANDED widths the ADAPTIVE default now renders the user's
         // stored EXPANDED preference (the 220dp sidebar — the mission's
-        // «إظهار Rail أو Sidebar وفق التفضيلات والمساحة»), so the chat's
-        // own pane policy needs 220 (sidebar) + 360 (chat min) + 220
-        // (sessions) + 240 (context) = 1040dp for the full trio. The
-        // assertion strength is unchanged: the EXPANDED class still shows
-        // the context pane beside the composer.
+        // «إظهار Rail أو Sidebar وفق التفضيلات والمساحة»).
+        // PHASE 6 (P6-D01): and from w1060 to w1120 — the restored 420dp
+        // chat minimum means the full trio needs 220 (sidebar) + 420 (chat
+        // min) + 220 (sessions) + 240 (context) = 1100dp of real width.
+        // The assertion strength is unchanged: the EXPANDED class still
+        // shows the context pane beside the composer.
         openChatScreen()
         composeRule.onNodeWithTag("context_pane").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_composer").assertIsDisplayed()

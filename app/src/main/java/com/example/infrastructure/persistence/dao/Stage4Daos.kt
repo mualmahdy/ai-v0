@@ -465,19 +465,34 @@ interface BudgetDashboardDao {
     fun holdsFlow(periodId: String): Flow<List<BudgetHoldEntity>>
 
     /**
-     * Cost by provider over the pricing chain. Only CALCULATED cost is
-     * attributable — entries without a calculation line are excluded and
-     * the dashboard says so (I-37: coverage honesty, the coverage-status
-     * precedent from Stage 3).
+     * CALCULATED cost by provider over the pricing chain — GLOBAL and
+     * CURRENCY-GROUPED.
+     *
+     * PHASE 6 (P6-R01/P6-R02 — the P0 closure): the query's writer
+     * (`CostBreakdownService`) records `calculation_scope_id = NULL` for
+     * every calculation, so this chain carries NO workspace attribution
+     * today — its result may therefore NEVER be presented as a workspace
+     * total (the honest workspace-scoped ACTUAL cost lives in
+     * `CostLedgerEntryDao.costByProviderFlow(workspaceId)` over the
+     * attribution ledger). The one defect this method DID carry — a
+     * mixed-currency SUM (USD + EUR + SDG folded into one number, each
+     * line carrying its own `currency`) — is closed here: the grouping
+     * key now includes the currency, and every row is ONE currency's
+     * aggregate. Rows with NULL amount stay excluded from the sum and
+     * counted in [unpricedLineCount] (a missing amount is evidence, not
+     * zero — I-37 coverage honesty).
      */
     @Query(
-        "SELECT pp.provider_id AS providerId, COUNT(DISTINCT c.cost_calculation_id) AS calculationCount, " +
-            "COALESCE(SUM(l.final_amount_micro_units), 0) AS calculatedCostMicroUnits " +
+        "SELECT pp.provider_id AS providerId, l.currency AS currency, " +
+            "COUNT(DISTINCT c.cost_calculation_id) AS calculationCount, " +
+            "COALESCE(SUM(l.final_amount_micro_units), 0) AS calculatedCostMicroUnits, " +
+            "SUM(CASE WHEN l.final_amount_micro_units IS NULL THEN 1 ELSE 0 END) AS unpricedLineCount " +
             "FROM cost_calculation_line l " +
             "JOIN cost_calculation c ON c.cost_calculation_id = l.cost_calculation_id " +
             "JOIN pricing_profile_version v ON v.pricing_profile_version_id = c.pricing_profile_version_id " +
             "JOIN pricing_profile pp ON pp.pricing_profile_id = v.pricing_profile_id " +
-            "GROUP BY pp.provider_id ORDER BY calculatedCostMicroUnits DESC"
+            "GROUP BY pp.provider_id, l.currency " +
+            "ORDER BY calculatedCostMicroUnits DESC, l.currency ASC"
     )
     fun costByProviderFlow(): Flow<List<ProviderCostRow>>
 }
@@ -510,6 +525,14 @@ data class PeriodBalanceRow(
 
 data class ProviderCostRow(
     val providerId: String,
+    /**
+     * PHASE 6 (P6-R02): the currency of THIS aggregate — the query groups
+     * by (provider, currency), so a provider's costs NEVER merge across
+     * currencies; each row is one currency's sum.
+     */
+    val currency: String,
     val calculationCount: Int,
-    val calculatedCostMicroUnits: Long
+    val calculatedCostMicroUnits: Long,
+    /** Lines with no final amount (NULL) — counted, never summed as zero. */
+    val unpricedLineCount: Int = 0
 )

@@ -2,6 +2,7 @@ package com.example.presentation.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -111,7 +113,19 @@ import com.example.presentation.viewmodel.ProvidersViewModel
  * flows through the shared MainViewModel anymore.
  */
 @Composable
-fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
+fun ProviderServiceManagerScreen(
+    viewModel: ProvidersViewModel,
+    /**
+     * PHASE 6 (§7.2 — P6-LINK): the Budget→Providers direction — the typed
+     * resource identity (a resource id OR a provider id) whose card the
+     * bridge pointed at. The screen scrolls to it and highlights it; a
+     * focus that matches nothing stays a real miss (honest empty state,
+     * never auto-created content).
+     */
+    focusResourceId: String? = null,
+    /** PHASE 6 (§7.2): the Providers→Budget direction (the resource card's economics action). */
+    onNavigate: (String) -> Unit = {}
+) {
     val state by viewModel.state.collectAsState()
     val enabledResources = state.materializedResources.count {
         it.lifecycleState == ResourceLifecycleState.ENABLED
@@ -132,12 +146,72 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
             it.healthStatus != HealthStatus.UNAVAILABLE
     }
 
+    // PHASE 6 (§7.2): the BRIDGE FOCUS — the typed identity the Budget
+    // Providers section pointed at. Matching resources render as a PINNED
+    // FOCUSED block at the list's top (highlighted; no fragile index math);
+    // a focus that matches nothing shows the honest miss note (never
+    // auto-created content).
+    val focusedResources = focusResourceId?.let { focus ->
+        state.materializedResources.filter { it.resourceId.value == focus }
+    } ?: emptyList()
+    val providerFocusedResources = if (focusedResources.isEmpty() && focusResourceId != null) {
+        state.materializedResources.filter { it.providerId == focusResourceId }
+    } else emptyList()
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .testTag("providers_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // ---------- PHASE 6: the bridge focus (pinned, honest) ----------
+        if (focusedResources.isNotEmpty() || providerFocusedResources.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("providers_focus_banner")
+                ) {
+                    Text(
+                        text = stringResource(
+                            com.example.R.string.prov_focus_banner,
+                            focusResourceId ?: ""
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            (focusedResources.ifEmpty { providerFocusedResources }).forEach { record ->
+                item(key = "focused_${'$'}{record.resourceId.value}") {
+                    androidx.compose.foundation.layout.Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .border(
+                                2.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                                androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+                            )
+                    ) {
+                        ResourceRecordCard(resource = record, viewModel = viewModel, onNavigate = onNavigate)
+                    }
+                }
+            }
+        } else if (focusResourceId != null) {
+            item {
+                Text(
+                    text = stringResource(com.example.R.string.prov_focus_missing, focusResourceId),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .testTag("providers_focus_missing")
+                )
+            }
+        }
+
         // ---------- Header ----------
         item {
             Column(modifier = Modifier.padding(top = 8.dp)) {
@@ -241,7 +315,7 @@ fun ProviderServiceManagerScreen(viewModel: ProvidersViewModel) {
             )
         }
         items(state.materializedResources, key = { it.resourceId.value }) { resource ->
-            ResourceRecordCard(resource = resource, viewModel = viewModel)
+            ResourceRecordCard(resource = resource, viewModel = viewModel, onNavigate = onNavigate)
         }
 
         item { Spacer(modifier = Modifier.height(24.dp)) }
@@ -784,7 +858,9 @@ private fun LifecycleBadge(state: ResourceLifecycleState) {
 @Composable
 private fun ResourceRecordCard(
     resource: com.example.domain.core.resource.ResourceRecord,
-    viewModel: ProvidersViewModel
+    viewModel: ProvidersViewModel,
+    /** PHASE 6 (§7.2): the resource's «الاقتصاد والأسعار» bridge to Budget. */
+    onNavigate: (String) -> Unit = {}
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -842,6 +918,27 @@ private fun ResourceRecordCard(
                     loading = false,
                     enabled = true,
                     onClick = { viewModel.validateResource(resource.resourceId.value) }
+                )
+                // PHASE 6 (§7.2 — P6-LINK): Providers → Budget — the typed
+                // identity handoff (stable ids only, never display names).
+                ActionChip(
+                    text = stringResource(R.string.prov_economics_action),
+                    icon = Icons.Default.Savings,
+                    loading = false,
+                    enabled = true,
+                    onClick = {
+                        onNavigate(
+                            com.example.presentation.ui.navigation.WorkspaceRoutes.budget(
+                                tab = com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.PROVIDERS,
+                                providerId = resource.providerId,
+                                serviceId = resource.serviceId.takeIf { it.isNotBlank() },
+                                resourceId = resource.resourceId.value,
+                                modelId = resource.metadata["offeringId"]
+                                    ?.takeIf { it.isNotBlank() }
+                            )
+                        )
+                    },
+                    tag = "prov_economics_${resource.resourceId.value}"
                 )
             }
         }

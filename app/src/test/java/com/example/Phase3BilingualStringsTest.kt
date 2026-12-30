@@ -159,10 +159,15 @@ class Phase3BilingualStringsTest {
         "navigation_primary_collapse", "navigation_primary_collapse_summary",
         "navigation_secondary_enable", "navigation_secondary_enable_summary",
         "navigation_secondary_collapse", "navigation_secondary_collapse_summary",
-        // "More" — the three groups and their cards (D-15).
-        "more_group_workspace", "more_group_workspace_hint",
-        "more_group_intelligence", "more_group_intelligence_hint",
-        "more_group_governance", "more_group_governance_hint",
+        // "More" — PHASE 6 (§P6-2): the FIVE hubs and their cards (the
+        // D-15 surface re-IA'd from three groups; the entry cards keep
+        // their keys, the Budget entry and the Activity shortcut are new).
+        "more_group_knowledge_files", "more_group_knowledge_files_hint",
+        "more_group_intelligence_resources", "more_group_intelligence_resources_hint",
+        "more_group_governance_usage", "more_group_governance_usage_hint",
+        "more_group_monitoring_system", "more_group_monitoring_system_hint",
+        "more_group_app_settings", "more_group_app_settings_hint",
+        "more_group_count_cd",
         "more_stats_enabled", "more_stats_registered", "more_stats_providers",
         "more_tasks_title", "more_tasks_desc", "more_files_title", "more_files_desc",
         "more_knowledge_title", "more_knowledge_desc", "more_providers_title",
@@ -171,6 +176,9 @@ class Phase3BilingualStringsTest {
         "more_governance_title", "more_governance_desc", "more_health_title",
         "more_health_desc", "more_extensions_title", "more_extensions_desc",
         "more_settings_title", "more_settings_desc",
+        "more_budget_title", "more_budget_desc",
+        "more_activity_shortcut_title", "more_activity_shortcut_desc",
+        "more_search_hint", "more_search_empty",
         // The Settings surface touched by the language category (3.3).
         "settings_cat_account", "settings_cat_account_honest",
         "settings_cat_privacy", "settings_cat_privacy_body",

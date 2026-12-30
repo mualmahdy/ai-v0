@@ -579,16 +579,54 @@ object ChatAdaptiveLayout {
     // ------------------------------------------------------------------
 
     /**
-     * The minimum USABLE chat column. 360dp keeps the composer and one
-     * comfortable reading column intact — a 700dp-class device (600dp after
-     * the rail) keeps its sessions pane with a 380dp chat, while a 600dp-class
-     * device honestly falls back to the sheet instead of a ~220dp strip.
+     * The minimum USABLE chat column — the CHAT-FINAL-CLOSURE §7 contract:
+     * "a guaranteed usable chat column (≥ CHAT_MIN_WIDTH_DP = 420dp)".
+     *
+     * PHASE 6 (P6-D01): the constant had drifted to 360dp (commit 3adc861)
+     * below its documented contract; Phase 6 restores the 420dp guard — the
+     * side panes may only coexist with a chat column that keeps 420dp, and
+     * the sessions pane falls back to its compact sheet below that
+     * (a 600dp-class device after the rail shows the sessions sheet instead
+     * of a ~380dp strip; a 700dp-class device keeps the pane).
      */
-    const val CHAT_MIN_WIDTH_DP = 360
+    const val CHAT_MIN_WIDTH_DP = 420
 
     private const val SESSIONS_PANE_MIN_DP = 220
     private const val SESSIONS_PANE_MAX_DP = 300
     private const val SESSIONS_PANE_FRACTION = 0.30f
+
+    // ------------------------------------------------------------------
+    // PHASE 6 (§8.3 / §5.3): the unified studio header's height policy —
+    // a PURE function so the compact-focus decision is unit-testable and
+    // the header composable is just its renderer. FOCUS collapses the
+    // header to ONE line (short breadcrumb + context/policy icon buttons
+    // + the live execution indicator); FULL restores the two-line form.
+    // The inputs are the REAL geometry sources (§8.2): the animated IME
+    // inset (a hardware keyboard contributes NO ime inset — panes never
+    // collapse for it) and the chat column's measured height (short
+    // windows/landscape enter focus even with no keyboard).
+    // ------------------------------------------------------------------
+
+    /** The unified studio header's display mode. */
+    enum class StudioHeaderMode { FULL, FOCUS }
+
+    /**
+     * The measured height below which the header enters FOCUS on its own
+     * (short windows, landscape, split-screen) — below this the two-line
+     * header plus composer starve the timeline of a usable reading area.
+     * Derived from the measured composition (header FULL ≈ 88dp, composer
+     * ≥ 56dp, timeline needs ≥ ~250dp to be worth staying full); verified
+     * on the device matrix and documented in the P6-3 evidence.
+     */
+    const val STUDIO_HEADER_FOCUS_HEIGHT_DP = 480
+
+    /** Resolves the header mode for the REAL IME inset + measured height. */
+    fun studioHeaderModeFor(imeBottomPx: Int, chatColumnHeightDp: Int): StudioHeaderMode =
+        if (imeBottomPx > 0 || chatColumnHeightDp < STUDIO_HEADER_FOCUS_HEIGHT_DP) {
+            StudioHeaderMode.FOCUS
+        } else {
+            StudioHeaderMode.FULL
+        }
 
     private const val CONTEXT_PANE_MIN_DP = 240
     private const val CONTEXT_PANE_MAX_DP = 280

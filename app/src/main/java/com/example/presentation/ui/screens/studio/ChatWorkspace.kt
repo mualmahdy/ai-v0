@@ -8,14 +8,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -68,8 +71,9 @@ import com.example.domain.core.resource.ResourceType
 import com.example.domain.core.session.ConversationSession
 import com.example.presentation.state.ChatAdaptiveLayout
 import com.example.presentation.state.ChatCapabilityKey
-import com.example.presentation.ui.format.uiString
 import com.example.presentation.state.ChatCapabilityStatus
+import com.example.presentation.state.Phase6SpacePolicy
+import com.example.presentation.ui.format.uiString
 import com.example.presentation.ui.navigation.NavWidthClass
 import com.example.presentation.ui.navigation.WorkspaceRoutes
 import com.example.presentation.viewmodel.ChatCapabilitiesViewModel
@@ -104,6 +108,13 @@ fun ChatWorkspace(
     activeSessionTitle: String?,
     sessions: List<ConversationSession>,
     llmResources: List<com.example.domain.core.resource.ResourceRecord>,
+    /**
+     * PHASE 6 (§5.3): the shell facts for the UNIFIED STUDIO HEADER — the
+     * workspace identity + the ONE switcher + status + recalls + the
+     * app-settings route, handed down as value+lambda. Null = the header's
+     * degraded identity-only composition.
+     */
+    shell: com.example.presentation.ui.components.StudioShellContext? = null,
     /**
      * D-FIW-10 (continuation round 2) — the per-resource honest economics
      * cards (providers feature VM's projection); empty = the authority is
@@ -338,6 +349,19 @@ fun ChatWorkspace(
             // sheet everywhere else (the policy decides, this shell obeys).
             artifactActive = state.activeArtifact != null
         )
+        // PHASE 6 (§8.3): the unified header's mode resolves from the REAL
+        // geometry — the animated IME inset (a hardware keyboard contributes
+        // NONE, so its panes never collapse) and the chat column's MEASURED
+        // height (short windows enter focus on their own). adjustNothing
+        // keeps the window full-size while the IME is open; the composer's
+        // imePadding is the single bottom contributor (§8.2) — the header
+        // policy only reads the inset, it never consumes it.
+        val headerDensity = androidx.compose.ui.platform.LocalDensity.current
+        val imeBottomPx = WindowInsets.ime.getBottom(headerDensity)
+        val headerMode = ChatAdaptiveLayout.studioHeaderModeFor(
+            imeBottomPx = imeBottomPx,
+            chatColumnHeightDp = maxHeight.value.toInt()
+        )
         Row(modifier = Modifier.fillMaxSize()) {
 
         if (panePolicy.panes.sessionsPane) {
@@ -358,8 +382,14 @@ fun ChatWorkspace(
             )
         }
 
-        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            // ---- 1. The compact conversation header ----
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+            // Wide columns: timeline, banner and composer keep a readable measure.
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // ---- 1. The UNIFIED STUDIO HEADER (§5.3 — one header, not two
+            // stacked bars; the shell's WorkspaceTopBar is not composed on
+            // this route) ----
             ChatHeader(
                 sessionTitle = activeSessionTitle,
                 projectName = projectName,
@@ -368,6 +398,10 @@ fun ChatWorkspace(
                 activeAgentName = activeAgent?.identity?.name,
                 networkPolicy = state.networkPolicy,
                 autonomyPolicy = shellAutonomyPolicy,
+                // PHASE 6: the shell facts + the focus-mode resolver output.
+                shell = shell,
+                headerMode = headerMode,
+                imeVisible = imeBottomPx > 0,
                 // UI POLISH §6 ("important states", no internals): the live
                 // execution state — a compact indicator while the assistant
                 // works (real phases only — never engine internals).
@@ -432,7 +466,10 @@ fun ChatWorkspace(
                 // persists a versioned project artifact linked to the turn.
                 onSaveAsArtifact = { onRequestResultSave(it) },
                 onOpenAttachment = onOpenAttachment,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier
+                    .weight(1f)
+                    .widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
+                    .fillMaxWidth()
             )
 
             // PHASE 3 (D-16, Wave 2): the staged composer prefill (the
@@ -464,6 +501,7 @@ fun ChatWorkspace(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
                     modifier = Modifier
+                        .widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp)
                         .testTag("conversation_error_banner")
@@ -532,7 +570,8 @@ fun ChatWorkspace(
                 // governance layer's remaining budget (REMAINING_UNKNOWN
                 // hides the gauge — never a fabricated bar).
                 contextTokensUsed = state.sessionTotalTokens,
-                contextTokensRemaining = state.remainingBudget
+                contextTokensRemaining = state.remainingBudget,
+                modifier = Modifier.widthIn(max = Phase6SpacePolicy.READING_MAX_WIDTH_DP.dp)
             )
         }
 
@@ -634,6 +673,19 @@ fun ChatWorkspace(
             // D-FIW-9 (continuation round 2): the EDIT path entry — opens the
             // builder dialog PREFILLED with the existing definition.
             onEditAgent = { editAgentTarget = it },
+            // PHASE 6 (§7.2 — Studio→Budget): the model row's typed
+            // cost-details action (never a model-pin change).
+            onOpenCostDetails = { record ->
+                onNavigate(
+                    com.example.presentation.ui.navigation.WorkspaceRoutes.budget(
+                        tab = com.example.presentation.ui.navigation.WorkspaceRoutes.BudgetTab.PROVIDERS,
+                        providerId = record.providerId,
+                        serviceId = record.serviceId.takeIf { it.isNotBlank() },
+                        resourceId = record.resourceId.value,
+                        modelId = record.metadata["offeringId"]?.takeIf { it.isNotBlank() }
+                    )
+                )
+            },
             onDismiss = { contextSheetOpen = false }
         )
     }

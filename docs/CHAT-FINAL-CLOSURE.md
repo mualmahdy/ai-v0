@@ -239,10 +239,18 @@ bottom sheet — same canvas, same scope invariant, smaller frame.
 
 The §4A inset chain (single composer `imePadding`, consumed
 navigation-bars share) is closed at its two remaining desync edges:
-the window declares `adjustResize` (the edge-to-edge companion — without
-it the window pans while `imePadding()` also pads, double-booking the
-keyboard region as the persistent blank strip that returned on every
-open), and the compact bottom NavigationBar yields through the pure
+
+> **PHASE 6 (P6-R07 — reconciled against the code):** the window declares
+> `adjustNothing` (AndroidManifest.xml, the round-4 engineered state —
+> `adjustResize` was the surviving double-booker on the reported ROM: the
+> window PANNED for the keyboard while `imePadding()` also padded, riding
+> the composer a full keyboard-height of blank above the keyboard. On
+> API 35+ `adjustNothing` is the forced behavior (a no-op declaration); on
+> API 24–34 it removes the resize contributor. The earlier line in this
+> section that said `adjustResize` was stale documentation of the
+> pre-round-4 state and is corrected here; see the manifest's full IME
+> comment and the Phase-6 device evidence for the behavior proof), and the
+> compact bottom NavigationBar yields through the pure
 `shouldShowBottomNavigationBar` gate on the ANIMATED inset values — the
 bar stays until the keyboard has actually covered the bar's own region
 (the IME window draws over the swap, so it is invisible) and returns the

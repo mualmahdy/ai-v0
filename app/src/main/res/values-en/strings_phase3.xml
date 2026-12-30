@@ -299,6 +299,11 @@
     <string name="chat_header_model_auto">Auto</string>
     <string name="chat_header_context_agent">Agent: %1$s</string>
     <string name="chat_header_agent_unspecified">Unspecified</string>
+    <!-- PHASE 6 (P6-3): the unified header — focus-mode buttons + model status -->
+    <string name="chat_header_context_cd">Conversation context: mode and model, or the agent</string>
+    <string name="chat_header_policy_cd">Network and autonomy policies</string>
+    <string name="chat_header_status_llm">%1$d active model(s)</string>
+    <string name="chat_header_status_none">No active model</string>
     <string name="chat_empty_starter_summarize">Summarize a topic I\'m learning</string>
     <string name="chat_empty_starter_plan">Write me an action plan for a small project</string>
     <string name="chat_empty_starter_explain">Explain a coding idea to me simply</string>
@@ -619,6 +624,7 @@
     <string name="budget_authority_unavailable">Policy management is unavailable in this build — read-only display.</string>
     <string name="budget_authority_honesty_note">Honesty note (I-3): the monetary ceiling is enforced only when pricing is known; unknown-priced costs proceed without a hold and are recorded as actual at settlement. (WS-A) If the pricing currency differs from the policy\'s currency, a registered conversion rule is required — without it no hold is created, no 1:1 rate is assumed, and the actual cost is recorded as unconverted evidence.</string>
     <string name="budget_editor_title">Budget setup (the accounting policy)</string>
+    <string name="budget_action_save">Save</string>
     <string name="budget_editor_hint">Create the first policy, issue a new version on edit, or open a new period after the current one ends. The amount is read as exact decimal fractions (up to 6 digits) and converted to micro — no negative values, no NaN/Infinity, no binary truncation.</string>
     <string name="budget_editor_amount_label">Period ceiling</string>
     <string name="budget_editor_amount_hint">Example: 5.00</string>
@@ -844,4 +850,77 @@
     <string name="gov_trend_stable">Stable</string>
     <string name="gov_trend_deteriorating">Deteriorating</string>
     <string name="gov_trend_unknown">Unknown</string>
+
+    <!-- ============ PHASE 6 (P6-4): Economic Control Center strings ============ -->
+    <string name="budget_editor_saving">Saving…</string>
+    <string name="budget_tab_overview">Overview</string>
+    <string name="budget_tab_providers">Providers &amp; Models</string>
+    <string name="budget_tab_policy">Policy</string>
+    <string name="budget_tab_pricing">Pricing &amp; Commitments</string>
+    <string name="budget_tab_ledger">Ledger</string>
+    <string name="budget_scope_workspace">Workspace: %1$s</string>
+    <string name="budget_scope_no_workspace">No active workspace yet</string>
+    <string name="budget_policy_current_title">Current budget policy</string>
+    <string name="budget_policy_summary_line">%1$s — version %2$s</string>
+    <string name="budget_policy_immutable_note">Editing the values creates a new immutable version; previous entries stay untouched</string>
+    <string name="budget_policy_preview_window">Resulting period window: %1$s → %2$s</string>
+    <string name="budget_policy_preview_invalid_days">Enter a valid period length (1..3650 days) to see the window</string>
+    <string name="budget_overage_hard_hint">HARD_LIMIT: executions above the limit are rejected outright</string>
+    <string name="budget_overage_soft_hint">SOFT_LIMIT: executions continue with a warning</string>
+    <string name="budget_overage_approval_hint">REQUIRE_APPROVAL: exceeding the limit requires explicit approval</string>
+    <string name="budget_edit_policy_action">Edit policy</string>
+    <string name="budget_pricing_cached_label">Cached input price (per million tokens)</string>
+    <string name="budget_date_placeholder">Date as yyyy-MM-dd</string>
+    <string name="budget_invalid_date">Invalid date — use yyyy-MM-dd</string>
+    <string name="budget_fx_from_date_label">Effective from date (leave blank for now)</string>
+    <string name="budget_fx_until_date_label">Until date (leave blank for open-ended)</string>
+    <string name="budget_date_preview">Will be stored: %1$s</string>
+    <string name="budget_fx_from_now_hint">Blank = starts from now</string>
+    <string name="budget_entitlement_starts_date_label">Starts at (date)</string>
+    <string name="budget_entitlement_expires_date_label">Expires at (date)</string>
+    <string name="budget_providers_section_title">This workspace\'s economic units</string>
+    <string name="budget_providers_empty">No economic identities recorded yet</string>
+    <string name="budget_providers_price_known">Price KNOWN — resolved at %1$s • %2$s</string>
+    <string name="budget_providers_price_unknown">Price UNKNOWN — register it from the Pricing tab</string>
+    <string name="budget_providers_cost_empty">No attributed cost for this workspace yet</string>
+    <string name="budget_providers_open_resource">Open resource</string>
+    <string name="budget_providers_manage_price">Manage price</string>
+    <string name="budget_providers_filter_active">Focused on: %1$s</string>
+    <string name="budget_providers_clear_filter">Show all</string>
+    <string name="budget_providers_rate_limits">Rate limits: %1$s req/min • %2$s tok/min</string>
+    <string name="budget_providers_context_window">Context window: %1$s</string>
+    <string name="budget_providers_entitlement_line">Active entitlement — remaining: %1$s</string>
+    <string name="budget_ledger_global_calculated_title">Calculated cost (GLOBAL — not workspace-attributed)</string>
+    <string name="budget_ledger_global_calculated_note">Per provider and currency over the cost-calculation chain; attributed to NO workspace — one currency per row, never merged</string>
+    <string name="budget_global_cost_unpriced">%1$d line(s) without a final amount (counted, never zero)</string>
+    <string name="budget_ledger_pick_period">Choose a period</string>
+    <string name="budget_notices_title">Actionable notices (%1$d)</string>
+    <string name="budget_notices_quiet">All quiet — no notices</string>
+    <string name="budget_notice_period_ended">The current budget period has ended — spending is denied until a new period opens</string>
+    <string name="budget_notice_unverified_pricing">Some prices are user-entered and not independently verified</string>
+    <string name="budget_notice_active_holds">There are active holds on the balance</string>
+    <string name="budget_notice_no_fx_rule">No FX conversion rule is in effect</string>
+    <string name="budget_notice_expired_entitlement">An entitlement is outside its validity window</string>
+
+    <string name="budget_pricing_register_action">Register a price</string>
+    <string name="budget_fx_register_action">Register an FX rule</string>
+    <string name="budget_entitlement_register_action">Register an entitlement</string>
+    <string name="budget_pricing_cached_price_line"> • Cached: %1$s</string>
+    <string name="budget_pricing_billing_class">Billing class: %1$s</string>
+    <string name="budget_pricing_user_config_badge_note">A user-entered price is not independently verified — it shows the manual-entry badge and never becomes \"verified\".</string>
+    <string name="budget_entitlement_window_open_start">No start date set</string>
+    <string name="budget_entitlement_window_open_end">Open-ended</string>
+    <string name="budget_providers_price_authority_absent">The pricing authority is absent in this build — price state UNKNOWN</string>
+    <string name="budget_providers_price_window">Effective from %1$s %2$s</string>
+    <string name="budget_providers_cost_kind_line">actual: %1$d entries • estimated: %2$d • unknown: %3$d</string>
+    <string name="budget_providers_expand_cd">Expand or collapse the unit\'s details</string>
+    <string name="chat_sheets_cost_details_cd">This model\'s cost details in Budget</string>
+    <string name="chat_sheets_econ_price_known">Price: KNOWN (scope %1$s) — input %2$s / output %3$s per million tokens (%4$s)</string>
+    <string name="chat_sheets_econ_price_cached_known">cached: %1$s</string>
+    <string name="chat_sheets_econ_price_unknown">Price: UNKNOWN</string>
+    <string name="chat_sheets_econ_price_authority_absent">The pricing authority is absent in this build</string>
+    <string name="chat_sheets_econ_rate_limits">Rate limits: %1$s req/min • %2$s tok/min</string>
+    <string name="chat_sheets_econ_entitlement_line">Active entitlement (%1$s) — remaining: %2$s</string>
+    <string name="chat_header_more_cd">More chat actions</string>
+    <string name="more_search_clear_cd">Clear search</string>
 </resources>

@@ -114,9 +114,28 @@ class BudgetDashboardService(
     fun holds(periodId: String): Flow<List<BudgetHoldEntity>> =
         database.budgetDashboardDao().holdsFlow(periodId)
 
-    /** Calculated cost by provider over the pricing chain (I-37). */
+    /**
+     * CALCULATED cost by provider over the pricing chain (I-37) — GLOBAL and
+     * CURRENCY-GROUPED (Phase 6 P6-R01/P6-R02: the pricing chain carries NO
+     * workspace attribution — `calculation_scope_id` is NULL on every
+     * written row — so this feed may NEVER be presented as a workspace
+     * total; its rows are labeled GLOBAL by the only honest consumer). Each
+     * row is ONE (provider, currency) aggregate; NULL-amount lines are
+     * counted (coverage), never summed.
+     */
     fun costByProvider(): Flow<List<ProviderCostRow>> =
         database.budgetDashboardDao().costByProviderFlow()
+
+    /**
+     * PHASE 6 (P6-R01 — the P0 closure): the WORKSPACE-SCOPED ACTUAL cost by
+     * provider, over the attribution ledger whose rows carry a proven
+     * `workspaceId` (the costByModel/Agent/Task contract: currencies never
+     * merge, ACTUAL/ESTIMATED stay separate, UNKNOWN is counted). THIS feed
+     * is what the Budget Providers & Models section presents as the
+     * workspace's provider cost.
+     */
+    fun costByProviderForWorkspace(workspaceId: String): Flow<List<com.example.infrastructure.persistence.dao.CostDimensionRow>> =
+        database.costLedgerEntryDao().costByProviderFlow(workspaceId)
 
     // ---- D-FIW-4 (FIW Stage 3 + continuation round 2): the ACTUAL-cost
     // dimension feeds ----

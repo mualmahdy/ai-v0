@@ -147,4 +147,7 @@ Check the key/endpoint, then press “Re-verify” on the resource card.</string
     <string name="prov_val_tavily_missing">No Tavily key stored</string>
     <string name="prov_toggle_provider_cd">Enable or disable provider %1$s</string>
     <string name="prov_wizard_autodiscover_cd">Automatic model discovery</string>
+    <string name="prov_economics_action">Economics &amp; pricing</string>
+    <string name="prov_focus_banner">Focused from Budget on: %1$s</string>
+    <string name="prov_focus_missing">No resource or provider matches the requested identity (%1$s) — nothing was created</string>
 </resources>

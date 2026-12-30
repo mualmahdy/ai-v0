@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -174,6 +175,17 @@ class BudgetScreenGovernanceFlowTest {
         }
     }
 
+    /** PHASE 6 (§6.5): the policy editor is a FOCUSED SHEET — open it the
+     *  way the user does (the Overview quick entry) and wait for its field. */
+    private fun openPolicyEditor() {
+        composeTestRule.onNodeWithTag("budget_policy_quick_entry_open").performClick()
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule
+                .onAllNodesWithTag("budget_editor_amount", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
     /** Compose-rule-driven wait: pumps the main looper between checks so
      *  the ViewModel's write flows can resume (never block the UI thread). */
     private fun awaitAuthority(vm: BudgetViewModel, workspaceId: String) {
@@ -195,9 +207,10 @@ class BudgetScreenGovernanceFlowTest {
     fun `configuring a modern policy through the editor creates the real policy and authority`() {
         val vm = viewModel()
         setContent(vm)
+        openPolicyEditor()
 
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("5.00")
-        composeTestRule.onNodeWithTag("budget_editor_save").performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
 
         awaitAuthority(vm, "ws-a")
         composeTestRule.waitUntil(5_000) {
@@ -214,14 +227,21 @@ class BudgetScreenGovernanceFlowTest {
                     .query("SELECT COUNT(*) FROM budget_period").use { it.moveToFirst(); it.getInt(0) })
             }
         }
+        composeTestRule.onNodeWithTag("budget_policy_editor_close").performClick()
+        // PHASE 6 (§6.3): closing the quick-entry editor lands on the POLICY
+        // tab (where the new version's summary lives) — the authority card
+        // is the OVERVIEW's, so the test walks back the same way the user
+        // does (the tab row).
+        composeTestRule.onNodeWithTag("budget_tab_overview").performClick()
         composeTestRule.onNodeWithTag("budget_authority_card").assertIsDisplayed()
-        // PHASE 4 RESPONSIVE: the taller responsive rows can push the
-        // period card below the lazy composed window — scroll the LIST to
-        // the period CARD first (the card's own tag is merge-tree-visible;
+        // PHASE 4 RESPONSIVE (carried through §6.2's sectioned shell): the
+        // taller responsive rows can push the period card below the lazy
+        // composed window — scroll the OVERVIEW section's list to the
+        // period CARD first (the card's own tag is merge-tree-visible;
         // the badge itself is only in the unmerged tree), then pin the
         // badge (the file's lazy-composition idiom).
         val periodId = vm.periodBalances.value.first().periodId
-        composeTestRule.onNodeWithTag("budget_screen")
+        composeTestRule.onNodeWithTag("budget_overview_section")
             .performScrollToNode(hasTestTag("budget_period_$periodId"))
         composeTestRule.onNodeWithTag("period_lifecycle_badge", useUnmergedTree = true).assertExists()
     }
@@ -234,14 +254,15 @@ class BudgetScreenGovernanceFlowTest {
     fun `editing the limit creates a new immutable policy version`() {
         val vm = viewModel()
         setContent(vm)
+        openPolicyEditor()
 
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("5.00")
-        composeTestRule.onNodeWithTag("budget_editor_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
         awaitAuthority(vm, "ws-a")
 
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextClearance()
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("9.00")
-        composeTestRule.onNodeWithTag("budget_editor_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.authority?.modernPolicy?.policyVersion == 2 }
         composeTestRule.runOnIdle {
@@ -265,9 +286,10 @@ class BudgetScreenGovernanceFlowTest {
     fun `reopening a period after the window ends creates a new period under the same version`() {
         val vm = viewModel()
         setContent(vm)
+        openPolicyEditor()
 
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("5.00")
-        composeTestRule.onNodeWithTag("budget_editor_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
         awaitAuthority(vm, "ws-a")
 
         // The window ends (time advances OUTSIDE the UI).
@@ -277,7 +299,7 @@ class BudgetScreenGovernanceFlowTest {
         // Configure again with UNCHANGED material fields → rollover.
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextClearance()
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("5.00")
-        composeTestRule.onNodeWithTag("budget_editor_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) {
             db.openHelper.writableDatabase.query("SELECT COUNT(*) FROM budget_period")
@@ -310,16 +332,19 @@ class BudgetScreenGovernanceFlowTest {
         val vm = viewModel()
         setContent(vm)
 
-        // Wave-3 note: the extracted surface renders through resources, so
-        // the LazyColumn's composed window differs from the hardcoded-Arabic
-        // layout — the pricing form can sit below the fold. Scroll the LIST
-        // to the provider field first (lazy composition), then type.
-        composeTestRule.onNodeWithTag("budget_screen")
-            .performScrollToNode(hasTestTag("pricing_form_provider"))
+        // PHASE 6 (§6.6): the pricing editor is a FOCUSED SHEET behind the
+        // Pricing & Commitments tab — the test drives the user path.
+        composeTestRule.onNodeWithTag("budget_tab_pricing").performClick()
+        composeTestRule.onNodeWithTag("pricing_editor_entry_open").performClick()
+        composeTestRule.waitUntil(5_000) {
+            composeTestRule
+                .onAllNodesWithTag("pricing_form_provider", useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithTag("pricing_form_provider").performTextInput("prov")
-        composeTestRule.onNodeWithTag("pricing_form_input_price").performScrollTo().performTextInput("1.50")
+        composeTestRule.onNodeWithTag("pricing_form_input_price").performTextInput("1.50")
         composeTestRule.onNodeWithTag("pricing_form_output_price").performTextInput("3.00")
-        composeTestRule.onNodeWithTag("pricing_form_save").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("pricing_editor_save").performClick()
 
         composeTestRule.waitUntil(5_000) { vm.state.value.pricingEntries.isNotEmpty() }
         composeTestRule.runOnIdle {
@@ -338,8 +363,11 @@ class BudgetScreenGovernanceFlowTest {
                 assertEquals("UNVERIFIED", versions.single().verificationStatus)
             }
         }
-        // The honest badge is rendered (user-entered, NOT verified).
-        composeTestRule.onNodeWithTag("pricing_management_card").assertExists()
+        // The honest badge is rendered on the RECORDED EVIDENCE card
+        // (user-entered, NOT verified) — the focused editor closed first.
+        composeTestRule.onNodeWithTag("pricing_editor_close").performClick()
+        val entryId = vm.state.value.pricingEntries.single().id
+        composeTestRule.onNodeWithTag("pricing_entry_${entryId}").assertExists()
     }
 
     // ------------------------------------------------------------------
@@ -417,9 +445,13 @@ class BudgetScreenGovernanceFlowTest {
     fun `invalid input produces a visible error and writes nothing`() {
         val vm = viewModel()
         setContent(vm)
+        // PHASE 6 (§6.5): the amount field lives INSIDE the focused policy
+        // sheet — open it the way the user does first (the same helper the
+        // other flows use), then drive the SAME validation contract.
+        openPolicyEditor()
 
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("NaN")
-        composeTestRule.onNodeWithTag("budget_editor_save").performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
 
         composeTestRule.onNodeWithTag("budget_editor_validation").assertExists()
         composeTestRule.waitUntil(5_000) {
@@ -430,7 +462,7 @@ class BudgetScreenGovernanceFlowTest {
         // Excessive precision is likewise visible.
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextClearance()
         composeTestRule.onNodeWithTag("budget_editor_amount").performTextInput("1.1234567")
-        composeTestRule.onNodeWithTag("budget_editor_save").performClick()
+        composeTestRule.onNodeWithTag("budget_policy_editor_save").performClick()
         composeTestRule.onNodeWithTag("budget_editor_validation").assertExists()
     }
 }

@@ -315,12 +315,10 @@ fun ChatComposer(
                 }
             }
             // ---- §7 + UNIFICATION: the INPUT ROW — [+] hub | field | voice | send ----
-            // F-09 (responsive): the input row measures its available width —
-            // below 360dp the non-functional mic placeholder (and its spacer)
-            // is dropped so the FIELD keeps usable width on narrow panes; at
-            // 360dp and above the honest "unavailable" placeholder stays.
+            // F-09 (responsive): below 300dp the voice placeholder is dropped
+            // so the field's text keeps usable width.
             BoxWithConstraints {
-                val voicePlaceholderVisible = maxWidth >= 360.dp
+                val voicePlaceholderVisible = maxWidth >= 300.dp
                 Row(verticalAlignment = Alignment.Bottom) {
                     // The [+] capability-hub entry (UNIFICATION HOTFIX): one door
                     // for attachments AND every conversation capability, always
@@ -370,6 +368,27 @@ fun ChatComposer(
                             .testTag("prompt_text_field"),
                         shape = RoundedCornerShape(16.dp),
                         maxLines = 5,
+                        // PHASE 6 (§5.7 — the soft-IME action contract): the
+                        // keyboard's action key SENDS, but only when the text
+                        // is valid — a blank draft or a running execution
+                        // never sends from the IME (no accidental send; the
+                        // visible Send button stays as-is). Newline remains
+                        // available on hardware Enter (below — plain Enter is
+                        // not intercepted, it inserts a line break) and
+                        // wherever the IME itself offers a newline key; the
+                        // documented matrix lives in the P6-3 evidence.
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Text,
+                            imeAction = androidx.compose.ui.text.input.ImeAction.Send
+                        ),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                            onSend = {
+                                if (value.isNotBlank() && !isExecuting) onSend()
+                            }
+                        ),
+                        // ONE trailing slot: "clear" while there is a draft,
+                        // otherwise the honest voice placeholder. Keeping the
+                        // mic outside cost the field 44dp on every phone.
                         trailingIcon = if (value.isNotEmpty() && !isExecuting) {
                             {
                                 androidx.compose.material3.IconButton(
@@ -384,40 +403,35 @@ fun ChatComposer(
                                     )
                                 }
                             }
+                        } else if (voicePlaceholderVisible) {
+                            {
+                                // §3 UNAVAILABLE ≠ HIDDEN: no click action, the
+                                // real reason in the accessibility label. It is
+                                // its own semantics node, not merged into the field.
+                                val voiceUnavailableDescription =
+                                    stringResource(R.string.chat_composer_voice_unavailable_cd)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            contentDescription = voiceUnavailableDescription
+                                        }
+                                        .testTag("voice_input_placeholder")
+                                ) {
+                                    Icon(
+                                        Icons.Default.Mic,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         } else {
                             null
                         }
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-
-                    // ---- §3/§7: the VOICE placeholder — speech has no runtime
-                    // execution path in this version, so the mic stays VISIBLE
-                    // (reduced opacity, NO click action) with the honest reason
-                    // in its accessibility label. UNAVAILABLE ≠ HIDDEN. (It is
-                    // non-interactive by design — no touch target is required,
-                    // and the semantics node stays discoverable.)
-                    // F-09 (responsive): composed ONLY when the row has width
-                    // to spare (≥ 360dp) — on narrower panes the field wins.
-                    if (voicePlaceholderVisible) {
-                        val voiceUnavailableDescription = stringResource(R.string.chat_composer_voice_unavailable_cd)
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .semantics {
-                                    contentDescription = voiceUnavailableDescription
-                                }
-                                .testTag("voice_input_placeholder")
-                        ) {
-                            Icon(
-                                Icons.Default.Mic,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                    }
 
                     // FUNCTIONAL CLOSURE (§15): attachment-ONLY sends are refused —
                     // Vision is not operational, so "chips without a question" is

@@ -125,6 +125,26 @@ class EntitlementManagementService(
     }
 
     /**
+     * PHASE 6 (§7.1 — the Budget unit cards' scoped feed): the entitlements
+     * VISIBLE to one workspace — the SAME applicability semantics the model
+     * picker's economics projection uses, owned HERE (the service layer, not
+     * re-derived in any UI): a WORKSPACE-scoped entitlement belongs to its
+     * own workspace only; every other scope (null descriptor or a
+     * non-WORKSPACE platform scope) is workspace-agnostic and stays visible.
+     */
+    suspend fun listEntitlementsForWorkspace(workspaceId: String?): List<EntitlementView> =
+        withContext(Dispatchers.IO) {
+            listEntitlements().filter { view ->
+                val descriptor = runCatching {
+                    database.scopeDescriptorDao().byId(view.applicabilityScopeId)
+                }.getOrNull()
+                descriptor == null ||
+                    descriptor.platformObjectType != "WORKSPACE" ||
+                    descriptor.platformObjectId == workspaceId
+            }
+        }
+
+    /**
      * The validated registration path. The ENGINE validates the shape (the
      * exactly-one-of CHECK) — this surface only trims/normalizes inputs and
      * translates the engine's rejections into honest reasons.

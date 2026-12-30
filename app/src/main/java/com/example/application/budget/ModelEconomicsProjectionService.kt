@@ -18,13 +18,9 @@ import kotlinx.coroutines.withContext
  *  - PRICE ......... the REAL resolution the budget form's check uses
  *                    ([EconomicGovernanceService.resolvePricing], precedence
  *                    MODEL > SERVICE > PROVIDER over the pricing repository)
- *                    — fixed in the continuation round: the resource's
- *                    DISCOVERED offering id is passed as the MODEL identity,
- *                    so a registered MODEL-scope price actually resolves
- *                    (before this fix the call passed null and every model
- *                    fell through to the provider scope — the precedence
- *                    chain never ran). Unresolved ⇒ the honest «غير مسجل»
- *                    line + the pointer to the verified registration surface.
+ *                    — the resource's DISCOVERED offering id is passed as
+ *                    the MODEL identity so a registered MODEL-scope price
+ *                    actually resolves. Unresolved ⇒ the typed UNKNOWN state.
  *  - ENTITLEMENTS .. the ACTIVE entitlements whose RECORDED providerId
  *                    matches the resource's provider, with the ENGINE's
  *                    conservative remaining. Workspace-scoped applicability
@@ -33,15 +29,16 @@ import kotlinx.coroutines.withContext
  *                    into this projection.
  *  - CONTEXT WINDOW the DISCOVERED offering row (service_offerings.
  *                    contextWindowTokens) when the resource's offeringId
- *                    resolves; absent ⇒ «غير معروفة» (never guessed).
+ *                    resolves; absent ⇒ null (never guessed).
  *  - RATE LIMITS ... [EconomicGovernanceService.rateLimitStatusFor] — shown
  *                    ONLY when limits were actually configured for this
- *                    provider/resource; unconfigured ⇒ the dimension is
- *                    omitted rather than shown as an invented value.
+ *                    provider/resource; unconfigured ⇒ nulls.
  *
- * Every dimension that has no provable source renders as an explicit
- * UNKNOWN (or is omitted when the whole dimension is unpopulated), which is
- * exactly the order's «لا تعرض أي معلومة مجهولة على أنها حقيقة».
+ * PHASE 6 (P6-R08 — §9.5/D-16): the card is TYPED — numbers, codes and
+ * enums travel to the presentation layer, which composes the localized
+ * lines from ITS OWN resources. No Arabic presentation strings are
+ * produced here (the old `pricingLine`/`entitlementLines`/`rateLimitLine`
+ * composed-text fields are gone).
  */
 class ModelEconomicsProjectionService(
     private val database: AppDatabase,
@@ -50,19 +47,45 @@ class ModelEconomicsProjectionService(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
 
+    /**
+     * The typed price dimension. [resolution] is the authority's own
+     * resolution (null = the authority is absent in this build — an honest
+     * distinct state, never "unknown price" collapsed into it).
+     */
+    data class TypedPrice(
+        val resolution: com.example.domain.core.budget.PriceResolution?,
+        val inputPriceMicroPerMillion: Long? = null,
+        val outputPriceMicroPerMillion: Long? = null,
+        val cachedInputPriceMicroPerMillion: Long? = null,
+        val currency: String? = null,
+        val billingClass: String? = null,
+        val matchedScope: com.example.domain.core.budget.PricingScope? = null,
+        val provenance: String? = null
+    )
+
+    /** One matched entitlement's typed fact (codes + the engine's values). */
+    data class TypedEntitlement(
+        val entitlementType: String,
+        /** The ENTIRE VIEW's derived label (the management service's own field). */
+        val remainingLabel: String,
+        val isWindowActive: Boolean
+    )
+
+    /** The typed economics card (P6-R08): values + codes, never prose. */
     data class ModelEconomicsCard(
         val resourceId: String,
         val providerId: String,
-        /** The honest price line (resolved numbers or the unknown pointer). */
-        val pricingLine: String,
+        /** The typed price dimension (null fields = honestly unknown). */
+        val price: TypedPrice,
         /** True only when a pricing entry actually resolved. */
         val pricingResolved: Boolean,
-        /** Active, provider-matched, workspace-authorized entitlement lines. */
-        val entitlementLines: List<String>,
+        /** The active, provider-matched, workspace-authorized entitlements. */
+        val entitlements: List<TypedEntitlement>,
         /** Discovered context window; null = not discovered (honest). */
         val contextWindowTokens: Long?,
-        /** Configured rate-limit line; null = limits never configured. */
-        val rateLimitLine: String?
+        /** Configured rate limits; nulls = limits never configured. */
+        val rpmLimit: Int? = null,
+        val tpmLimit: Int? = null
     )
 
     suspend fun project(
@@ -82,9 +105,8 @@ class ModelEconomicsProjectionService(
             val offeringId = record.metadata["offeringId"]
 
             // ---- Price: the SAME resolution authority the budget check uses.
-            // D-FIW-10 continuation fix: the offering (model) identity is
-            // passed so the precedence MODEL > SERVICE > PROVIDER actually
-            // runs — a model-scoped price beats the service/provider ones.
+            // The offering (model) identity is passed so the precedence
+            // MODEL > SERVICE > PROVIDER actually runs.
             val resolution = runCatching {
                 economics?.resolvePricing(
                     providerId = providerId,
@@ -93,16 +115,18 @@ class ModelEconomicsProjectionService(
                 )
             }.getOrNull()
             val entry = resolution?.resolvedEntry
-            val pricingLine = when {
-                entry != null -> {
-                    val input = entry.inputPricePerMillion
-                    val output = entry.outputPricePerMillion
-                    val currency = input?.currency ?: output?.currency ?: "USD"
-                    "السعر: مسجّل — إدخال ${moneyLabel(input?.amountMicro)} / " +
-                        "إخراج ${moneyLabel(output?.amountMicro)} لكل مليون رمز ($currency، ${entry.billingClass.name})"
-                }
-                else -> "السعر: غير مسجل — يمكن تسجيله مُتحقَّقاً من شاشة الميزانية"
-            }
+            val price = TypedPrice(
+                resolution = resolution,
+                inputPriceMicroPerMillion = entry?.inputPricePerMillion?.amountMicro,
+                outputPriceMicroPerMillion = entry?.outputPricePerMillion?.amountMicro,
+                cachedInputPriceMicroPerMillion = entry?.cachedInputPricePerMillion?.amountMicro,
+                currency = entry?.inputPricePerMillion?.currency
+                    ?: entry?.outputPricePerMillion?.currency
+                    ?: entry?.cachedInputPricePerMillion?.currency,
+                billingClass = entry?.billingClass?.name,
+                matchedScope = resolution?.matchedScope,
+                provenance = entry?.provenance
+            )
 
             // ---- Entitlements: provider-matched + active + scope-authorized.
             val matchedEntitlements = entitlements.filter { view ->
@@ -116,9 +140,12 @@ class ModelEconomicsProjectionService(
                 descriptor == null ||
                     descriptor.platformObjectType != "WORKSPACE" ||
                     descriptor.platformObjectId == workspaceId
-            }
-            val entitlementLines = matchedEntitlements.map { view ->
-                "استحقاق ${entitlementTypeLabel(view.entitlementType)} نشط — المتبقي: ${view.remainingLabel}"
+            }.map { view ->
+                TypedEntitlement(
+                    entitlementType = view.entitlementType,
+                    remainingLabel = view.remainingLabel,
+                    isWindowActive = view.isWindowActive
+                )
             }
 
             // ---- Context window: from the DISCOVERED offering row.
@@ -135,38 +162,19 @@ class ModelEconomicsProjectionService(
                 resourceScoped?.takeIf { it.rpmLimit != null || it.tpmLimit != null }
                     ?: economics?.rateLimitStatusFor(providerId, null, null)
             }.getOrNull()
-            val rateLimitLine = when {
-                rateStatus?.rpmLimit != null || rateStatus?.tpmLimit != null ->
-                    "حدود الاستخدام: ${rateStatus?.rpmLimit ?: "—"} طلب/دقيقة · ${rateStatus?.tpmLimit ?: "—"} رمز/دقيقة"
-                else -> null
-            }
+            val rpmLimit = rateStatus?.rpmLimit
+            val tpmLimit = rateStatus?.tpmLimit
 
             resourceId to ModelEconomicsCard(
                 resourceId = resourceId,
                 providerId = providerId,
-                pricingLine = pricingLine,
+                price = price,
                 pricingResolved = entry != null,
-                entitlementLines = entitlementLines,
+                entitlements = matchedEntitlements,
                 contextWindowTokens = contextWindowTokens,
-                rateLimitLine = rateLimitLine
+                rpmLimit = if (rpmLimit != null || tpmLimit != null) rpmLimit else null,
+                tpmLimit = if (rpmLimit != null || tpmLimit != null) tpmLimit else null
             )
         }
-    }
-
-    private fun moneyLabel(micro: Long?): String =
-        if (micro == null) "غير معلن" else {
-            val whole = micro / 1_000_000
-            val frac = (micro % 1_000_000) / 10_000
-            "$whole.${frac.toString().padStart(2, '0')}"
-        }
-
-    private fun entitlementTypeLabel(type: String): String = when (type) {
-        "FREE_QUOTA" -> "حصة مجانية"
-        "TRIAL" -> "تجربة"
-        "PROMOTIONAL_CREDIT" -> "رصيد ترويجي"
-        "INCLUDED_SUBSCRIPTION_USAGE" -> "استخدام ضمن اشتراك"
-        "PROVIDER_CREDIT" -> "رصيد مزوّد"
-        "PAID_USAGE" -> "استخدام مدفوع"
-        else -> type
     }
 }

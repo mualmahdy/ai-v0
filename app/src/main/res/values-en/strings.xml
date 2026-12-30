@@ -82,13 +82,33 @@
     <string name="navigation_secondary_collapse">Collapse the secondary panel</string>
     <string name="navigation_secondary_collapse_summary">Shows the panel as a narrow icon strip with its own state, independent of the primary bar</string>
 
-    <!-- ============ "More" — the three groups and their cards (D-15) ============ -->
-    <string name="more_group_workspace">Workspace</string>
-    <string name="more_group_workspace_hint">The workspace objects, content and plans</string>
-    <string name="more_group_intelligence">Intelligence</string>
-    <string name="more_group_intelligence_hint">Providers, the decision engine and the radar</string>
-    <string name="more_group_governance">Governance &amp; System</string>
-    <string name="more_group_governance_hint">The observatory, extensions and system settings</string>
+    <!-- ============ "More" — the five-hub capability deck (Phase 6 §4) ============ -->
+    <!-- more_title ("More") lives in strings_phase3_closure.xml -->
+    <string name="more_subtitle">Every capability, organized into five hubs — search or jump straight in</string>
+    <string name="more_search_hint">Search capabilities…</string>
+    <string name="more_search_empty">No entry matches this search</string>
+    <string name="more_group_count_cd">Entries in this hub: %1$d</string>
+    <!-- Hub 1: Knowledge & Files -->
+    <string name="more_group_knowledge_files">Knowledge &amp; Files</string>
+    <string name="more_group_knowledge_files_hint">The workspace\'s content and knowledge: explorer, knowledge base, and files</string>
+    <!-- Hub 2: Intelligence & Resources -->
+    <string name="more_group_intelligence_resources">Intelligence &amp; Resources</string>
+    <string name="more_group_intelligence_resources_hint">Providers and resources, decision intelligence, the evolution radar, and extensions</string>
+    <!-- Hub 3: Governance & Usage -->
+    <string name="more_group_governance_usage">Governance &amp; Usage</string>
+    <string name="more_group_governance_usage_hint">Spending and execution policy: governance, budget, and tasks</string>
+    <!-- Hub 4: Monitoring & System -->
+    <string name="more_group_monitoring_system">Monitoring &amp; System</string>
+    <string name="more_group_monitoring_system_hint">See what is happening: system health and the latest activity</string>
+    <!-- Hub 5: App Settings -->
+    <string name="more_group_app_settings">App Settings</string>
+    <string name="more_group_app_settings_hint">General application preferences</string>
+    <!-- Budget (P6-IA): the budget entry over the existing route -->
+    <string name="more_budget_title">Budget &amp; Economics</string>
+    <string name="more_budget_desc">Spending policy, prices and entitlements, and this workspace\'s ledger</string>
+    <!-- Activity shortcut (P6-IA §4.3): a shortcut to the existing top-level destination -->
+    <string name="more_activity_shortcut_title">Activity</string>
+    <string name="more_activity_shortcut_desc">A shortcut to the latest execution and operations events in this workspace</string>
     <string name="more_stats_enabled">%1$d enabled resources</string>
     <string name="more_stats_registered">%1$d registered resources</string>
     <string name="more_stats_providers">%1$d registered providers</string>
