@@ -89,18 +89,19 @@ class McpAdapter(
     private suspend fun <T> guarded(method: String, block: suspend () -> T): Outcome<T, String> =
         try {
             Outcome.Success(block())
-        } catch (e: EgressControl.EgressBlockedException) {
-            // A POLICY denial, never reclassified as a transport failure.
-            Outcome.Error(
-                "EGRESS_BLOCKED",
-                "MCP $method denied by egress policy: reason=${e.reasonCode}; ${e.message}"
-            )
         } catch (e: McpException) {
             Outcome.Error(e.code, "MCP $method failed: ${e.message}")
-        } catch (e: java.net.SocketTimeoutException) {
-            Outcome.Error("MCP_TIMEOUT", "MCP $method timed out: ${e.message}")
-        } catch (e: java.io.IOException) {
-            Outcome.Error("MCP_TRANSPORT", "MCP $method transport failure: ${e.message}")
+        } catch (e: McpTransportException) {
+            when (val cause = e.cause) {
+                // A POLICY denial, never reclassified as a transport failure.
+                is EgressControl.EgressBlockedException -> Outcome.Error(
+                    "EGRESS_BLOCKED",
+                    "MCP ${e.method} denied by egress policy: reason=${cause.reasonCode}; ${cause.message}"
+                )
+                is java.net.SocketTimeoutException ->
+                    Outcome.Error("MCP_TIMEOUT", "MCP ${e.method} timed out: ${cause.message}")
+                else -> Outcome.Error("MCP_TRANSPORT", "MCP ${e.method} transport failure: ${cause.message}")
+            }
         } catch (e: Exception) {
             e.rethrowIfCancellation()
             Outcome.Error("MCP_FAILURE", "MCP $method failed: ${e.message}")

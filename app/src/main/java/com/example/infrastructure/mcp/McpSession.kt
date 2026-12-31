@@ -17,6 +17,10 @@ fun interface McpTransport {
 /** A protocol-level failure with a machine-readable [code]. */
 class McpException(val code: String, message: String) : Exception(message)
 
+/** A transport failure, naming the JSON-RPC request that actually failed. */
+class McpTransportException(val method: String, override val cause: java.io.IOException) :
+    java.io.IOException("$method: ${cause.message}", cause)
+
 data class McpToolResult(val text: String, val isError: Boolean)
 
 /**
@@ -99,6 +103,7 @@ class McpSession(
         protocolVersion = result.optString("protocolVersion").ifBlank { PROTOCOL_VERSION }
         try {
             val reply = exchange(
+                "notifications/initialized",
                 JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized").toString()
             )
             checkStatus("notifications/initialized", reply)
@@ -111,6 +116,7 @@ class McpSession(
     private suspend fun rpc(method: String, params: JSONObject): JSONObject {
         val id = nextId++
         val reply = exchange(
+            method,
             JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", method)
                 .put("params", params).toString()
         )
@@ -124,10 +130,14 @@ class McpSession(
             ?: throw McpException("MCP_PARSE_FAILURE", "$method reply has no result")
     }
 
-    private suspend fun exchange(body: String): McpHttpReply {
+    private suspend fun exchange(method: String, body: String): McpHttpReply {
         val headers = mutableMapOf("Accept" to "application/json, text/event-stream")
         headers.putAll(sessionHeaders())
-        return transport.send("POST", body, headers)
+        return try {
+            transport.send("POST", body, headers)
+        } catch (e: java.io.IOException) {
+            throw McpTransportException(method, e)
+        }
     }
 
     private suspend fun sessionHeaders(): Map<String, String> {
@@ -175,7 +185,8 @@ class McpSession(
     }
 
     /** Ends the server session (lets the sandbox runner delete its workspace). */
-    suspend fun close() = mutex.withLock {
+    suspend fun close() {
+        // Deliberately outside the mutex: closing must be able to cancel a running call.
         if (sessionId != null) {
             try {
                 transport.send("DELETE", null, sessionHeaders())

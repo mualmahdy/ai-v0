@@ -440,15 +440,37 @@ class ExtensionManager(
         return outcome
     }
 
+    /**
+     * The verified server offering the sandbox shell, or null. Servers restored
+     * after a restart are UNKNOWN, so they are verified on demand here.
+     */
+    suspend fun sandboxRunner(): McpServerDescriptor? {
+        fun ready() = _mcpServers.value.firstOrNull { server ->
+            server.isEnabled && server.health == HealthStatus.HEALTHY &&
+                server.exposedTools.any { it.name == TERMINAL_TOOL }
+        }
+        ready()?.let { return it }
+        _mcpServers.value
+            .filter { it.isEnabled && it.health == HealthStatus.UNKNOWN && USER_SERVER_ID.matches(it.id) }
+            .forEach { pingAndDiscoverMcpServer(it.id) }
+        return ready()
+    }
+
     /** Runs one user-typed command through the server's sandboxed shell tool. */
-    suspend fun runTerminalCommand(serverId: String, command: String): Outcome<ToolOutput, ToolFailure> {
+    suspend fun runTerminalCommand(
+        serverId: String,
+        command: String,
+        files: Map<String, String> = emptyMap()
+    ): Outcome<ToolOutput, ToolFailure> {
         val server = _mcpServers.value.firstOrNull { it.id == serverId }
         if (server == null || !server.isEnabled || server.exposedTools.none { it.name == TERMINAL_TOOL }) {
             return Outcome.Error(
                 ToolFailure.CapabilityUnavailable(TERMINAL_TOOL, "الطرفية غير متاحة: تحقّق من الخادم أولاً.")
             )
         }
-        return mcpClient.callTool(server, TERMINAL_TOOL, mapOf("command" to command))
+        val arguments = mutableMapOf<String, Any?>("command" to command)
+        if (files.isNotEmpty()) arguments["files"] = files
+        return mcpClient.callTool(server, TERMINAL_TOOL, arguments)
     }
 
     private fun persistExtensionConfig(id: String, type: String, name: String, endpoint: String, isEnabled: Boolean, isConnected: Boolean, health: String) {

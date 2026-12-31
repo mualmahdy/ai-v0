@@ -295,6 +295,14 @@ fun MainAppScreen(
     // dialog serves the top-bar switcher and the Settings manager.
     val settingsState by settingsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    extensionsState.terminalServerId?.let { serverId ->
+        com.example.presentation.ui.screens.extensions.McpTerminalDialog(
+            log = extensionsState.terminalLog,
+            busy = extensionsState.terminalBusy,
+            onRun = { extensionsViewModel.runTerminalCommand(serverId, it) },
+            onDismiss = { extensionsViewModel.closeTerminal() }
+        )
+    }
     val navController = rememberNavController()
     // STEP 1 (navigation back-stack semantics): the shell's single
     // navigation authority — implements the approved Back Navigation
@@ -887,6 +895,7 @@ fun MainAppScreen(
                                 navCoordinator.navigateToSecondary(WorkspaceRoutes.SETTINGS)
                             },
                             onOpenNavDrawer = { drawerOpen = true },
+                            onOpenTerminal = { extensionsViewModel.openTerminal() },
                             onOpenSecondaryPanel = {
                                 if (secondaryWouldDockIfRestored) {
                                     secondaryHiddenByUser = false

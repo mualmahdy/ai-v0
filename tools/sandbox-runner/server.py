@@ -17,7 +17,9 @@ MAX_SESSIONS = 8
 TOOL = {
     "name": "run_command",
     "description": "Run a shell command in an isolated Linux sandbox without network. Files persist per session.",
-    "inputSchema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]},
+    "inputSchema": {"type": "object", "properties": {"command": {"type": "string"},
+                    "files": {"type": "object", "description": "relative path -> text content, written before the command"}},
+                    "required": ["command"]},
 }
 
 
@@ -42,11 +44,40 @@ def limits():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 
 
-def run_command(workdir, command):
+def write_files(workdir, files):
+    """Writes files without following anything a previous command may have planted
+    (symlinks, hard links, FIFOs): every component is opened with O_NOFOLLOW."""
+    for name, content in files.items():
+        parts = name.split("/")
+        if not isinstance(content, str) or "\0" in name or any(p in ("", ".", "..") for p in parts):
+            raise ValueError(f"unsafe file path: {name!r}")
+        fd = os.open(workdir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            for part in parts[:-1]:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                except FileExistsError:
+                    pass
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            try:
+                os.unlink(parts[-1], dir_fd=fd)
+            except FileNotFoundError:
+                pass
+            out = os.open(parts[-1], os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+            with os.fdopen(out, "w", encoding="utf-8", newline="") as f:
+                f.write(content)
+        finally:
+            os.close(fd)
+
+
+def run_command(workdir, command, on_start=lambda proc: None):
     started = time.monotonic()
     with tempfile.TemporaryFile() as out:
         proc = subprocess.Popen(sandbox_argv(workdir, command), stdin=subprocess.DEVNULL, stdout=out,
                                 stderr=subprocess.STDOUT, preexec_fn=limits, start_new_session=True)
+        on_start(proc)
         timed_out = False
         try:
             proc.wait(timeout=TIMEOUT_S)
@@ -71,6 +102,12 @@ class Sessions:
     def _drop(self, sid):
         item = self.items.pop(sid, None)
         if item:
+            proc = item.get("proc")
+            if proc and proc.poll() is None:  # closing a session cancels its command
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             shutil.rmtree(item["dir"], ignore_errors=True)
         return item is not None
 
@@ -145,7 +182,7 @@ def make_server(host, port, token, audit_path=None):
                 return
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 < length <= 1_000_000:
+                if not 0 < length <= 8_000_000:
                     return self.reply(413)
                 msg = json.loads(self.rfile.read(length))
                 method, rid = msg["method"], msg.get("id")
@@ -175,13 +212,16 @@ def make_server(host, port, token, audit_path=None):
             if method != "tools/call":
                 return fail(-32601, "method not found")
             params = msg.get("params") or {}
-            command = (params.get("arguments") or {}).get("command")
-            if params.get("name") != "run_command" or not isinstance(command, str) or not command.strip() or "\0" in command:
+            arguments = params.get("arguments") or {}
+            command, files = arguments.get("command"), arguments.get("files") or {}
+            if params.get("name") != "run_command" or not isinstance(command, str) or not command.strip() or "\0" in command or not isinstance(files, dict):
                 return fail(-32602, "expected run_command with a non-empty command")
             with session["busy"]:
                 try:
-                    text, timed_out, exit_code = run_command(session["dir"], command)
-                except OSError as e:
+                    write_files(session["dir"], files)
+                    text, timed_out, exit_code = run_command(
+                        session["dir"], command, lambda proc: session.__setitem__("proc", proc))
+                except (OSError, ValueError) as e:
                     return ok({"content": [{"type": "text", "text": f"sandbox failed: {e}"}], "isError": True})
             if audit_path:
                 with open(audit_path, "a", encoding="utf-8") as log:

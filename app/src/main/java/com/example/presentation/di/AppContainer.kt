@@ -1384,6 +1384,7 @@ class AppContainer(context: Context) {
             rateLimitCheck = { scopeKey -> rateLimitGovernor.tryAcquire(scopeKey) },
             approvalGate = humanApprovalGate,
             sandboxService = sandboxLifecycleService,
+            externalIsolationAvailable = { extensionManager.sandboxRunner() != null },
             auditSink = admissionAuditPort,
             // GAP-02 part 2 (ADR-2c): standing-consent check at stage 9 —
             // device-user-aware (the "allow always" surface grants to the
@@ -1416,7 +1417,48 @@ class AppContainer(context: Context) {
      * binding with ZERO interface change.
      */
     val isolatedExecutionRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort by lazy {
-        com.example.infrastructure.tools.HonestUnavailableRunnerAdapter(database)
+        val refusing = com.example.infrastructure.tools.HonestUnavailableRunnerAdapter(database)
+        com.example.infrastructure.tools.McpSandboxRunnerAdapter(
+            storage = workspaceStorage,
+            newSession = {
+                extensionManager.sandboxRunner()?.let { server ->
+                    com.example.infrastructure.mcp.McpSession(
+                        endpoint = server.endpointUri,
+                        transport = com.example.infrastructure.mcp.OkHttpMcpTransport(
+                            server.endpointUri,
+                            governedHttpClientFactory.create(connectTimeoutSeconds = 6, readTimeoutSeconds = 75),
+                            egressControl
+                        ),
+                        bearerToken = {
+                            val stored = secureCredentialStorage.getSecret(ExtensionManager.mcpTokenAlias(server.id))
+                            (stored as? com.example.domain.core.Outcome.Success)?.value
+                        }
+                    )
+                }
+            },
+            fallback = refusing,
+            audit = { request, result ->
+                database.auditEventDao().insert(
+                    com.example.infrastructure.persistence.entities.AuditEventEntity(
+                        actorType = "AGENT",
+                        actorId = request.requestedBy,
+                        action = "ISOLATED_RUN",
+                        resourceType = "EXECUTION",
+                        resourceId = request.executionId,
+                        sourceScopeType = "WORKSPACE",
+                        sourceScopeId = request.workspaceId,
+                        targetScopeType = "PROJECT",
+                        targetScopeId = request.projectId.toString(),
+                        policy = request.runKind.name,
+                        result = result.substringBefore(':'),
+                        reason = result,
+                        workspaceId = request.workspaceId,
+                        projectId = request.projectId,
+                        occurredAtEpochMs = System.currentTimeMillis()
+                    )
+                )
+            }
+        )
     }
 
     val codingToolchainService: CodingToolchainService by lazy {
@@ -2688,7 +2730,12 @@ class ExtensionsViewModelFactory(
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(com.example.presentation.viewmodel.ExtensionsViewModel::class.java)) {
             return com.example.presentation.viewmodel.ExtensionsViewModel(
-                extensionManager = appContainer.extensionManager
+                extensionManager = appContainer.extensionManager,
+                projectFiles = {
+                    val projectId = appContainer.workspaceRuntimeService.activeProjectIdOrNull()
+                    if (projectId == null) emptyMap()
+                    else com.example.infrastructure.tools.snapshotProject(appContainer.workspaceStorage, projectId).files
+                }
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

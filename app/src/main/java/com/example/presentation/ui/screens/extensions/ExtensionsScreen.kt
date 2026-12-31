@@ -582,7 +582,7 @@ private fun McpTokenDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun McpTerminalDialog(
+internal fun McpTerminalDialog(
     log: String,
     busy: Boolean,
     onRun: (String) -> Unit,

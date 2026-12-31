@@ -51,7 +51,9 @@ interface IsolatedExecutionRunnerPort {
         val entryFile: String,
         val environmentSpec: String?,
         val timeoutMs: Long,
-        val requestedBy: String
+        val requestedBy: String,
+        /** Inline source submitted by run_code (null for test/project runs). */
+        val code: String? = null
     )
 
     /** The submission verdict — BEFORE any execution starts. */

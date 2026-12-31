@@ -1,5 +1,6 @@
 package com.example.presentation.viewmodel
 
+import com.example.domain.core.rethrowIfCancellation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.application.extension.ExtensionManager
@@ -32,7 +33,9 @@ import kotlinx.coroutines.launch
  * snackbar channel) and the live-token integration connect.
  */
 class ExtensionsViewModel(
-    private val extensionManager: ExtensionManager
+    private val extensionManager: ExtensionManager,
+    private val projectFiles: suspend () -> Map<String, String> = { emptyMap() },
+    private val noRunnerMessage: String = "لا يوجد مشغّل معزول متصل. أضف خادمه في «الإضافات» ثم اضغط فحص."
 ) : ViewModel() {
 
     data class ExtensionsUiState(
@@ -44,6 +47,8 @@ class ExtensionsViewModel(
         val mcpServers: List<com.example.domain.core.extension.McpServerDescriptor> = emptyList(),
         val terminalLog: String = "",
         val terminalBusy: Boolean = false,
+        /** Non-null while the workspace terminal is open. */
+        val terminalServerId: String? = null,
         /** The external integrations (GitHub / Drive / Notion …). */
         val integrations: List<com.example.domain.core.extension.IntegrationDescriptor> = emptyList(),
         /** The feature's own transient diagnostic channel (local banner). */
@@ -134,11 +139,41 @@ class ExtensionsViewModel(
         }
     }
 
+    /** Project files copied into the sandbox with the first command after opening. */
+    private var syncProjectFiles = true
+
+    fun openTerminal() {
+        viewModelScope.launch {
+            val server = extensionManager.sandboxRunner()
+            if (server == null) {
+                _state.update { it.copy(errorMessage = noRunnerMessage) }
+            } else {
+                clearTerminal()
+                _state.update { it.copy(terminalServerId = server.id) }
+            }
+        }
+    }
+
+    fun closeTerminal() {
+        _state.update { it.copy(terminalServerId = null) }
+    }
+
     fun runTerminalCommand(serverId: String, command: String) {
         if (command.isBlank() || _state.value.terminalBusy) return
         _state.update { it.copy(terminalBusy = true, terminalLog = it.terminalLog + "$ $command\n") }
         viewModelScope.launch {
-            val text = when (val result = extensionManager.runTerminalCommand(serverId, command)) {
+            val files = if (syncProjectFiles) {
+                try {
+                    projectFiles()
+                } catch (e: Exception) {
+                    e.rethrowIfCancellation()
+                    _state.update { it.copy(terminalLog = it.terminalLog + "! ${e.message}\n") }
+                    emptyMap()
+                }
+            } else emptyMap()
+            val result = extensionManager.runTerminalCommand(serverId, command, files)
+            if (result is com.example.domain.core.Outcome.Success) syncProjectFiles = false
+            val text = when (result) {
                 is com.example.domain.core.Outcome.Success -> result.value.content
                 is com.example.domain.core.Outcome.Error -> "! " + result.diagnosticMessage.ifBlank { result.failure.toString() }
                 is com.example.domain.core.Outcome.Degraded -> "! " + result.diagnosticMessage
@@ -150,6 +185,7 @@ class ExtensionsViewModel(
     }
 
     fun clearTerminal() {
+        syncProjectFiles = true
         _state.update { it.copy(terminalLog = "") }
     }
 

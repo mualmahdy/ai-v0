@@ -64,7 +64,9 @@ data class StudioShellContext(
     /** The app Settings ROUTE (a secondary destination push). */
     val onOpenSettings: () -> Unit,
     val onOpenNavDrawer: () -> Unit,
-    val onOpenSecondaryPanel: () -> Unit
+    val onOpenSecondaryPanel: () -> Unit,
+    /** Opens the sandbox terminal; null hides the entry. */
+    val onOpenTerminal: (() -> Unit)? = null
 )
 
 /**
