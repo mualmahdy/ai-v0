@@ -431,6 +431,8 @@ class ExtensionManager(
         val alias = mcpTokenAlias(serverId)
         val outcome = if (token.isBlank()) store.deleteSecret(alias) else store.storeSecret(alias, token.trim())
         mcpClient.forget(serverId)
+        // A new credential may belong to a different runner: trust must be re-given.
+        store.deleteSecret(com.example.infrastructure.tools.SandboxRunnerTrust.alias(serverId))
         _mcpServers.update { list ->
             list.map {
                 if (it.id == serverId) it.copy(health = HealthStatus.UNKNOWN, exposedTools = emptyList()) else it
@@ -438,39 +440,6 @@ class ExtensionManager(
         }
         registerMcpToolsInRegistry()
         return outcome
-    }
-
-    /**
-     * The verified server offering the sandbox shell, or null. Servers restored
-     * after a restart are UNKNOWN, so they are verified on demand here.
-     */
-    suspend fun sandboxRunner(): McpServerDescriptor? {
-        fun ready() = _mcpServers.value.firstOrNull { server ->
-            server.isEnabled && server.health == HealthStatus.HEALTHY &&
-                server.exposedTools.any { it.name == TERMINAL_TOOL }
-        }
-        ready()?.let { return it }
-        _mcpServers.value
-            .filter { it.isEnabled && it.health == HealthStatus.UNKNOWN && USER_SERVER_ID.matches(it.id) }
-            .forEach { pingAndDiscoverMcpServer(it.id) }
-        return ready()
-    }
-
-    /** Runs one user-typed command through the server's sandboxed shell tool. */
-    suspend fun runTerminalCommand(
-        serverId: String,
-        command: String,
-        files: Map<String, String> = emptyMap()
-    ): Outcome<ToolOutput, ToolFailure> {
-        val server = _mcpServers.value.firstOrNull { it.id == serverId }
-        if (server == null || !server.isEnabled || server.exposedTools.none { it.name == TERMINAL_TOOL }) {
-            return Outcome.Error(
-                ToolFailure.CapabilityUnavailable(TERMINAL_TOOL, "الطرفية غير متاحة: تحقّق من الخادم أولاً.")
-            )
-        }
-        val arguments = mutableMapOf<String, Any?>("command" to command)
-        if (files.isNotEmpty()) arguments["files"] = files
-        return mcpClient.callTool(server, TERMINAL_TOOL, arguments)
     }
 
     private fun persistExtensionConfig(id: String, type: String, name: String, endpoint: String, isEnabled: Boolean, isConnected: Boolean, health: String) {

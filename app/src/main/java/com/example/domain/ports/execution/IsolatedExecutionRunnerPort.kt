@@ -53,7 +53,13 @@ interface IsolatedExecutionRunnerPort {
         val timeoutMs: Long,
         val requestedBy: String,
         /** Inline source submitted by run_code (null for test/project runs). */
-        val code: String? = null
+        val code: String? = null,
+        /** User-typed shell command (terminal only). */
+        val command: String? = null,
+        /** The content hash the user approved; a runner refuses without it. */
+        val approvedBinding: String? = null,
+        /** Keeps one sandbox alive across a terminal's commands. */
+        val sessionKey: String? = null
     )
 
     /** The submission verdict — BEFORE any execution starts. */
@@ -77,6 +83,9 @@ interface IsolatedExecutionRunnerPort {
         ) : RunnerEvent()
         data class Failed(val runId: String, val exitCode: Int?, val message: String) : RunnerEvent()
         data class TimedOut(val runId: String, val timeoutMs: Long) : RunnerEvent()
+        data class Cancelled(val runId: String) : RunnerEvent()
+        /** The runner killed the command for exceeding [limit]. */
+        data class ResourceLimit(val runId: String, val limit: String) : RunnerEvent()
     }
 
     /** The durable status snapshot of one run. */

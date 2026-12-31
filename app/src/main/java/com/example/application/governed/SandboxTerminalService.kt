@@ -1,0 +1,110 @@
+package com.example.application.governed
+
+import com.example.domain.core.Outcome
+import com.example.domain.core.security.governance.PrincipalType
+import com.example.domain.core.tools.ToolFailure
+import java.util.UUID
+
+/**
+ * The typed terminal goes through the SAME admission, content-bound approval
+ * and runner as the agent. The only difference is who reads the prompt.
+ */
+class SandboxTerminalService(
+    private val toolchain: CodingToolchainService,
+    private val gate: HumanApprovalGate,
+    private val scope: () -> Pair<String, Long>?,
+    private val userId: () -> String,
+    private val closeSandbox: suspend (sessionKey: String) -> Unit = {}
+) {
+    class Pending(
+        val approvalId: String,
+        val prompt: String,
+        internal val executionId: String,
+        internal val tool: String,
+        internal val arguments: Map<String, Any?>,
+        internal val projectId: Long,
+        internal val workspaceId: String
+    )
+
+    sealed interface Step {
+        data class NeedsApproval(val pending: Pending) : Step
+        data class Output(val text: String) : Step
+    }
+
+    @Volatile private var sessionKey = newSessionKey()
+
+    suspend fun prepare(command: String, inputFiles: List<String>): Step {
+        val (workspaceId, projectId) = scope() ?: return Step.Output("! لا يوجد مشروع نشط.")
+        val executionId = "term_" + UUID.randomUUID()
+        // `:apply <run_id>` brings a run's quarantined files into the project.
+        val applyId = command.trim().takeIf { it.startsWith(APPLY) }?.removePrefix(APPLY)?.trim()
+        val tool = if (applyId != null) "apply_run_outputs" else "run_terminal"
+        val arguments: Map<String, Any?> =
+            if (applyId != null) mapOf("run_id" to applyId)
+            else mapOf("command" to command, "input_files" to inputFiles)
+        val outcome = execute(executionId, tool, arguments, projectId, workspaceId, null)
+        val request = gate.pendingApprovals().firstOrNull { it.executionId == executionId }
+        return if (request != null) {
+            Step.NeedsApproval(Pending(request.approvalId, request.prompt, executionId, tool, arguments, projectId, workspaceId))
+        } else {
+            Step.Output(describe(outcome))
+        }
+    }
+
+    suspend fun confirm(pending: Pending): String {
+        gate.approve(pending.approvalId, userId())
+        return describe(
+            execute(
+                pending.executionId, pending.tool, pending.arguments, pending.projectId,
+                pending.workspaceId, pending.approvalId
+            )
+        )
+    }
+
+    suspend fun dismiss(pending: Pending) {
+        gate.reject(pending.approvalId, userId())
+    }
+
+    suspend fun close() {
+        val old = sessionKey
+        sessionKey = newSessionKey()
+        closeSandbox(old)
+    }
+
+    private suspend fun execute(
+        executionId: String,
+        tool: String,
+        arguments: Map<String, Any?>,
+        projectId: Long,
+        workspaceId: String,
+        token: String?
+    ) = toolchain.executeTool(
+        executionId = executionId,
+        principalId = userId(),
+        principalType = PrincipalType.USER,
+        toolName = tool,
+        arguments = arguments,
+        projectId = projectId,
+        workspaceId = workspaceId,
+        approvalTokenId = token,
+        sandboxSessionKey = sessionKey
+    )
+
+    private fun describe(outcome: Outcome<com.example.domain.core.tools.ToolOutput, ToolFailure>): String = when (outcome) {
+        is Outcome.Success -> outcome.value.content.replace(AGENT_APPLY_HINT, "لتطبيقها اكتب: $APPLY")
+        is Outcome.Error -> "! " + when (val failure = outcome.failure) {
+            is ToolFailure.SecurityDenied -> failure.message
+            is ToolFailure.CapabilityUnavailable -> failure.message
+            is ToolFailure.InternalExecutionError -> failure.message
+            else -> outcome.diagnosticMessage.ifBlank { failure.toString() }
+        }
+        is Outcome.Degraded -> "! " + outcome.diagnosticMessage
+    }
+
+    private fun newSessionKey() = "terminal_" + UUID.randomUUID()
+
+    private companion object {
+        const val APPLY = ":apply "
+        const val AGENT_APPLY_HINT = "لتطبيقها استدعِ apply_run_outputs مع run_id="
+    }
+}

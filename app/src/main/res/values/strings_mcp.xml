@@ -5,4 +5,10 @@
     <string name="ext_mcp_token_save">حفظ</string>
     <string name="ext_mcp_terminal">الطرفية المعزولة</string>
     <string name="ext_mcp_run">تنفيذ</string>
+    <string name="ext_runner_trust">اعتماد كمشغّل معزول</string>
+    <string name="ext_runner_revoke">إلغاء الاعتماد</string>
+    <string name="ext_runner_trust_confirm">أثق بهذا المشغّل</string>
+    <string name="ext_runner_trust_body">العنوان: %1$s\nالعزل المُعلن: %2$s\nالهوية: %3$s\nالأدوات: %4$s\n\nبعد الاعتماد تُرسل إلى هذا العنوان الشيفرة والملفات التي توافق عليها. العزل يعلنه المشغّل نفسه ولا يستطيع التطبيق إثباته، فاعتمد فقط مشغّلاً شغّلته بنفسك.</string>
+    <string name="ext_terminal_files">ملفات تُرسل (مسارات مفصولة بفاصلة)</string>
+    <string name="ext_terminal_approve">وافق ونفّذ</string>
 </resources>

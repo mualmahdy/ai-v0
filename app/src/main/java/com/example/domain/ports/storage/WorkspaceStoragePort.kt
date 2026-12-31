@@ -67,4 +67,11 @@ interface WorkspaceStoragePort {
      * Checks if a file exists.
      */
     suspend fun fileExists(projectId: Long, relativePath: String): Boolean
+
+    /**
+     * The workspace-relative path [relativePath] really resolves to after
+     * following links, or null when it leaves the project. Storage without
+     * links returns the input.
+     */
+    suspend fun realRelativePath(projectId: Long, relativePath: String): String? = relativePath
 }

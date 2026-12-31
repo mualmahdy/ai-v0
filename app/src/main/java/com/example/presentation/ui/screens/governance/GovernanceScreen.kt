@@ -475,14 +475,16 @@ fun GovernanceScreen(
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
                             ) { Text(stringResource(R.string.gov_approve_once), style = MaterialTheme.typography.labelMedium) }
                             Spacer(modifier = Modifier.width(6.dp))
-                            OutlinedButton(
-                                onClick = { viewModel.grantAlwaysForApproval(approval.approvalId) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("btn_grant_always"),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
-                            ) { Text(stringResource(R.string.gov_grant_always), style = MaterialTheme.typography.labelMedium) }
-                            Spacer(modifier = Modifier.width(6.dp))
+                            if (approval.toolName !in com.example.domain.core.security.sandbox.SandboxProtocol.BOUND_TOOLS) {
+                                OutlinedButton(
+                                    onClick = { viewModel.grantAlwaysForApproval(approval.approvalId) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("btn_grant_always"),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)
+                                ) { Text(stringResource(R.string.gov_grant_always), style = MaterialTheme.typography.labelMedium) }
+                                Spacer(modifier = Modifier.width(6.dp))
+                            }
                             TextButton(
                                 onClick = { viewModel.rejectSensitiveAction(approval.approvalId) },
                                 modifier = Modifier

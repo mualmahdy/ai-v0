@@ -82,7 +82,6 @@ fun ExtensionsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var tokenTarget by rememberSaveable { mutableStateOf<String?>(null) }
-    var terminalTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var addMcpOpen by rememberSaveable { mutableStateOf(false) }
     var runSkillTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var connectIntegrationTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -220,11 +219,21 @@ fun ExtensionsScreen(
                                     onClick = { tokenTarget = server.id },
                                     modifier = Modifier.testTag("btn_token_mcp_${server.id}")
                                 ) { Text(stringResource(R.string.ext_mcp_token)) }
-                                if (server.isEnabled && server.exposedTools.any { it.name == "run_command" }) {
+                                if (server.id in state.trustedRunnerIds) {
                                     TextButton(
-                                        onClick = { viewModel.clearTerminal(); terminalTarget = server.id },
+                                        onClick = { viewModel.revokeRunnerTrust(server.id) },
+                                        modifier = Modifier.testTag("btn_untrust_mcp_${server.id}")
+                                    ) { Text(stringResource(R.string.ext_runner_revoke)) }
+                                    TextButton(
+                                        onClick = { viewModel.openTerminal() },
+                                        enabled = server.isEnabled,
                                         modifier = Modifier.testTag("btn_terminal_mcp_${server.id}")
                                     ) { Text(stringResource(R.string.ext_mcp_terminal)) }
+                                } else if (server.isEnabled && server.exposedTools.any { it.name == "run_command" }) {
+                                    TextButton(
+                                        onClick = { viewModel.requestRunnerTrust(server.id) },
+                                        modifier = Modifier.testTag("btn_trust_mcp_${server.id}")
+                                    ) { Text(stringResource(R.string.ext_runner_trust)) }
                                 }
                             }
                         }
@@ -472,12 +481,31 @@ fun ExtensionsScreen(
         )
     }
 
-    terminalTarget?.let { serverId ->
-        McpTerminalDialog(
-            log = state.terminalLog,
-            busy = state.terminalBusy,
-            onRun = { viewModel.runTerminalCommand(serverId, it) },
-            onDismiss = { terminalTarget = null }
+    state.trustCandidate?.let { (serverId, runner) ->
+        val endpoint = state.mcpServers.firstOrNull { it.id == serverId }?.endpointUri.orEmpty()
+        AlertDialog(
+            onDismissRequest = viewModel::dismissRunnerTrust,
+            title = { Text(stringResource(R.string.ext_runner_trust), fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.ext_runner_trust_body,
+                        endpoint,
+                        "${runner.backendName} ${runner.backendVersion}",
+                        runner.runnerId.take(12),
+                        runner.toolchains.entries.joinToString { "${it.key} ${it.value}" }
+                    ),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmRunnerTrust, modifier = Modifier.testTag("btn_confirm_runner_trust")) {
+                    Text(stringResource(R.string.ext_runner_trust_confirm), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissRunnerTrust) { Text(stringResource(R.string.action_cancel)) }
+            }
         )
     }
 
@@ -585,10 +613,14 @@ private fun McpTokenDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
 internal fun McpTerminalDialog(
     log: String,
     busy: Boolean,
-    onRun: (String) -> Unit,
+    approvalPrompt: String?,
+    onRun: (command: String, files: String) -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var command by rememberSaveable { mutableStateOf("") }
+    var files by rememberSaveable { mutableStateOf("") }
     val scroll = androidx.compose.foundation.rememberScrollState()
     androidx.compose.runtime.LaunchedEffect(log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     AlertDialog(
@@ -602,7 +634,8 @@ internal fun McpTerminalDialog(
                 ) {
                     androidx.compose.foundation.text.selection.SelectionContainer {
                         Text(
-                            text = log,
+                            // A pending consent takes the log's place until decided.
+                            text = approvalPrompt ?: log,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth().height(260.dp)
@@ -610,9 +643,18 @@ internal fun McpTerminalDialog(
                         )
                     }
                     OutlinedTextField(
+                        value = files,
+                        onValueChange = { files = it },
+                        label = { Text(stringResource(R.string.ext_terminal_files)) },
+                        enabled = approvalPrompt == null,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("terminal_files")
+                    )
+                    OutlinedTextField(
                         value = command,
                         onValueChange = { command = it },
                         label = { Text("$") },
+                        enabled = approvalPrompt == null,
                         textStyle = androidx.compose.ui.text.TextStyle(
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                         ),
@@ -622,12 +664,23 @@ internal fun McpTerminalDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onRun(command); command = "" },
-                enabled = !busy && command.isNotBlank()
-            ) { Text(stringResource(R.string.ext_mcp_run)) }
+            if (approvalPrompt == null) {
+                TextButton(
+                    onClick = { onRun(command, files); command = "" },
+                    enabled = !busy && command.isNotBlank(),
+                    modifier = Modifier.testTag("terminal_run")
+                ) { Text(stringResource(R.string.ext_mcp_run)) }
+            } else {
+                TextButton(onClick = onApprove, modifier = Modifier.testTag("terminal_approve")) {
+                    Text(stringResource(R.string.ext_terminal_approve), fontWeight = FontWeight.Bold)
+                }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+        dismissButton = {
+            TextButton(onClick = if (approvalPrompt == null) onDismiss else onReject) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
     )
 }
 

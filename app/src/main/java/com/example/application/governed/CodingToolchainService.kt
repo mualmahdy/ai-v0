@@ -55,7 +55,9 @@ class CodingToolchainService(
      * runner executes). Null (tests/legacy) keeps the hardcoded honest
      * refusal — never a fabricated execution either way.
      */
-    private val isolatedRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort? = null
+    private val isolatedRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort? = null,
+    /** Quarantined run outputs; applied only by `apply_run_outputs`. */
+    private val runOutputs: com.example.domain.core.security.sandbox.SandboxOutputPort? = null
 ) {
 
     /** Declarations of the governed coding tools (schema source of truth). */
@@ -73,7 +75,9 @@ class CodingToolchainService(
         arguments: Map<String, Any?>,
         projectId: Long,
         workspaceId: String,
-        approvalTokenId: String? = null
+        approvalTokenId: String? = null,
+        /** Terminal only: keeps one sandbox across commands. */
+        sandboxSessionKey: String? = null
     ): Outcome<ToolOutput, ToolFailure> = withContext(Dispatchers.Default) {
 
         // ---- Build the admission request with path arguments -------------
@@ -111,7 +115,9 @@ class CodingToolchainService(
             projectId = projectId,
             executionId = executionId,
             principalId = principalId,
-            workspaceId = workspaceId
+            workspaceId = workspaceId,
+            approvedBinding = admissionResult.sandboxBinding,
+            sandboxSessionKey = sandboxSessionKey
         )
     }
 
@@ -121,7 +127,9 @@ class CodingToolchainService(
         projectId: Long,
         executionId: String = "",
         principalId: String = "",
-        workspaceId: String = ""
+        workspaceId: String = "",
+        approvedBinding: String? = null,
+        sandboxSessionKey: String? = null
     ): Outcome<ToolOutput, ToolFailure> {
         return when (toolName) {
             "list_files" -> listFiles(projectId, arguments["sub_directory"]?.toString())
@@ -132,7 +140,15 @@ class CodingToolchainService(
             "apply_patch" -> applyPatch(projectId, arguments)
             "rename_file" -> renameFile(projectId, arguments["from_path"]?.toString() ?: "", arguments["to_path"]?.toString() ?: "")
             "delete_file" -> deleteFile(projectId, arguments["path"]?.toString() ?: "")
-            "run_code", "run_tests" -> {
+            "apply_run_outputs" -> {
+                val applied = runOutputs?.apply(arguments["run_id"]?.toString().orEmpty(), projectId, approvedBinding)
+                    ?: return Outcome.Error(ToolFailure.CapabilityUnavailable(toolName, "لا توجد منطقة حجر للمخرجات."))
+                applied.fold(
+                    onSuccess = { Outcome.Success(ToolOutput(content = it)) },
+                    onFailure = { Outcome.Error(ToolFailure.SecurityDenied("RUN_OUTPUTS_REJECTED", it.message.orEmpty())) }
+                )
+            }
+            "run_code", "run_tests", "run_terminal" -> {
                 // D-FIW-1 (FIW Stage 5 + continuation round 2): the submission
                 // rides the REAL isolated-runner contract when wired — the
                 // honest-unavailable adapter REFUSES pre-execution WITH the
@@ -160,9 +176,12 @@ class CodingToolchainService(
                                 ?: arguments["target"]?.toString() ?: "",
                             environmentSpec = arguments["environment"]?.toString()
                                 ?: arguments["language"]?.toString(),
-                            timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 60_000L,
+                            timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 30_000L,
                             requestedBy = principalId,
-                            code = arguments["code"]?.toString()
+                            code = arguments["code"]?.toString().takeIf { toolName == "run_code" },
+                            command = arguments["command"]?.toString().takeIf { toolName == "run_terminal" },
+                            approvedBinding = approvedBinding,
+                            sessionKey = sandboxSessionKey.takeIf { toolName == "run_terminal" }
                         )
                     )
                     when (submission) {
@@ -197,12 +216,23 @@ class CodingToolchainService(
     ): Outcome<ToolOutput, ToolFailure> {
         val log = StringBuilder()
         var result: Outcome<ToolOutput, ToolFailure>? = null
+        fun failure(message: String) = Outcome.Error(
+            ToolFailure.InternalExecutionError("$message\n$log".trimEnd()),
+            diagnosticMessage = "$message\n$log".trimEnd()
+        )
+        try {
         runner.events(runId).collect { event ->
             when (event) {
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.LogLine ->
                     log.appendLine(event.line)
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Completed ->
-                    result = Outcome.Success(ToolOutput(content = log.toString().trimEnd()))
+                    result = Outcome.Success(
+                        ToolOutput(
+                            content = log.toString().trimEnd() + if (event.outputFiles.isEmpty()) "" else
+                                "\n\nملفات ناتجة في الحجر (لم تُطبَّق): ${event.outputFiles.joinToString()}\n" +
+                                    "لتطبيقها استدعِ apply_run_outputs مع run_id=$runId"
+                        )
+                    )
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Failed ->
                     result = Outcome.Error(
                         ToolFailure.InternalExecutionError("${event.message}\n$log".trimEnd()),
@@ -213,8 +243,17 @@ class CodingToolchainService(
                         ToolFailure.ExecutionTimeout(event.timeoutMs),
                         diagnosticMessage = "انتهت مهلة التشغيل.\n$log".trimEnd()
                     )
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Cancelled ->
+                    result = failure("أُلغي التشغيل.")
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.ResourceLimit ->
+                    result = failure("أوقف المشغّل الأمر لتجاوزه حد الموارد: ${event.limit}")
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.StatusUpdate -> Unit
             }
+        }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The user stopped the execution: stop the command too.
+            withContext(kotlinx.coroutines.NonCancellable) { runner.cancel(runId) }
+            throw e
         }
         return result ?: Outcome.Error(
             ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح.")
@@ -442,6 +481,16 @@ class CodingToolchainService(
     }
 
     companion object {
+        // Initialized BEFORE [declarations], which reads them.
+        /** Driven by the user only; never advertised to a model. */
+        val USER_ONLY_TOOLS: Set<String> = setOf("run_terminal")
+
+        private val inputFilesParam = ToolParameter(
+            "input_files", "array",
+            "المسارات النسبية للملفات التي تُنسخ إلى المشغّل. لا يُنسخ غيرها.",
+            isRequired = false, itemType = "string"
+        )
+
         /** Static declaration registry so admission can resolve schemas
          *  without constructing the (circularly dependent) service. */
         val declarations: Map<String, ToolDeclaration> = buildDeclarations()
@@ -571,10 +620,11 @@ class CodingToolchainService(
                 ),
                 "run_code" to ToolDeclaration(
                     name = "run_code",
-                    description = "ينفّذ شيفرة في المشغّل المعزول المتصل، مع نسخة من ملفات المشروع. بلا شبكة.",
+                    description = "ينفّذ شيفرة في المشغّل المعزول الموثوق، بلا شبكة. يرى فقط الملفات المذكورة في input_files.",
                     parameters = listOf(
                         ToolParameter("language", "string", "لغة الشيفرة", isRequired = true, enumValues = listOf("kotlin", "java", "python")),
-                        ToolParameter("code", "string", "الشيفرة المراد تنفيذها", isRequired = true)
+                        ToolParameter("code", "string", "الشيفرة المراد تنفيذها", isRequired = true),
+                        inputFilesParam
                     ),
                     networkRequirement = NetworkRequirement.LOCAL_ONLY,
                     sideEffects = SideEffectClassification.IRREVERSIBLE,
@@ -585,8 +635,11 @@ class CodingToolchainService(
                 ),
                 "run_tests" to ToolDeclaration(
                     name = "run_tests",
-                    description = "يشغّل اختبارات Python (unittest) للمشروع في المشغّل المعزول المتصل.",
-                    parameters = listOf(ToolParameter("target", "string", "هدف الاختبارات", isRequired = false)),
+                    description = "يشغّل اختبارات Python (unittest) فقط، في المشغّل الموثوق. اذكر ملفات الاختبار ومصدرها في input_files.",
+                    parameters = listOf(
+                        ToolParameter("target", "string", "هدف الاختبارات", isRequired = false),
+                        inputFilesParam.copy(isRequired = true)
+                    ),
                     networkRequirement = NetworkRequirement.LOCAL_ONLY,
                     sideEffects = SideEffectClassification.IRREVERSIBLE,
                     isSensitive = true,
@@ -595,6 +648,28 @@ class CodingToolchainService(
                     // (وليس SHELL_EXECUTION العام)؛ تظل غير متاحة بصدق حتى
                     // يوجد مشغّل معزول حقيقي.
                     providedCapabilities = setOf(CapabilityType.TEST_EXECUTION),
+                    locality = Locality.LOCAL_ON_DEVICE
+                ),
+                "run_terminal" to ToolDeclaration(
+                    name = "run_terminal",
+                    description = "أمر يكتبه المستخدم في الطرفية المعزولة.",
+                    parameters = listOf(ToolParameter("command", "string", "الأمر", isRequired = true), inputFilesParam),
+                    networkRequirement = NetworkRequirement.LOCAL_ONLY,
+                    sideEffects = SideEffectClassification.IRREVERSIBLE,
+                    isSensitive = true,
+                    requiresHumanConsent = true,
+                    providedCapabilities = setOf(CapabilityType.SHELL_EXECUTION),
+                    locality = Locality.LOCAL_ON_DEVICE
+                ),
+                "apply_run_outputs" to ToolDeclaration(
+                    name = "apply_run_outputs",
+                    description = "يطبّق على المشروع الملفات التي أنتجها تشغيل سابق وبقيت في الحجر.",
+                    parameters = listOf(ToolParameter("run_id", "string", "معرّف التشغيل", isRequired = true)),
+                    networkRequirement = NetworkRequirement.LOCAL_ONLY,
+                    sideEffects = SideEffectClassification.STATE_MUTATION,
+                    isSensitive = true,
+                    requiresHumanConsent = true,
+                    providedCapabilities = setOf(CapabilityType.FILE_WRITE),
                     locality = Locality.LOCAL_ON_DEVICE
                 )
             )

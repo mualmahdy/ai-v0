@@ -1,6 +1,8 @@
 package com.example.presentation.viewmodel
 
-import com.example.domain.core.rethrowIfCancellation
+import com.example.application.governed.SandboxTerminalService
+import com.example.domain.core.security.sandbox.SandboxRunnerDescriptor
+import com.example.infrastructure.tools.SandboxRunnerTrust
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.application.extension.ExtensionManager
@@ -34,7 +36,8 @@ import kotlinx.coroutines.launch
  */
 class ExtensionsViewModel(
     private val extensionManager: ExtensionManager,
-    private val projectFiles: suspend () -> Map<String, String> = { emptyMap() },
+    private val runnerTrust: SandboxRunnerTrust? = null,
+    private val terminal: SandboxTerminalService? = null,
     private val noRunnerMessage: String = "لا يوجد مشغّل معزول متصل. أضف خادمه في «الإضافات» ثم اضغط فحص."
 ) : ViewModel() {
 
@@ -47,8 +50,13 @@ class ExtensionsViewModel(
         val mcpServers: List<com.example.domain.core.extension.McpServerDescriptor> = emptyList(),
         val terminalLog: String = "",
         val terminalBusy: Boolean = false,
-        /** Non-null while the workspace terminal is open. */
-        val terminalServerId: String? = null,
+        val terminalOpen: Boolean = false,
+        /** The command waiting for the user's consent, if any. */
+        val terminalApproval: SandboxTerminalService.Pending? = null,
+        /** Servers the user trusted as sandbox runners. */
+        val trustedRunnerIds: Set<String> = emptySet(),
+        /** A runner description waiting for the user's trust decision. */
+        val trustCandidate: Pair<String, SandboxRunnerDescriptor>? = null,
         /** The external integrations (GitHub / Drive / Notion …). */
         val integrations: List<com.example.domain.core.extension.IntegrationDescriptor> = emptyList(),
         /** The feature's own transient diagnostic channel (local banner). */
@@ -77,6 +85,7 @@ class ExtensionsViewModel(
         viewModelScope.launch {
             extensionManager.mcpServers.collect { servers ->
                 _state.update { it.copy(mcpServers = servers) }
+                refreshTrust()
             }
         }
         viewModelScope.launch {
@@ -133,59 +142,112 @@ class ExtensionsViewModel(
     fun setMcpToken(serverId: String, token: String) {
         viewModelScope.launch {
             val result = extensionManager.setMcpToken(serverId, token)
+            refreshTrust()
             if (result is com.example.domain.core.Outcome.Error) {
                 _state.update { it.copy(errorMessage = result.diagnosticMessage) }
             }
         }
     }
 
-    /** Project files copied into the sandbox with the first command after opening. */
-    private var syncProjectFiles = true
+    // --- Sandbox runner trust ---
+
+    private suspend fun refreshTrust() {
+        val ids = runnerTrust?.trustedServerIds() ?: return
+        _state.update { it.copy(trustedRunnerIds = ids) }
+    }
+
+    fun requestRunnerTrust(serverId: String) {
+        val trust = runnerTrust ?: return
+        viewModelScope.launch {
+            trust.inspect(serverId).fold(
+                onSuccess = { runner -> _state.update { it.copy(trustCandidate = serverId to runner) } },
+                onFailure = { e -> _state.update { it.copy(errorMessage = e.message) } }
+            )
+        }
+    }
+
+    fun confirmRunnerTrust() {
+        val (serverId, shown) = _state.value.trustCandidate ?: return
+        _state.update { it.copy(trustCandidate = null) }
+        viewModelScope.launch {
+            runnerTrust?.approve(serverId, shown)?.onFailure { e ->
+                _state.update { it.copy(errorMessage = e.message) }
+            }
+            refreshTrust()
+        }
+    }
+
+    fun dismissRunnerTrust() {
+        _state.update { it.copy(trustCandidate = null) }
+    }
+
+    fun revokeRunnerTrust(serverId: String) {
+        viewModelScope.launch {
+            runnerTrust?.revoke(serverId)
+            refreshTrust()
+        }
+    }
+
+    // --- Sandbox terminal ---
 
     fun openTerminal() {
         viewModelScope.launch {
-            val server = extensionManager.sandboxRunner()
-            if (server == null) {
-                _state.update { it.copy(errorMessage = noRunnerMessage) }
-            } else {
-                clearTerminal()
-                _state.update { it.copy(terminalServerId = server.id) }
+            when (val check = runnerTrust?.resolve()) {
+                is SandboxRunnerTrust.Check.Verified -> {
+                    clearTerminal()
+                    _state.update { it.copy(terminalOpen = true) }
+                }
+                is SandboxRunnerTrust.Check.Rejected -> _state.update { it.copy(errorMessage = check.reason) }
+                else -> _state.update { it.copy(errorMessage = noRunnerMessage) }
             }
         }
     }
 
     fun closeTerminal() {
-        _state.update { it.copy(terminalServerId = null) }
+        val pending = _state.value.terminalApproval
+        _state.update { it.copy(terminalOpen = false, terminalApproval = null) }
+        viewModelScope.launch {
+            pending?.let { terminal?.dismiss(it) }
+            terminal?.close()
+        }
     }
 
-    fun runTerminalCommand(serverId: String, command: String) {
-        if (command.isBlank() || _state.value.terminalBusy) return
+    /** [files]: workspace paths separated by commas or new lines. */
+    fun runTerminalCommand(command: String, files: String) {
+        val service = terminal ?: return
+        if (command.isBlank() || _state.value.terminalBusy || _state.value.terminalApproval != null) return
         _state.update { it.copy(terminalBusy = true, terminalLog = it.terminalLog + "$ $command\n") }
+        val paths = files.split(',', '\n', '،').map { it.trim() }.filter { it.isNotEmpty() }
         viewModelScope.launch {
-            val files = if (syncProjectFiles) {
-                try {
-                    projectFiles()
-                } catch (e: Exception) {
-                    e.rethrowIfCancellation()
-                    _state.update { it.copy(terminalLog = it.terminalLog + "! ${e.message}\n") }
-                    emptyMap()
-                }
-            } else emptyMap()
-            val result = extensionManager.runTerminalCommand(serverId, command, files)
-            if (result is com.example.domain.core.Outcome.Success) syncProjectFiles = false
-            val text = when (result) {
-                is com.example.domain.core.Outcome.Success -> result.value.content
-                is com.example.domain.core.Outcome.Error -> "! " + result.diagnosticMessage.ifBlank { result.failure.toString() }
-                is com.example.domain.core.Outcome.Degraded -> "! " + result.diagnosticMessage
-            }
-            _state.update {
-                it.copy(terminalBusy = false, terminalLog = (it.terminalLog + text + "\n").takeLast(20_000))
+            when (val step = service.prepare(command, paths)) {
+                is SandboxTerminalService.Step.NeedsApproval ->
+                    _state.update { it.copy(terminalBusy = false, terminalApproval = step.pending) }
+                is SandboxTerminalService.Step.Output -> appendTerminal(step.text)
             }
         }
     }
 
+    fun approveTerminalCommand() {
+        val service = terminal ?: return
+        val pending = _state.value.terminalApproval ?: return
+        _state.update { it.copy(terminalApproval = null, terminalBusy = true) }
+        viewModelScope.launch { appendTerminal(service.confirm(pending)) }
+    }
+
+    fun rejectTerminalCommand() {
+        val pending = _state.value.terminalApproval ?: return
+        _state.update { it.copy(terminalApproval = null) }
+        viewModelScope.launch {
+            terminal?.dismiss(pending)
+            appendTerminal("! رُفض التنفيذ.")
+        }
+    }
+
+    private fun appendTerminal(text: String) {
+        _state.update { it.copy(terminalBusy = false, terminalLog = (it.terminalLog + text + "\n").takeLast(20_000)) }
+    }
+
     fun clearTerminal() {
-        syncProjectFiles = true
         _state.update { it.copy(terminalLog = "") }
     }
 

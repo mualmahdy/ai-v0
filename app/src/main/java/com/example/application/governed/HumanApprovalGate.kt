@@ -28,10 +28,37 @@ class HumanApprovalGate(
     // explicit "retry" runs under a new id: armRetry lets that next run use it once.
     private val armedRetries = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    suspend fun armRetry(approvalId: String) {
-        val request = store.find(approvalId) ?: return
-        if (request.resolution == ApprovalResolution.APPROVED) armedRetries[request.toolName] = approvalId
+    // Content hash of bound approvals. Deliberately volatile: after process death
+    // the content can no longer be verified, so the approval is unusable.
+    private val bindings = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * Synchronous on purpose: the retry is armed before the execution that
+     * needs it is launched. Resolution, expiry and binding are all verified
+     * again when the token is looked up and consumed.
+     */
+    fun armRetry(approvalId: String, toolName: String) {
+        armedRetries[toolName] = approvalId
+        armedIds.add(approvalId)
     }
+
+    // Every armed approval, so that a replayed turn with two consented steps
+    // does not lose the first arm when the second one is armed.
+    private val armedIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** An armed, still usable approval for exactly this content, or null. */
+    suspend fun armedApprovalFor(toolName: String, binding: String): String? {
+        for (id in armedIds) {
+            if (!isBoundTo(id, binding)) continue
+            val request = store.find(id) ?: continue
+            if (request.toolName == toolName && request.resolution == ApprovalResolution.APPROVED &&
+                request.expiresAtEpochMs >= clock() && !store.isTokenConsumed(id)
+            ) return id
+        }
+        return null
+    }
+
+    fun isBoundTo(approvalId: String, binding: String): Boolean = bindings[approvalId] == binding
 
     suspend fun requestApproval(
         executionId: String,
@@ -39,12 +66,16 @@ class HumanApprovalGate(
         riskLevel: String,
         prompt: String,
         justification: String,
-        ttlMs: Long = HumanApprovalRequest.DEFAULT_TTL_MS
+        ttlMs: Long = HumanApprovalRequest.DEFAULT_TTL_MS,
+        binding: String? = null
     ): HumanApprovalRequest {
         // Re-use a still-pending request for the same (execution, tool)
         // instead of stacking duplicates.
         val existing = store.findPendingFor(executionId, toolName)
-        if (existing != null && existing.expiresAtEpochMs > clock()) return existing
+        if (existing != null && existing.expiresAtEpochMs > clock()) {
+            if (binding == null || isBoundTo(existing.approvalId, binding)) return existing
+            store.resolve(existing.approvalId, ApprovalResolution.REJECTED, "system:content-changed")
+        }
 
         val request = HumanApprovalRequest(
             approvalId = "apr_${UUID.randomUUID()}",
@@ -56,6 +87,7 @@ class HumanApprovalGate(
             requestedAtEpochMs = clock(),
             expiresAtEpochMs = clock() + ttlMs
         )
+        if (binding != null) bindings[request.approvalId] = binding
         return store.create(request)
     }
 
@@ -77,11 +109,14 @@ class HumanApprovalGate(
     suspend fun tryConsumeToken(
         approvalId: String,
         executionId: String,
-        toolName: String
+        toolName: String,
+        binding: String? = null
     ): Boolean {
+        if (binding != null && !isBoundTo(approvalId, binding)) return false
         val request = store.find(approvalId) ?: return false
         if (request.toolName != toolName) return false
-        if (request.executionId != executionId && armedRetries[toolName] != approvalId) return false
+        val armed = armedRetries[toolName] == approvalId || (binding != null && approvalId in armedIds)
+        if (request.executionId != executionId && !armed) return false
         if (request.resolution != ApprovalResolution.APPROVED) return false
         if (store.isTokenConsumed(approvalId)) return false
         if (request.expiresAtEpochMs < clock()) {
@@ -89,6 +124,7 @@ class HumanApprovalGate(
             return false
         }
         armedRetries.remove(toolName, approvalId)
+        armedIds.remove(approvalId)
         return store.markTokenConsumed(approvalId)
     }
 
@@ -111,7 +147,8 @@ class HumanApprovalGate(
         store.findApprovedFor(executionId, toolName, clock())?.approvalId
             ?: armedRetries[toolName]?.takeIf { id ->
                 val armed = store.find(id)
-                armed != null && armed.expiresAtEpochMs >= clock() && !store.isTokenConsumed(id)
+                armed != null && armed.resolution == ApprovalResolution.APPROVED &&
+                    armed.expiresAtEpochMs >= clock() && !store.isTokenConsumed(id)
             }
 
     /**

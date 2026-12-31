@@ -107,6 +107,8 @@ data class AdmissionResult(
     val approvalRequestId: String? = null,
     val approvalPrompt: String? = null,
     val sandboxSessionId: String? = null,
+    /** Content hash the approval was bound to; execution must match it exactly. */
+    val sandboxBinding: String? = null,
     val admittedAtEpochMs: Long = System.currentTimeMillis()
 ) {
     val isAllowed: Boolean get() = decision == AdmissionDecision.ALLOWED

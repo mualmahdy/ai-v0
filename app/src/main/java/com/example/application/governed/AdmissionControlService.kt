@@ -94,8 +94,12 @@ class AdmissionControlService(
     private val rateLimitCheck: RateLimitCheckPort,
     private val approvalGate: HumanApprovalGate,
     private val sandboxService: SandboxLifecycleService,
-    /** True when an external isolated runner can take run_code / run_tests. */
-    private val externalIsolationAvailable: suspend () -> Boolean = { false },
+    /**
+     * Plans a bound tool call against a user-trusted runner. There is no
+     * "some runner exists" flag: without a Ready plan the in-app sandbox rules
+     * apply, which deny on Android.
+     */
+    private val sandboxPlanner: com.example.domain.core.security.sandbox.SandboxPlanPort? = null,
     private val auditSink: AdmissionAuditPort,
     /** GAP-02 part 2: standing-consent (EXECUTE grant) check at stage 9. */
     private val consentGrantPort: ConsentGrantPort? = null,
@@ -276,6 +280,29 @@ class AdmissionControlService(
         }
         trace += AdmissionStageOutcome(AdmissionStage.RATE_LIMIT, true, AdmissionDecision.ALLOWED, "ضمن حدود المعدل.", clock() - rateStart)
 
+        // -------- SANDBOX PLAN (before consent: the user approves content) --
+        val bound = request.toolName in com.example.domain.core.security.sandbox.SandboxProtocol.BOUND_TOOLS
+        var plan: com.example.domain.core.security.sandbox.SandboxPlan? = null
+        if (bound && sandboxPlanner != null) {
+            val planStart = clock()
+            val planned = try {
+                sandboxPlanner.plan(request.toolName, request.arguments, request.projectId ?: 0L)
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                com.example.domain.core.security.sandbox.SandboxPlanResult.Refused("تعذّر تجهيز التشغيل")
+            }
+            when (planned) {
+                is com.example.domain.core.security.sandbox.SandboxPlanResult.Ready -> plan = planned.plan
+                is com.example.domain.core.security.sandbox.SandboxPlanResult.Refused -> {
+                    trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, false, AdmissionDecision.DENIED, planned.reason, clock() - planStart)
+                    val result = buildDenied(request, trace, AdmissionStage.SANDBOX_ADMISSION, planned.reason, risk)
+                    auditAdmission(request, result)
+                    return result
+                }
+                com.example.domain.core.security.sandbox.SandboxPlanResult.NoRunner -> Unit
+            }
+        }
+
         // -------- 9. HUMAN APPROVAL ---------------------------------------
         // GAP-02 part 2 (ADR-2c unified consent): stage 9 is THE single
         // consent authority. Three ways to satisfy it, in honesty order:
@@ -288,14 +315,16 @@ class AdmissionControlService(
         //       (NEEDS_HUMAN_APPROVAL) and the governance surface renders
         //       it for the user.
         val approvalStart = clock()
-        val needsApproval = declaration.requiresHumanConsent ||
+        val needsApproval = plan != null ||
+            declaration.requiresHumanConsent ||
             ceiling.securityDecision == SecurityDecision.REQUIRE_CONSENT ||
             budgetOutcome.verdict == BudgetAuthorizationVerdict.APPROVAL_REQUIRED ||
             risk == RiskLevel.HIGH || risk == RiskLevel.CRITICAL
 
         if (needsApproval) {
             val standingConsent = try {
-                consentGrantPort?.hasStandingConsent(request) ?: false
+                // Bound tools are approved per content: a grant on the tool name never applies.
+                !bound && (consentGrantPort?.hasStandingConsent(request) ?: false)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 // Standing-consent lookup failure must fail CLOSED toward
@@ -305,19 +334,23 @@ class AdmissionControlService(
             if (standingConsent) {
                 trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, true, AdmissionDecision.ALLOWED, "استُوفيت الموافقة بمنح EXECUTE دائم صريح (رضا مسجل — دون استهلاك رمز).", clock() - approvalStart)
             } else {
-            val token = request.approvalTokenId
+            val binding = plan?.binding
+            // A token approved for different content is no token at all: ask again.
+            val token = request.approvalTokenId?.takeIf { binding == null || approvalGate.isBoundTo(it, binding) }
+                ?: binding?.let { approvalGate.armedApprovalFor(request.toolName, it) }
             if (token == null) {
                 val approval = approvalGate.requestApproval(
                     executionId = request.executionId,
                     toolName = request.toolName,
                     riskLevel = risk.name,
                     // The user must see WHAT will run before consenting.
-                    prompt = if (!profile.requiresSandbox) ceiling.explanation else {
+                    prompt = plan?.prompt ?: if (!profile.requiresSandbox) ceiling.explanation else {
                         val preview = (request.arguments["code"] ?: request.arguments["target"])
                             ?.toString().orEmpty()
                         ceiling.explanation + if (preview.isBlank()) "" else "\n\n" + preview.take(1500) +
                             if (preview.length > 1500) "\n… (+${preview.length - 1500})" else ""
                     },
+                    binding = binding,
                     justification = budgetOutcome.reason
                 )
                 trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.NEEDS_HUMAN_APPROVAL, "طلب موافقة بشرية: ${approval.approvalId}", clock() - approvalStart)
@@ -332,7 +365,7 @@ class AdmissionControlService(
                 auditAdmission(request, result)
                 return result
             }
-            val consumed = approvalGate.tryConsumeToken(token, request.executionId, request.toolName)
+            val consumed = approvalGate.tryConsumeToken(token, request.executionId, request.toolName, binding)
             if (!consumed) {
                 trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.DENIED, "رمز الموافقة غير صالح أو مستهلك أو منتهي.", clock() - approvalStart)
                 val result = buildDenied(request, trace, AdmissionStage.HUMAN_APPROVAL, "INVALID_APPROVAL_TOKEN", risk)
@@ -348,9 +381,9 @@ class AdmissionControlService(
         // -------- 10. SANDBOX ADMISSION -----------------------------------
         val sandboxStart = clock()
         var sandboxSessionId: String? = null
-        if (profile.requiresSandbox && externalIsolationAvailable()) {
-            // Isolation is provided by the external runner, not by this process.
-            trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, true, AdmissionDecision.ALLOWED, "يُنفَّذ في المشغّل المعزول الخارجي.", clock() - sandboxStart)
+        if (profile.requiresSandbox && plan != null) {
+            // Isolation is provided by the trusted external runner, not by this process.
+            trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, true, AdmissionDecision.ALLOWED, "يُنفَّذ في المشغّل الخارجي الموثوق.", clock() - sandboxStart)
         } else if (profile.requiresSandbox) {
             val provisioned = sandboxService.provision(
                 workspaceId = request.workspaceId ?: "__global__",
@@ -381,7 +414,8 @@ class AdmissionControlService(
             decision = AdmissionDecision.ALLOWED,
             stageTrace = trace.toList(),
             riskLevel = risk,
-            sandboxSessionId = sandboxSessionId
+            sandboxSessionId = sandboxSessionId,
+            sandboxBinding = plan?.binding
         )
         auditAdmission(request, result)
         return result
@@ -553,7 +587,9 @@ class AdmissionControlService(
             "rename_file" to ToolRiskProfile("rename_file", RiskLevel.MEDIUM, isDestructive = true, isWorkspaceBound = true),
             "delete_file" to ToolRiskProfile("delete_file", RiskLevel.HIGH, isDestructive = true, isIrreversible = true, isWorkspaceBound = true),
             "run_code" to ToolRiskProfile("run_code", RiskLevel.CRITICAL, requiresSandbox = true),
-            "run_tests" to ToolRiskProfile("run_tests", RiskLevel.CRITICAL, requiresSandbox = true)
+            "run_tests" to ToolRiskProfile("run_tests", RiskLevel.CRITICAL, requiresSandbox = true),
+            "run_terminal" to ToolRiskProfile("run_terminal", RiskLevel.CRITICAL, requiresSandbox = true),
+            "apply_run_outputs" to ToolRiskProfile("apply_run_outputs", RiskLevel.HIGH, isDestructive = true, isWorkspaceBound = true)
         )
     }
 }

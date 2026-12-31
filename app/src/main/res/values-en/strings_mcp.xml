@@ -5,4 +5,10 @@
     <string name="ext_mcp_token_save">Save</string>
     <string name="ext_mcp_terminal">Sandbox terminal</string>
     <string name="ext_mcp_run">Run</string>
+    <string name="ext_runner_trust">Trust as sandbox runner</string>
+    <string name="ext_runner_revoke">Revoke trust</string>
+    <string name="ext_runner_trust_confirm">I trust this runner</string>
+    <string name="ext_runner_trust_body">Address: %1$s\nDeclared isolation: %2$s\nIdentity: %3$s\nToolchains: %4$s\n\nAfter this, code and files you approve are sent to this address. The isolation is declared by the runner and cannot be proven by the app, so only trust a runner you run yourself.</string>
+    <string name="ext_terminal_files">Files to send (comma-separated paths)</string>
+    <string name="ext_terminal_approve">Approve and run</string>
 </resources>

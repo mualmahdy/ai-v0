@@ -1104,21 +1104,24 @@ private fun ApprovalBlockMessage(
                             Text(stringResource(R.string.chat_tl_reject))
                         }
                     }
-                    // The standing-consent affordance (recorded EXECUTE grant
-                    // — the same path the governance surface offers). §12: the
-                    // button OPENS THE SCOPE CONFIRMATION, it never grants
-                    // silently.
-                    TextButton(
-                        onClick = { confirmGrantAlways = true },
-                        modifier = Modifier.testTag("btn_grant_always_${entry.approvalId}")
-                    ) {
-                        Text(stringResource(R.string.chat_tl_grant_always_tool))
+                    // Sandbox tools are approved per content; a standing grant would be ignored.
+                    if (entry.toolName !in com.example.domain.core.security.sandbox.SandboxProtocol.BOUND_TOOLS) {
+                        // The standing-consent affordance (recorded EXECUTE grant
+                        // — the same path the governance surface offers). §12: the
+                        // button OPENS THE SCOPE CONFIRMATION, it never grants
+                        // silently.
+                        TextButton(
+                            onClick = { confirmGrantAlways = true },
+                            modifier = Modifier.testTag("btn_grant_always_${entry.approvalId}")
+                        ) {
+                            Text(stringResource(R.string.chat_tl_grant_always_tool))
+                        }
+                        Text(
+                            text = stringResource(R.string.chat_tl_grant_always_explainer),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    Text(
-                        text = stringResource(R.string.chat_tl_grant_always_explainer),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
                 ApprovalBlockState.APPROVED -> {
                     Spacer(modifier = Modifier.height(6.dp))

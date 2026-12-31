@@ -295,12 +295,15 @@ fun MainAppScreen(
     // dialog serves the top-bar switcher and the Settings manager.
     val settingsState by settingsViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    extensionsState.terminalServerId?.let { serverId ->
+    if (extensionsState.terminalOpen) {
         com.example.presentation.ui.screens.extensions.McpTerminalDialog(
             log = extensionsState.terminalLog,
             busy = extensionsState.terminalBusy,
-            onRun = { extensionsViewModel.runTerminalCommand(serverId, it) },
-            onDismiss = { extensionsViewModel.closeTerminal() }
+            approvalPrompt = extensionsState.terminalApproval?.prompt,
+            onRun = extensionsViewModel::runTerminalCommand,
+            onApprove = extensionsViewModel::approveTerminalCommand,
+            onReject = extensionsViewModel::rejectTerminalCommand,
+            onDismiss = extensionsViewModel::closeTerminal
         )
     }
     val navController = rememberNavController()

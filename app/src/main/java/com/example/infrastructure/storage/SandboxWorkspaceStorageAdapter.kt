@@ -54,6 +54,13 @@ class SandboxWorkspaceStorageAdapter(
 
     // --- WorkspaceStoragePort Implementation ---
 
+    override suspend fun realRelativePath(projectId: Long, relativePath: String): String? = withContext(Dispatchers.IO) {
+        val root = getProjectDir(projectId).canonicalFile
+        val target = File(root, relativePath).canonicalPath
+        if (!isContainedInProject(target, root)) null
+        else target.removePrefix(root.path).replace('\\', '/').removePrefix("/")
+    }
+
     override suspend fun readFile(projectId: Long, relativePath: String): Outcome<String, StorageFailure> = withContext(Dispatchers.IO) {
         try {
             val projectDir = getProjectDir(projectId)
