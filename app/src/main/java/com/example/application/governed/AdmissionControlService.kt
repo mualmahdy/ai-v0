@@ -94,6 +94,8 @@ class AdmissionControlService(
     private val rateLimitCheck: RateLimitCheckPort,
     private val approvalGate: HumanApprovalGate,
     private val sandboxService: SandboxLifecycleService,
+    /** True when an external isolated runner can take run_code / run_tests. */
+    private val externalIsolationAvailable: suspend () -> Boolean = { false },
     private val auditSink: AdmissionAuditPort,
     /** GAP-02 part 2: standing-consent (EXECUTE grant) check at stage 9. */
     private val consentGrantPort: ConsentGrantPort? = null,
@@ -309,7 +311,13 @@ class AdmissionControlService(
                     executionId = request.executionId,
                     toolName = request.toolName,
                     riskLevel = risk.name,
-                    prompt = ceiling.explanation,
+                    // The user must see WHAT will run before consenting.
+                    prompt = if (!profile.requiresSandbox) ceiling.explanation else {
+                        val preview = (request.arguments["code"] ?: request.arguments["target"])
+                            ?.toString().orEmpty()
+                        ceiling.explanation + if (preview.isBlank()) "" else "\n\n" + preview.take(1500) +
+                            if (preview.length > 1500) "\n… (+${preview.length - 1500})" else ""
+                    },
                     justification = budgetOutcome.reason
                 )
                 trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.NEEDS_HUMAN_APPROVAL, "طلب موافقة بشرية: ${approval.approvalId}", clock() - approvalStart)
@@ -340,7 +348,10 @@ class AdmissionControlService(
         // -------- 10. SANDBOX ADMISSION -----------------------------------
         val sandboxStart = clock()
         var sandboxSessionId: String? = null
-        if (profile.requiresSandbox) {
+        if (profile.requiresSandbox && externalIsolationAvailable()) {
+            // Isolation is provided by the external runner, not by this process.
+            trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, true, AdmissionDecision.ALLOWED, "يُنفَّذ في المشغّل المعزول الخارجي.", clock() - sandboxStart)
+        } else if (profile.requiresSandbox) {
             val provisioned = sandboxService.provision(
                 workspaceId = request.workspaceId ?: "__global__",
                 requestedBy = request.principalId,

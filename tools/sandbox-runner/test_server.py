@@ -51,6 +51,21 @@ class RunnerTest(unittest.TestCase):
         devices = self.run_cmd("cat /proc/net/dev")
         self.assertNotIn("eth0", devices)
 
+    def call(self, arguments, sid):
+        params = {"name": "run_command", "arguments": arguments}
+        return self.post("tools/call", params, sid)[0]["result"]
+
+    def test_files_are_written_and_cannot_escape_the_workspace(self):
+        sid = self.session()
+        done = self.call({"command": "cat src/a.py", "files": {"src/a.py": "print(1)"}}, sid)
+        self.assertIn("print(1)", done["content"][0]["text"])
+        outside = "/tmp/aiv0-escape-probe"
+        self.run_cmd(f"ln -s /tmp out; ln -s {outside} link; mkfifo pipe", sid)
+        for name in ("../x", "/etc/x", "out/aiv0-escape-probe"):
+            self.assertTrue(self.call({"command": "true", "files": {name: "owned"}}, sid)["isError"], name)
+        self.call({"command": "true", "files": {"link": "owned", "pipe": "ok"}}, sid)
+        self.assertFalse(os.path.exists(outside))
+
     def test_system_is_read_only(self):
         self.assertNotIn("exit code 0", self.run_cmd("touch /usr/x"))
 

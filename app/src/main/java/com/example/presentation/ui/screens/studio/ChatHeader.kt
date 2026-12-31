@@ -200,7 +200,7 @@ fun ChatHeader(
                         }
                     }
                 }
-                if (plan.overflow.isNotEmpty()) {
+                if (plan.overflow.isNotEmpty() || shell?.onOpenTerminal != null) {
                     Box {
                         IconButton(
                             onClick = { overflowOpen = true },
@@ -226,6 +226,16 @@ fun ChatHeader(
                                         onAction(action)
                                     },
                                     modifier = Modifier.testTag(action.tag)
+                                )
+                            }
+                            shell?.onOpenTerminal?.let { openTerminal ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.ext_mcp_terminal)) },
+                                    onClick = {
+                                        overflowOpen = false
+                                        openTerminal()
+                                    },
+                                    modifier = Modifier.testTag("menu_open_terminal")
                                 )
                             }
                         }

@@ -24,6 +24,15 @@ class HumanApprovalGate(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
 
+    // A one-shot approval is bound to the PAUSED execution id, but the user's
+    // explicit "retry" runs under a new id: armRetry lets that next run use it once.
+    private val armedRetries = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    suspend fun armRetry(approvalId: String) {
+        val request = store.find(approvalId) ?: return
+        if (request.resolution == ApprovalResolution.APPROVED) armedRetries[request.toolName] = approvalId
+    }
+
     suspend fun requestApproval(
         executionId: String,
         toolName: String,
@@ -71,13 +80,15 @@ class HumanApprovalGate(
         toolName: String
     ): Boolean {
         val request = store.find(approvalId) ?: return false
-        if (request.executionId != executionId || request.toolName != toolName) return false
+        if (request.toolName != toolName) return false
+        if (request.executionId != executionId && armedRetries[toolName] != approvalId) return false
         if (request.resolution != ApprovalResolution.APPROVED) return false
         if (store.isTokenConsumed(approvalId)) return false
         if (request.expiresAtEpochMs < clock()) {
             store.resolve(approvalId, ApprovalResolution.EXPIRED, "system:ttl")
             return false
         }
+        armedRetries.remove(toolName, approvalId)
         return store.markTokenConsumed(approvalId)
     }
 
@@ -98,6 +109,10 @@ class HumanApprovalGate(
      */
     suspend fun findApprovedToken(executionId: String, toolName: String): String? =
         store.findApprovedFor(executionId, toolName, clock())?.approvalId
+            ?: armedRetries[toolName]?.takeIf { id ->
+                val armed = store.find(id)
+                armed != null && armed.expiresAtEpochMs >= clock() && !store.isTokenConsumed(id)
+            }
 
     /**
      * REPAIR ORDER §3B/§2.2 — the approval SURFACE: all pending requests

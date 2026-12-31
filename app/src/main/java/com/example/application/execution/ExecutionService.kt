@@ -288,7 +288,9 @@ class ExecutionService(
          * FIX F-7: hard bound on tool delegation rounds so a model that keeps
          * requesting tools cannot loop indefinitely.
          */
-        private const val MAX_TOOL_ROUNDS = 2
+        /** Model → tools → model iterations of one step (write, run, fix, run …). */
+        private const val MAX_TOOL_ROUNDS = 8
+        private const val MAX_ADVERTISED_TOOLS = 24
 
         /** Maximum nesting depth for agent→agent delegation (child of child of child …). */
         const val MAX_DELEGATION_DEPTH = 2
@@ -1184,7 +1186,12 @@ class ExecutionService(
         // the model (previously an always-empty list — the model could never
         // request a tool). Limited to a sane bound to keep the prompt compact.
         val availableTools: List<com.example.domain.core.tools.ToolDeclaration> =
-            runtimeAdapterResolver.listToolDeclarations().take(12)
+            runtimeAdapterResolver.listToolDeclarations()
+                // The coding tools must never be the ones cut off by the bound.
+                .sortedBy {
+                    if (it.name in com.example.application.governed.CodingToolchainService.Companion.declarations) 0 else 1
+                }
+                .take(MAX_ADVERTISED_TOOLS)
 
         val request = LlmRequest(
             messages = messages,
@@ -1234,6 +1241,7 @@ class ExecutionService(
         // request structurally invalid on BOTH protocols (400) and the
         // visible answer degraded to the pre-tool preamble.
         val roundToolCalls = mutableListOf<com.example.domain.core.llm.ToolCallRequest>()
+        var awaitingApproval = false
         var toolRounds = 0
 
         try {
@@ -1259,6 +1267,7 @@ class ExecutionService(
                         onEvent(event)
                         val toolResult = handleToolExecution(executionId, event.callId, event.toolName, event.argumentsJson, agent)
                         onEvent(toolResult)
+                        if (reportApprovalPause(executionId, toolResult, onEvent)) awaitingApproval = true
                         // ROUND-3: remember the CALL itself (id + name + args)
                         // — the follow-up round's assistant turn replays it.
                         roundToolCalls.add(
@@ -1427,42 +1436,69 @@ class ExecutionService(
                 }
             }
 
-            // FIX F-7 (delegation loop): if the model requested tools during the
-            // stream, feed the (sanitized) tool results back so the model can
-            // synthesize a final answer that actually uses them.
+            // FIX F-7 (delegation loop): feed (sanitized) tool results back; the
+            // model may request further tools until it answers, the bound is
+            // reached, or a call pauses for the user's approval.
+            val loopMessages = messages.toMutableList()
+            var assistantTurn = textAccumulator.toString().trim()
+            var pendingCalls = roundToolCalls.toList()
             while (toolResultMessages.isNotEmpty() && toolRounds < MAX_TOOL_ROUNDS && isSuccess) {
                 toolRounds++
-                val followUpMessages = messages.toMutableList()
                 // ROUND-3: the assistant turn that OWNS these tool results
-                // carries the actual toolCalls — the protocol-valid shape for
-                // BOTH wire formats. Its text is whatever the model streamed
-                // before/around the calls (a blank is honest: many models emit
-                // nothing but the calls).
-                followUpMessages.add(
-                    LlmMessage(
-                        role = MessageRole.ASSISTANT,
-                        content = textAccumulator.toString().trim(),
-                        toolCalls = roundToolCalls.toList()
-                    )
+                // carries the actual toolCalls (protocol-valid for both formats).
+                loopMessages.add(
+                    LlmMessage(role = MessageRole.ASSISTANT, content = assistantTurn, toolCalls = pendingCalls)
                 )
-                followUpMessages.addAll(
+                loopMessages.addAll(
                     toolResultMessages.map { msg ->
                         msg.copy(content = securityGuard.sanitizeUntrustedOutput(msg.content))
                     }
                 )
+                toolResultMessages.clear()
+                val offerTools = toolRounds < MAX_TOOL_ROUNDS && !awaitingApproval
                 val followUpRequest = LlmRequest(
-                    messages = followUpMessages.toList(),
-                    availableTools = emptyList(), // no further tool requests in the synthesis round
+                    messages = loopMessages.toList(),
+                    availableTools = if (offerTools) availableTools else emptyList(),
                     streamEvents = false
                 )
                 when (val synthesis = provider.generate(followUpRequest)) {
                     is Outcome.Success -> {
-                        if (textAccumulator.isNotEmpty()) textAccumulator.append("\n\n")
-                        textAccumulator.append(synthesis.value.text)
+                        val text = synthesis.value.text
+                        if (text.isNotBlank()) {
+                            if (textAccumulator.isNotEmpty()) textAccumulator.append("\n\n")
+                            textAccumulator.append(text)
+                        }
                         promptTokens += synthesis.value.usage.promptTokens
                         completionTokens += synthesis.value.usage.completionTokens
                         cachedTokens += synthesis.value.usage.cachedTokens
                         usageWasProviderReported = usageWasProviderReported || !synthesis.value.usage.isEstimatedUsage
+                        assistantTurn = text.trim()
+                        pendingCalls = if (offerTools) synthesis.value.toolCalls else emptyList()
+                        for (call in pendingCalls) {
+                            onEvent(
+                                ExecutionEvent.ToolRequested(
+                                    executionId = executionId,
+                                    callId = call.callId,
+                                    toolName = call.toolName,
+                                    argumentsJson = call.argumentsJson
+                                )
+                            )
+                            val result = handleToolExecution(executionId, call.callId, call.toolName, call.argumentsJson, agent)
+                            onEvent(result)
+                            if (reportApprovalPause(executionId, result, onEvent)) awaitingApproval = true
+                            toolResultMessages.add(
+                                LlmMessage(
+                                    role = MessageRole.TOOL,
+                                    content = when (val o = result.outcome) {
+                                        is Outcome.Success<*> -> o.value?.toString() ?: ""
+                                        is Outcome.Degraded<*, *> -> o.partialValue?.toString() ?: ""
+                                        is Outcome.Error<*> -> "TOOL_ERROR: ${o.diagnosticMessage.ifBlank { toolFailureText(o.failure) }}"
+                                    },
+                                    name = call.toolName,
+                                    toolCallId = call.callId
+                                )
+                            )
+                        }
                     }
                     is Outcome.Degraded -> {
                         isDegraded = true
@@ -1479,8 +1515,6 @@ class ExecutionService(
                         degradedReason = DegradedReason.UNKNOWN_DEGRADATION
                     }
                 }
-                // Tool results have been consumed by the synthesis round.
-                toolResultMessages.clear()
             }
             // STAGE 3A (DEBT-3): the whole provider interaction (stream +
             // optional generate() fallback + tool rounds) resolved — a
@@ -2693,6 +2727,38 @@ class ExecutionService(
             actionType = "USER_TOOL_CALL",
             isMcp = isMcp
         )
+    }
+
+    private fun toolFailureText(failure: Any?): String = when (failure) {
+        is ToolFailure.PermissionDenied -> failure.message
+        is ToolFailure.SecurityDenied -> failure.message
+        is ToolFailure.CapabilityUnavailable -> failure.message
+        is ToolFailure.InternalExecutionError -> failure.message
+        is ToolFailure.InvalidParameters -> failure.reason
+        else -> failure?.toString().orEmpty()
+    }
+
+    /**
+     * A consent pause must reach the conversation: the approval block is raised
+     * by an Error event carrying HUMAN_APPROVAL_REQUIRED (non-fatal).
+     */
+    private suspend fun reportApprovalPause(
+        executionId: String,
+        result: ExecutionEvent.ToolResult,
+        onEvent: suspend (ExecutionEvent) -> Unit
+    ): Boolean {
+        val failure = (result.outcome as? Outcome.Error<*>)?.failure as? ToolFailure.SecurityDenied
+            ?: return false
+        if (failure.ruleName != "HUMAN_APPROVAL_PENDING" && failure.ruleName != "HUMAN_APPROVAL_REQUIRED") return false
+        onEvent(
+            ExecutionEvent.Error(
+                executionId = executionId,
+                failureCode = "HUMAN_APPROVAL_REQUIRED",
+                message = failure.message,
+                isFatal = false
+            )
+        )
+        return true
     }
 
     private suspend fun handleToolExecution(

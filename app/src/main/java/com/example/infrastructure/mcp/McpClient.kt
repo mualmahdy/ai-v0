@@ -171,13 +171,14 @@ class McpClient(
                     )
                 )
             }
-        } catch (e: java.net.SocketTimeoutException) {
-            Outcome.Error(
-                failure = ToolFailure.ExecutionTimeout(70000L),
-                diagnosticMessage = "انتهت مهلة استجابة خادم MCP."
-            )
         } catch (e: Exception) {
             e.rethrowIfCancellation()
+            if (e is McpTransportException && e.cause is java.net.SocketTimeoutException) {
+                return@withContext Outcome.Error(
+                    failure = ToolFailure.ExecutionTimeout(70000L),
+                    diagnosticMessage = "انتهت مهلة استجابة خادم MCP."
+                )
+            }
             val code = (e as? McpException)?.code ?: e::class.java.simpleName
             Outcome.Error(
                 failure = ToolFailure.CapabilityUnavailable(

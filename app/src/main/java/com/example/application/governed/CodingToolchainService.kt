@@ -19,6 +19,7 @@ import com.example.domain.core.tools.patch.FilePatchRequest
 import com.example.domain.core.tools.patch.PatchHunk
 import com.example.domain.ports.storage.WorkspaceStoragePort
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -160,17 +161,13 @@ class CodingToolchainService(
                             environmentSpec = arguments["environment"]?.toString()
                                 ?: arguments["language"]?.toString(),
                             timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 60_000L,
-                            requestedBy = principalId
+                            requestedBy = principalId,
+                            code = arguments["code"]?.toString()
                         )
                     )
                     when (submission) {
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Accepted ->
-                            Outcome.Error(
-                                ToolFailure.InternalExecutionError(
-                                    "قُبل التشغيل (runId=${submission.runId}) لكن مسار متابعة النتيجة والأحداث غير موصول في واجهة الأداة هذه بعد — لا نجاح زائف. " +
-                                        "الربط القادم: مركز التنفيذ (D-FIW-8) فوق البورت نفسه."
-                                )
-                            )
+                            awaitRun(runner, submission.runId)
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Refused ->
                             Outcome.Error(
                                 ToolFailure.CapabilityUnavailable(
@@ -191,6 +188,37 @@ class CodingToolchainService(
             }
             else -> Outcome.Error(ToolFailure.InternalExecutionError("أداة غير معروفة: $toolName"))
         }
+    }
+
+    /** Follows one accepted run to its terminal event; non-zero exit is a failure the model must see. */
+    private suspend fun awaitRun(
+        runner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort,
+        runId: String
+    ): Outcome<ToolOutput, ToolFailure> {
+        val log = StringBuilder()
+        var result: Outcome<ToolOutput, ToolFailure>? = null
+        runner.events(runId).collect { event ->
+            when (event) {
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.LogLine ->
+                    log.appendLine(event.line)
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Completed ->
+                    result = Outcome.Success(ToolOutput(content = log.toString().trimEnd()))
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Failed ->
+                    result = Outcome.Error(
+                        ToolFailure.InternalExecutionError("${event.message}\n$log".trimEnd()),
+                        diagnosticMessage = "${event.message}\n$log".trimEnd()
+                    )
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.TimedOut ->
+                    result = Outcome.Error(
+                        ToolFailure.ExecutionTimeout(event.timeoutMs),
+                        diagnosticMessage = "انتهت مهلة التشغيل.\n$log".trimEnd()
+                    )
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.StatusUpdate -> Unit
+            }
+        }
+        return result ?: Outcome.Error(
+            ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح.")
+        )
     }
 
     // ---------------------- Tool implementations (REAL) ------------------ //
@@ -543,7 +571,7 @@ class CodingToolchainService(
                 ),
                 "run_code" to ToolDeclaration(
                     name = "run_code",
-                    description = "تنفيذ شيفرة داخل صندوق رملي بعزل حقيقي (غير متاح بأمان داخل تطبيق أندرويد حالياً).",
+                    description = "ينفّذ شيفرة في المشغّل المعزول المتصل، مع نسخة من ملفات المشروع. بلا شبكة.",
                     parameters = listOf(
                         ToolParameter("language", "string", "لغة الشيفرة", isRequired = true, enumValues = listOf("kotlin", "java", "python")),
                         ToolParameter("code", "string", "الشيفرة المراد تنفيذها", isRequired = true)
@@ -557,7 +585,7 @@ class CodingToolchainService(
                 ),
                 "run_tests" to ToolDeclaration(
                     name = "run_tests",
-                    description = "تشغيل اختبارات المشروع داخل صندوق رملي (يتطلب عزلاً حقيقياً).",
+                    description = "يشغّل اختبارات Python (unittest) للمشروع في المشغّل المعزول المتصل.",
                     parameters = listOf(ToolParameter("target", "string", "هدف الاختبارات", isRequired = false)),
                     networkRequirement = NetworkRequirement.LOCAL_ONLY,
                     sideEffects = SideEffectClassification.IRREVERSIBLE,

@@ -3740,6 +3740,7 @@ errorMessage = UiText.Res(
             }
             return null
         }
+        humanApprovalGate?.let { gate -> viewModelScope.launch { gate.armRetry(approvalId) } }
         launchExecutionForUserEntry(
             targetUser = blockedUser,
             resolvedAgent = resolvedAgent

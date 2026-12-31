@@ -1,5 +1,13 @@
 package com.example.presentation.ui.screens.studio
 
+import androidx.compose.ui.unit.offset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.layout
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,7 +16,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -134,7 +143,7 @@ fun ChatComposer(
         shadowElevation = 8.dp,
         modifier = modifier
             .fillMaxWidth()
-            .imePadding()
+            .keyboardOverlapPadding()
             .testTag("chat_composer")
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -480,3 +489,34 @@ fun ChatComposer(
         }
     }
 }
+
+/**
+ * Pads only by how much the keyboard REALLY covers this element. Unlike
+ * imePadding(), no ancestor (bar height, ROM-inflated system bars, a window
+ * resized despite adjustNothing) can book the same strip twice and leave a
+ * blank above the keyboard.
+ */
+@Composable
+private fun Modifier.keyboardOverlapPadding(): Modifier {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val ime = WindowInsets.ime
+    var bottomPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    // Root (width, height) as last seen without a keyboard.
+    val restingRoot = remember { intArrayOf(0, 0) }
+    return this
+        .onGloballyPositioned { bottomPx = (it.positionInWindow().y + it.size.height).toInt() }
+        .layout { measurable, constraints ->
+            val imePx = ime.getBottom(this)
+            val root = view.rootView
+            if (imePx == 0 || root.width != restingRoot[0]) {
+                restingRoot[0] = root.width
+                restingRoot[1] = root.height
+            }
+            val overlap = if (imePx == 0) 0 else (bottomPx - (restingRoot[1] - imePx)).coerceIn(0, imePx)
+            val placeable = measurable.measure(constraints.offset(vertical = -overlap))
+            layout(placeable.width, constraints.constrainHeight(placeable.height + overlap)) {
+                placeable.place(0, 0)
+            }
+        }
+}
+
