@@ -11,7 +11,7 @@ and a run whose required limit cannot be enforced is REFUSED, never relaxed.
 Linux / WSL2 only (not Termux: Android does not allow the namespaces needed).
 """
 import base64, collections, glob, hashlib, hmac, io, json, os, platform, resource, secrets, shutil, signal, stat
-import struct, subprocess, sys, tarfile, tempfile, threading, time
+import ssl, struct, subprocess, sys, tarfile, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "3.0"
@@ -57,76 +57,172 @@ TOOL = {
 ENFORCEMENT_KEYS = ("network", "filesystem", "host_proc", "privilege_escalation", "wall_clock", "process_tree",
                     "file_size", "open_files", "process_memory", "tree_memory", "processes", "cpu", "disk",
                     "output_capture")
-# Syscalls a sandboxed command may never use. These numbers are the same on x86_64 and aarch64.
-SYS_common = {"unshare": 272, "setns": 308, "keyctl": 250, "add_key": 248, "request_key": 249,
-              "open_by_handle_at": 265, "clone": 56, "clone3": 435, "open_tree": 428, "move_mount": 429,
-              "fsopen": 430, "fsconfig": 431, "fsmount": 432, "fspick": 433, "mount_setattr": 442,
-              "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427}
-SYS_by_arch = {
-    "x86_64": {"mount": 165, "umount2": 166, "pivot_root": 155, "ptrace": 101, "perf_event_open": 298,
-               "bpf": 317, "userfaultfd": 323, "kexec_load": 246},
-    "aarch64": {"mount": 40, "umount2": 39, "pivot_root": 41, "ptrace": 117, "perf_event_open": 241,
-                "bpf": 280, "userfaultfd": 282},
+# Syscalls a sandboxed command may never use, BY ARCHITECTURE. The numbers come from the Linux
+# kernel sources (tag v6.6): arch/x86/entry/syscalls/syscall_64.tbl for x86_64 and
+# include/uapi/asm-generic/unistd.h for aarch64. tools/gen_syscalls.py regenerates
+# syscall_numbers.json from those files and test_server.py checks this table against it, and the
+# native architecture's numbers LIVE (each denied call must answer EPERM inside the sandbox).
+DENIED_SYSCALLS = {
+    "x86_64": {
+        "unshare": 272, "setns": 308, "mount": 165, "umount2": 166, "pivot_root": 155, "chroot": 161,
+        "keyctl": 250, "add_key": 248, "request_key": 249,
+        "open_by_handle_at": 304, "name_to_handle_at": 303,
+        "ptrace": 101, "process_vm_readv": 310, "process_vm_writev": 311,
+        "perf_event_open": 298, "bpf": 321, "userfaultfd": 323,
+        "kexec_load": 246, "kexec_file_load": 320,
+        "init_module": 175, "finit_module": 313, "delete_module": 176,
+        "open_tree": 428, "move_mount": 429, "fsopen": 430, "fsconfig": 431, "fsmount": 432,
+        "fspick": 433, "mount_setattr": 442,
+    },
+    "aarch64": {
+        "unshare": 97, "setns": 268, "mount": 40, "umount2": 39, "pivot_root": 41, "chroot": 51,
+        "keyctl": 219, "add_key": 217, "request_key": 218,
+        "open_by_handle_at": 265, "name_to_handle_at": 264,
+        "ptrace": 117, "process_vm_readv": 270, "process_vm_writev": 271,
+        "perf_event_open": 241, "bpf": 280, "userfaultfd": 282,
+        "kexec_load": 104, "kexec_file_load": 294,
+        "init_module": 105, "finit_module": 273, "delete_module": 106,
+        "open_tree": 428, "move_mount": 429, "fsopen": 430, "fsconfig": 431, "fsmount": 432,
+        "fspick": 433, "mount_setattr": 442,
+    },
 }
-AUDIT_ARCH = {"x86_64": 0xc000003e, "aarch64": 0xc00000b7}
+# Refused with ENOSYS so libc keeps to the permitted path (clone() instead of clone3(), no io_uring).
+ENOSYS_SYSCALLS = {
+    "x86_64": {"clone3": 435, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+    "aarch64": {"clone3": 435, "io_uring_setup": 425, "io_uring_enter": 426, "io_uring_register": 427},
+}
+CLONE_SYSCALL = {"x86_64": 56, "aarch64": 220}
 # clone() flags that create a namespace (CLONE_NEWNS|CGROUP|UTS|IPC|USER|PID|NET).
 CLONE_NEW_MASK = 0x7e020000
+# x86_64 only: the x32 ABI presents arch == AUDIT_ARCH_X86_64 with bit 30 set in the number.
+X32_BIT = 0x40000000
+SUPPORTED_ARCHES = ("x86_64", "aarch64")
+AUDIT_ARCH = {"x86_64": 0xc000003e, "aarch64": 0xc00000b7}
+
+
+def host_arch(machine=None):
+    """The kernel ABI of this machine, or None when it is not one this runner knows how to filter."""
+    names = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}
+    return names.get((machine or platform.machine()).lower())
 
 
 # ----------------------------------------------------------------------------------------------
-# seccomp: a classic BPF denylist, loaded by bubblewrap right before execve().
+# seccomp: a classic BPF denylist per architecture, loaded by bubblewrap right before execve().
 # ----------------------------------------------------------------------------------------------
-
-def seccomp_denied(arch):
-    """Syscall numbers refused with EPERM on this architecture."""
-    return sorted((set(SYS_common.values()) | set(SYS_by_arch.get(arch, {}).values())) -
-                  {SYS_common[n] for n in ("clone", "clone3", "io_uring_setup", "io_uring_enter",
-                                           "io_uring_register")})
-
 
 def seccomp_program(arch):
-    """Raw struct sock_filter array, or None when the architecture is not supported."""
-    if arch not in AUDIT_ARCH:
-        return None
-    LD, JEQ, JSET, RET_K = 0x20, 0x15, 0x45, 0x06
+    """Raw struct sock_filter array for [arch]. Raises for an unsupported architecture: there is
+    no less restrictive fallback."""
+    if arch not in SUPPORTED_ARCHES:
+        raise ValueError(f"unsupported architecture for seccomp: {arch}")
+    LD, JEQ, JGE, JSET, RET_K = 0x20, 0x15, 0x35, 0x45, 0x06
     ERRNO = lambda e: 0x00050000 | e   # noqa: E731
     ALLOW, EPERM, ENOSYS = 0x7fff0000, 1, 38
 
     def f(code, jt, jf, k):
         return struct.pack("<HBBI", code, jt, jf, k)
 
-    prog = [f(LD, 0, 0, 4),                    # seccomp_data.arch
-            f(JEQ, 1, 0, AUDIT_ARCH[arch]),     # native arch: continue; anything else: EPERM
+    denied = sorted(DENIED_SYSCALLS[arch].values())
+    enosys = sorted(ENOSYS_SYSCALLS[arch].values())
+    prog = [f(LD, 0, 0, 4),                    # A = seccomp_data.arch
+            f(JEQ, 1, 0, AUDIT_ARCH[arch]),     # native arch: continue; any other: EPERM
             f(RET_K, 0, 0, ERRNO(EPERM)),
-            f(LD, 0, 0, 0)]                     # seccomp_data.nr
-    for nr in seccomp_denied(arch):
+            f(LD, 0, 0, 0)]                     # A = seccomp_data.nr
+    if arch == "x86_64":                        # the x32 ABI reuses AUDIT_ARCH_X86_64
+        prog += [f(JGE, 0, 1, X32_BIT), f(RET_K, 0, 0, ERRNO(ENOSYS))]
+    for nr in enosys:
+        prog += [f(JEQ, 0, 1, nr), f(RET_K, 0, 0, ERRNO(ENOSYS))]
+    for nr in denied:
         prog += [f(JEQ, 0, 1, nr), f(RET_K, 0, 0, ERRNO(EPERM))]
-    for nr in (SYS_common["clone3"], SYS_common["io_uring_setup"], SYS_common["io_uring_enter"],
-               SYS_common["io_uring_register"]):
-        prog += [f(JEQ, 0, 1, nr), f(RET_K, 0, 0, ERRNO(ENOSYS))]   # ENOSYS: libc falls back to clone()
-    prog += [f(JEQ, 0, 1, SYS_common["clone"]), f(LD, 0, 0, 16),    # clone(): args[0] = flags
+    prog += [f(JEQ, 0, 1, CLONE_SYSCALL[arch]), f(LD, 0, 0, 16),   # clone(): A = args[0] low dword
              f(JSET, 0, 1, CLONE_NEW_MASK), f(RET_K, 0, 0, ERRNO(EPERM))]
     prog.append(f(RET_K, 0, 0, ALLOW))
     return b"".join(prog)
 
 
 def seccomp_policy(arch):
-    return {"arch": arch, "deny": [n for n, v in sorted(SYS_common.items()) if v in seccomp_denied(arch)] +
-                                  sorted(SYS_by_arch.get(arch, {})),
-            "enosys": ["clone3", "io_uring_setup", "io_uring_enter", "io_uring_register"],
-            "cloneNsMask": hex(CLONE_NEW_MASK)}
+    """The filter as data: part of the policy digest, so a changed table needs a new approval."""
+    return {"arch": arch, "auditArch": hex(AUDIT_ARCH[arch]), "deny": dict(sorted(DENIED_SYSCALLS[arch].items())),
+            "enosys": dict(sorted(ENOSYS_SYSCALLS[arch].items())), "clone": CLONE_SYSCALL[arch],
+            "cloneNsMask": hex(CLONE_NEW_MASK), "x32Guard": arch == "x86_64"}
 
 
 # ----------------------------------------------------------------------------------------------
-# cgroup v2: the only mechanism here that bounds the WHOLE process tree.
+# cgroup v2: the only mechanism here that bounds the WHOLE process tree. Everything in this
+# section is fail-closed: a limit that cannot be created, written and read back blocks the run.
 # ----------------------------------------------------------------------------------------------
+
+class CgroupUnavailable(Exception):
+    """Why a tree-wide limit could not be created, set or verified (no secret in the message)."""
+
+
+class RunCgroup:
+    """One run's child cgroup with its limits written AND read back from the kernel."""
+
+    def __init__(self, owner, path, limits, swap_limited):
+        self.owner, self.path, self.limits, self.swap_limited = owner, path, dict(limits), swap_limited
+        self.rel = os.path.relpath(path, owner.mount) if path.startswith(owner.mount + os.sep) else None
+        self.rel = "/" + self.rel.replace(os.sep, "/") if self.rel else None
+
+    def attach_self_and_verify(self):
+        """In the forked child, BEFORE exec: join the run's cgroup (0 = the writing process) and
+        prove it from /proc. Nothing untrusted runs unless this succeeded."""
+        self.owner._write(os.path.join(self.path, "cgroup.procs"), "0")
+        with open("/proc/self/cgroup", encoding="ascii") as f:
+            own = next((line[3:].strip() for line in f if line.startswith("0::")), None)
+        if own != self.rel:
+            raise OSError(f"process is in cgroup {own!r}, not the run's {self.rel!r}")
+
+    def _file(self, name):
+        return os.path.join(self.path, name)
+
+    def procs(self):
+        return self.owner._read(self._file("cgroup.procs")).split()
+
+    def counters(self):
+        """Kernel counters of this run: CPU time used and limits crossed inside the tree."""
+        def events(name, key):
+            try:
+                return int(dict(line.split() for line in self.owner._read(self._file(name)).splitlines())[key])
+            except (KeyError, ValueError):
+                return 0
+        cpu = self.owner._read(self._file("cpu.stat"))
+        usage = next((int(line.split()[1]) for line in cpu.splitlines() if line.startswith("usage_usec")), 0)
+        return {"cpuUsageUsec": usage, "oomKills": events("memory.events", "oom_kill"),
+                "pidMaxHits": events("pids.events", "max")}
+
+    def limits_hit(self):
+        counters = self.counters()
+        return [name for name, hit in (("memory", counters["oomKills"]), ("processes", counters["pidMaxHits"])) if hit]
+
+    def destroy(self):
+        """Kills whatever is left in the run's cgroup, then removes it. True once it is gone."""
+        procs = self._file("cgroup.procs")
+        for pid in self.owner._read(procs).split():
+            try:
+                if int(pid) > 1:   # never signal 0 (the caller's own process group) or init
+                    os.kill(int(pid), signal.SIGKILL)
+            except (OSError, ValueError):
+                pass
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline:
+            if not self.owner._read(procs) and not os.path.exists(self.path):
+                return True
+            try:
+                os.rmdir(self.path)
+            except OSError:
+                time.sleep(0.02)
+        return not os.path.exists(self.path)
+
 
 class CgroupV2:
     """A delegated cgroup v2 area, or unavailable. Never pretends: root is None when no writable
-    delegated cgroup with the memory and pids controllers could be found."""
+    delegated cgroup with the memory, pids and cpu controllers could be found."""
+
+    LIMITS = {"tree_memory": "memory", "processes": "pids", "cpu": "cpu"}
 
     def __init__(self, override=None):
-        self.root, self.controllers, self.detail = None, set(), "not probed"
+        self.root, self.controllers, self.detail, self.mount = None, set(), "not probed", None
         self._probe(override)
 
     @staticmethod
@@ -157,12 +253,13 @@ class CgroupV2:
         if not mount:
             self.detail = "cgroup v2 is not mounted"
             return
+        self.mount = mount.rstrip("/")
         candidates = [override.rstrip("/")] if override else []
         with open("/proc/self/cgroup", encoding="utf-8") as f:
             own = next((line[3:].strip() for line in f if line.startswith("0::")), None)
         if own is not None:
             parts = [p for p in own.split("/") if p]
-            candidates += [mount + "/" + "/".join(parts[:depth]) for depth in range(len(parts), -1, -1)]
+            candidates += [self.mount + "/" + "/".join(parts[:depth]) for depth in range(len(parts), -1, -1)]
         for base in dict.fromkeys(candidates):
             if not self._mkdir_writable(base):
                 continue
@@ -174,14 +271,14 @@ class CgroupV2:
                 continue
             self.root = root
             self._enable_controllers(base, root)
-            if {"memory", "pids"} <= self.controllers:
+            if {"memory", "pids", "cpu"} <= self.controllers:
                 self.detail = f"delegated at {root}"
                 return
         self.root, self.controllers = None, set()
-        self.detail = f"no writable delegated cgroup with memory+pids controllers under {mount}"
+        self.detail = f"no writable delegated cgroup with memory+pids+cpu controllers under {self.mount}"
 
     def _enable_controllers(self, base, root):
-        wanted = {"memory", "pids", "cpu"}
+        wanted = set(self.LIMITS.values())
         have = set(self._read(os.path.join(root, "cgroup.controllers")).split())
         if wanted - have and base != root:
             # Controllers are still disabled at `base`: move ourselves below it first, then enable them there
@@ -189,103 +286,141 @@ class CgroupV2:
             try:
                 holder = os.path.join(root, "runner")
                 os.makedirs(holder, exist_ok=True)
-                self._write(os.path.join(holder, "cgroup.procs"), "self")
+                self._write(os.path.join(holder, "cgroup.procs"), "0")   # 0 = the writing process
                 self._write(os.path.join(base, "cgroup.subtree_control"), "".join("+" + c for c in sorted(wanted)))
                 have |= set(self._read(os.path.join(root, "cgroup.controllers")).split())
-            except OSError:
-                pass
+            except OSError as e:
+                self.detail = f"cannot enable {sorted(wanted - have)} at {base}: {e.strerror}"
         self.controllers = have & wanted
 
     @property
     def available(self):
-        return self.root is not None and {"memory", "pids"} <= self.controllers
+        return self.root is not None and set(self.LIMITS.values()) <= self.controllers
 
-    def create(self, run_id):
-        """A fresh child cgroup with this run's limits, or None."""
+    def missing(self):
+        return [key for key, controller in self.LIMITS.items() if controller not in self.controllers]
+
+    def prepare(self, run_id):
+        """A fresh child cgroup with this run's limits written and READ BACK, or CgroupUnavailable."""
+        if not self.root:
+            raise CgroupUnavailable("no delegated cgroup v2 root")
+        for key in self.missing():
+            raise CgroupUnavailable(f"the {self.LIMITS[key]} controller is not delegated ({key})")
         path = os.path.join(self.root, "run-" + run_id)
         try:
             os.mkdir(path)
-            if "memory" in self.controllers:
-                self._write(os.path.join(path, "memory.max"), str(TREE_MEMORY_BYTES))
+        except OSError as e:
+            raise CgroupUnavailable(f"cannot create the run's cgroup: {e.strerror}")
+        limits = {"memory.max": str(TREE_MEMORY_BYTES), "pids.max": str(MAX_PROCESSES),
+                  "cpu.max": f"{CPU_QUOTA_PCT * 1000} 100000"}
+        try:
+            for name, value in limits.items():
+                try:
+                    self._write(os.path.join(path, name), value)
+                except OSError as e:
+                    self._remove(path)
+                    raise CgroupUnavailable(f"cannot set {name}: {e.strerror}")
+            swap = True
+            try:
                 self._write(os.path.join(path, "memory.swap.max"), "0")
-            if "pids" in self.controllers:
-                self._write(os.path.join(path, "pids.max"), str(MAX_PROCESSES))
-            if "cpu" in self.controllers:
-                self._write(os.path.join(path, "cpu.max"), f"{CPU_QUOTA_PCT * 1000} 100000")
-            return path
-        except OSError:
-            self.destroy(path)
-            return None
-
-    @classmethod
-    def attach_self(cls, path):
-        """In the child, before exec: the sandbox and everything it spawns starts in the run's cgroup."""
-        cls._write(os.path.join(path, "cgroup.procs"), "self")
+            except OSError:
+                swap = False   # swap accounting may be absent on this kernel; RAM is still bounded
+            read_back = {name: self._read(os.path.join(path, name)) for name in limits}
+        except OSError as e:
+            self._remove(path)
+            raise CgroupUnavailable(f"cannot read back a tree limit: {e.strerror}")
+        for name, value in limits.items():
+            if read_back[name] != value:
+                self._remove(path)
+                raise CgroupUnavailable(f"{name} reads back {read_back[name]!r}, expected {value!r}")
+        return RunCgroup(self, path, limits, swap)
 
     @staticmethod
-    def _counter(path, key):
+    def _remove(path):
         try:
-            return int(dict(line.split() for line in CgroupV2._read(path).splitlines())[key])
-        except (KeyError, ValueError):
-            return 0
-
-    @classmethod
-    def limits_hit(cls, path):
-        """Kernel counters of limits crossed inside the run's cgroup."""
-        hits = []
-        if cls._counter(os.path.join(path, "memory.events"), "oom_kill"):
-            hits.append("memory")
-        if cls._counter(os.path.join(path, "pids.events"), "max"):
-            hits.append("processes")
-        return hits
-
-    @classmethod
-    def destroy(cls, path):
-        """Kills whatever is left in the run's cgroup, then removes it. True once it is gone."""
-        if not path:
-            return True
-        procs = os.path.join(path, "cgroup.procs")
-        for pid in cls._read(procs).split():
-            try:
-                os.kill(int(pid), signal.SIGKILL)
-            except (OSError, ValueError):
-                pass
-        deadline = time.monotonic() + 2.0
-        while time.monotonic() < deadline:
-            if not cls._read(procs) and not os.path.exists(path):
-                return True
+            for pid in CgroupV2._read(os.path.join(path, "cgroup.procs")).split():
+                if int(pid) > 1:
+                    os.kill(int(pid), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass
+        for _ in range(50):
             try:
                 os.rmdir(path)
+                return
             except OSError:
                 time.sleep(0.02)
-        return not os.path.exists(path)
 
     def cleanup_stale(self):
         """Run cgroups left by an earlier crash (their processes are long dead)."""
         if self.root:
             for name in os.listdir(self.root):
                 if name.startswith("run-"):
-                    self.destroy(os.path.join(self.root, name))
+                    RunCgroup(self, os.path.join(self.root, name), {}, False).destroy()
 
 
 # ----------------------------------------------------------------------------------------------
 # the sandbox
 # ----------------------------------------------------------------------------------------------
 
-# Runs inside the sandbox: the uploaded files (read-only at /upload) become the writable /work
-# copy, the command runs as a child, then every regular file of /work is streamed out through fd 8.
-WRAPPER = r"""
-set -u
+# Runs inside the sandbox BEFORE anything untrusted: (1) the GATE proves from the kernel's own
+# view (/proc/self/status, /proc/self/limits, /proc/self/cgroup, the namespace ids, the tmpfs
+# size) that every mechanism this runner promised is in force for this process; if any is
+# missing it exits 126 and the untrusted command is never started. (2) Only then the uploaded
+# files (read-only at /upload) become the writable /work copy, the command runs as a child, and
+# every regular file of /work is streamed out through fd 8.
+WRAPPER = r'''
+fail() { echo "AIV0-GATE-FAIL: $1"; exit 126; }
+gate() {
+  st=$(cat /proc/self/status 2>/dev/null) || fail "no /proc/self/status"
+  val() { printf '%s\n' "$st" | sed -n "s/^$1:[[:space:]]*//p" | head -n 1 | tr -d ' \r'; }
+  [ "$(val Seccomp)" = "2" ] || fail "the seccomp filter is not active"
+  [ "$(val NoNewPrivs)" = "1" ] || fail "no_new_privs is not set"
+  [ "$(val CapEff)" = "0000000000000000" ] || fail "capabilities are not all dropped"
+  lim=$(cat /proc/self/limits 2>/dev/null) || fail "no /proc/self/limits"
+  lv() { printf '%s\n' "$lim" | sed -n "s/^$1[[:space:]]*//p" | head -n 1 | awk '{print $1}'; }
+  cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null | head -n 1)
+  for kv in $(printf '%s' "$1" | tr ';' ' '); do
+    case "$kv" in
+      cg=*) [ -n "$cg" ] && [ "$cg" = "${kv#cg=}" ] || fail "not inside the run's cgroup" ;;
+      user_ns=*|pid_ns=*|mnt_ns=*|net_ns=*)
+        kind=${kv%%=*}; host=${kv#*=}
+        mine=$(readlink "/proc/self/ns/${kind%_ns}" 2>/dev/null | sed -n 's/.*\[\(.*\)\]/\1/p')
+        [ -n "$mine" ] && [ "$mine" != "$host" ] || fail "still in the host ${kind%_ns} namespace" ;;
+      as=*) [ "$(lv 'Max address space')" = "${kv#as=}" ] || fail "address-space limit is $(lv 'Max address space')" ;;
+      cpu=*) [ "$(lv 'Max cpu time')" = "${kv#cpu=}" ] || fail "cpu-time limit is $(lv 'Max cpu time')" ;;
+      fsize=*) [ "$(lv 'Max file size')" = "${kv#fsize=}" ] || fail "file-size limit is $(lv 'Max file size')" ;;
+      nofile=*) [ "$(lv 'Max open files')" = "${kv#nofile=}" ] || fail "open-files limit is $(lv 'Max open files')" ;;
+      disk=*) [ "$(df -P -k /work 2>/dev/null | awk 'NR==2 {print $2 * 1024}')" = "${kv#disk=}" ] || fail "workspace is not the bounded tmpfs" ;;
+    esac
+  done
+  echo "AIV0-GATE:ok cg=$cg user_ns=$(readlink /proc/self/ns/user | sed -n 's/.*\[\(.*\)\]/\1/p') pid_ns=$(readlink /proc/self/ns/pid | sed -n 's/.*\[\(.*\)\]/\1/p') mnt_ns=$(readlink /proc/self/ns/mnt | sed -n 's/.*\[\(.*\)\]/\1/p') net_ns=$(readlink /proc/self/ns/net | sed -n 's/.*\[\(.*\)\]/\1/p') as=$(lv 'Max address space') cpu=$(lv 'Max cpu time') fsize=$(lv 'Max file size') nofile=$(lv 'Max open files') disk=$(df -P -k /work 2>/dev/null | awk 'NR==2 {print $2 * 1024}')"
+}
+gate "$2"
 cp -R /upload/. /work/ 2>/dev/null
 cd /work || exit 127
 sh -c "$1"
 rc=$?
 cd /work 2>/dev/null && find . -type f -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z | tar --null -T - -cf - 2>/dev/null >&8
 exit $rc
-"""
+'''
+
+EXIT_PREEXEC = 125   # the child could not set its limits or join the run's cgroup before exec
+EXIT_GATE = 126      # the gate inside the sandbox found an isolation mechanism missing
 
 
-def sandbox_argv(upload_dir, arch, with_seccomp):
+def gate_spec(cg, timeout_s):
+    """What the gate must find true inside the sandbox (ids and numbers only, never secrets)."""
+    host = {kind: os.readlink(f"/proc/self/ns/{kind}").rsplit("[", 1)[1].rstrip("]") for kind in ("user", "pid", "mnt", "net")}
+    spec = [f"user_ns={host['user']}", f"pid_ns={host['pid']}", f"mnt_ns={host['mnt']}", f"net_ns={host['net']}",
+            f"as={PROCESS_MEMORY_BYTES}", f"cpu={int(timeout_s) + 1}", f"fsize={FILE_BYTES}", f"nofile={NOFILE}",
+            f"disk={DISK_BYTES}"]
+    if cg is not None:
+        spec.insert(0, f"cg={cg.rel}")
+    return ";".join(spec)
+
+
+def sandbox_argv(upload_dir, arch):
+    """bubblewrap command line. The seccomp filter is never optional: without it bwrap exits before exec."""
     argv = ["bwrap", "--unshare-all", "--unshare-user", "--disable-userns", "--die-with-parent",
             "--new-session", "--clearenv", "--cap-drop", "ALL",
             "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin", "--setenv", "HOME", "/work",
@@ -303,9 +438,8 @@ def sandbox_argv(upload_dir, arch, with_seccomp):
     argv += ["--size", str(TMP_BYTES), "--tmpfs", "/tmp",
              "--size", str(DISK_BYTES), "--tmpfs", "/work",
              "--ro-bind", upload_dir, "/upload",
-             "--remount-ro", "/dev", "--remount-ro", "/"]
-    if with_seccomp:
-        argv += ["--seccomp", str(FD_SECCOMP)]
+             "--remount-ro", "/dev", "--remount-ro", "/",
+             "--seccomp", str(FD_SECCOMP)]
     return argv + ["--chdir", "/work", "/bin/sh", "-c", WRAPPER, "sh"]
 
 
@@ -441,52 +575,143 @@ def fd_slots():
 
 
 def seccomp_fd(arch):
-    """A memfd holding the seccomp filter, or None."""
+    """A memfd holding the seccomp filter for [arch]."""
     program = seccomp_program(arch)
-    if program is None:
-        return None
     memfd = os.memfd_create("aiv0-seccomp", 0)
     os.write(memfd, program)
     os.lseek(memfd, 0, 0)
     return memfd
 
 
+def parse_gate(data):
+    """The trusted gate's record: the FIRST line of the sandbox output (written before any untrusted
+    code runs). ('ok', fields) | ('fail', reason) | ('missing', '')."""
+    try:
+        first = data.split(b"\n", 1)[0].decode("ascii")
+    except (ValueError, UnicodeDecodeError):
+        return "missing", {}
+    if first.startswith("AIV0-GATE:ok"):
+        fields = {}
+        for item in first[len("AIV0-GATE:ok"):].split():
+            key, _, value = item.partition("=")
+            if key and value:
+                fields[key] = value
+        return "ok", fields
+    if first.startswith("AIV0-GATE-FAIL:"):
+        return "fail", {"reason": first[len("AIV0-GATE-FAIL:"):].strip()[:200]}
+    return "missing", {}
+
+
+def enforcement_evidence(cg, gate_status, gate, timeout_s, exercised, captured, wall_s, leftover=None):
+    """Per-run proof of every limit: requested / configured / verified / unavailable.
+    'verified' means trusted code read the value back from the kernel for THIS run (the server's
+    read-back of the cgroup files and the gate's /proc view inside the sandbox)."""
+    def item(mechanism, requested, configured, verified):
+        if configured is None:
+            state = "unavailable"
+        elif verified is None or str(verified) != str(configured):
+            state = "configured"
+        else:
+            state = "verified"
+        return {"mechanism": mechanism, "requested": requested, "configured": configured,
+                "verified": verified, "state": state}
+
+    ok = gate_status == "ok"
+    fields = gate if ok else {}
+    with_cg = cg is not None
+    return {
+        "tree_memory": item("cgroup-v2:memory.max" if with_cg else "none", TREE_MEMORY_BYTES,
+                            int(cg.limits["memory.max"]) if with_cg else None,
+                            int(cg.limits["memory.max"]) if with_cg and "cg" in fields else None),
+        "processes": item("cgroup-v2:pids.max" if with_cg else "none", MAX_PROCESSES,
+                          int(cg.limits["pids.max"]) if with_cg else None,
+                          int(cg.limits["pids.max"]) if with_cg and "cg" in fields else None),
+        "cpu": item("cgroup-v2:cpu.max (tree quota; rlimit_cpu is only a per-process ceiling)",
+                    f"{CPU_QUOTA_PCT * 1000}/100000", cg.limits["cpu.max"] if with_cg else None,
+                    cg.limits["cpu.max"] if with_cg and "cg" in fields else None),
+        "cpu_time_per_process": item("rlimit_cpu", f"{int(timeout_s) + 1}s", f"{int(timeout_s) + 1}s",
+                                     fields.get("cpu", "") + "s" if ok else None),
+        "process_memory": item("rlimit_as", PROCESS_MEMORY_BYTES, PROCESS_MEMORY_BYTES,
+                               int(fields["as"]) if "as" in fields and fields["as"].isdigit() else None),
+        "file_size": item("rlimit_fsize", FILE_BYTES, FILE_BYTES,
+                          int(fields["fsize"]) if "fsize" in fields and fields["fsize"].isdigit() else None),
+        "open_files": item("rlimit_nofile", NOFILE, NOFILE,
+                           int(fields["nofile"]) if "nofile" in fields and fields["nofile"].isdigit() else None),
+        "disk": item("tmpfs-size", DISK_BYTES, DISK_BYTES,
+                     int(fields["disk"]) if "disk" in fields and fields["disk"].isdigit() else None),
+        "seccomp": {"mechanism": "bwrap:seccomp-classic-bpf", "state": "verified" if ok else "unavailable"},
+        "network": {"mechanism": "netns", "state": "verified" if "net_ns" in fields else "unavailable"},
+        "host_proc": {"mechanism": "pidns+private-procfs", "state": "verified" if "pid_ns" in fields else "unavailable"},
+        "filesystem": {"mechanism": "bwrap:ro-system+tmpfs-work", "state": "verified" if "mnt_ns" in fields else "unavailable"},
+        "privilege_escalation": {"mechanism": "caps-dropped+no_new_privs+seccomp",
+                                 "state": "verified" if ok else "unavailable"},
+        # Verified when nothing of the run's cgroup outlived the command (the PID namespace is torn
+        # down with its init); the self test exercises the same mechanism with a detached child.
+        "process_tree": {"mechanism": "pidns-teardown", "leftoverProcesses": leftover,
+                         "state": "verified" if "pid_ns" in fields and leftover in (0, None) else "unavailable"},
+        "wall_clock": {"mechanism": "timer+kill-pidns-init", "requestedMs": int(timeout_s * 1000),
+                       "configuredMs": int(timeout_s * 1000), "verifiedMs": int(timeout_s * 1000) if exercised else None,
+                       "wallMs": int(wall_s * 1000), "state": "verified" if exercised else "configured"},
+        "output_capture": {"mechanism": "bounded-pipe", "requestedBytes": CAPTURE_BYTES, "configuredBytes": CAPTURE_BYTES,
+                           "verifiedBytes": captured, "state": "verified" if captured <= CAPTURE_BYTES else "unavailable"},
+    }
+
+
 def run_command(command, upload_dir, timeout_s, cgroup, cancelled, on_start=lambda proc: None):
-    """One sandboxed command. Returns a dict: text, reason, limit, limitHits, exitCode, workspace.
-    reason: EXITED, TIMED_OUT, CANCELLED, RESOURCE_LIMIT, SANDBOX_FAILED."""
+    """One sandboxed command. Returns a dict: text, reason, limit, limitHits, exitCode, workspace, evidence.
+    reason: EXITED, TIMED_OUT, CANCELLED, RESOURCE_LIMIT, SANDBOX_FAILED. Nothing untrusted starts
+    unless every tree limit was created and read back, the child joined the run's cgroup, and the
+    gate inside the sandbox confirmed every mechanism for this very process."""
     timeout_s = TIMEOUT_S if timeout_s is None else min(timeout_s, TIMEOUT_S)
-    arch = platform.machine()
+    run_id = os.path.basename(upload_dir).replace("aiv0-run-", "")
+    arch = host_arch()
+
+    def refused(detail, limit):
+        return {"text": f"sandbox refused to start: {detail}", "reason": "SANDBOX_FAILED", "limit": limit,
+                "limitHits": [], "exitCode": None, "workspace": b"", "counters": None, "leftoverProcesses": None,
+                "evidence": enforcement_evidence(None, "missing", {}, timeout_s, False, 0, 0.0)}
+
+    if arch is None:
+        return refused(f"unsupported architecture {platform.machine()}", "unsupported-architecture")
+    cg = None
+    if cgroup.available:   # a promised limit that cannot be set blocks the run; nothing degrades to "none"
+        try:
+            cg = cgroup.prepare(run_id)
+        except CgroupUnavailable as e:
+            return refused(f"cgroup: {e}", "cgroup-setup")
     slots = fd_slots()
     seccomp = seccomp_fd(arch)
     out_r, out_w = os.pipe()
     res_r, res_w = os.pipe()        # the wrapper writes its workspace tar to the write end
+    spec = gate_spec(cg, timeout_s)
     with slots.lock:                # the two fixed fd numbers are occupied by one run at a time (fork included)
         results_fd = slots.put(res_w, FD_RESULTS)
-        seccomp_number = slots.put(seccomp, FD_SECCOMP) if seccomp is not None else None
-        pass_fds = [results_fd] + ([seccomp_number] if seccomp_number is not None else [])
-        cg = cgroup.create(os.path.basename(upload_dir).replace("aiv0-run-", "")) if cgroup.available else None
+        seccomp_number = slots.put(seccomp, FD_SECCOMP)
+        pass_fds = [results_fd, seccomp_number]
 
         def child():
-            limits(int(timeout_s) + 1)()
-            if cg:
-                CgroupV2.attach_self(cg)
+            try:
+                limits(int(timeout_s) + 1)()
+                if cg is not None:
+                    cg.attach_self_and_verify()
+            except BaseException:   # in the forked child: report by exit code, never run anything untrusted
+                os._exit(EXIT_PREEXEC)
 
         started, reason, limit, hits = time.monotonic(), "EXITED", None, []
+        proc = None
         try:
-            proc = subprocess.Popen(sandbox_argv(upload_dir, arch, seccomp is not None) + [command],
+            proc = subprocess.Popen(sandbox_argv(upload_dir, arch) + [command, spec],
                                     stdin=subprocess.DEVNULL, stdout=out_w, stderr=subprocess.STDOUT,
                                     pass_fds=pass_fds, preexec_fn=child, start_new_session=True)
-        except OSError as e:
+        except (OSError, subprocess.SubprocessError) as e:
+            if cg is not None:
+                cg.destroy()
             for fd in (out_r, out_w, res_r):
                 os.close(fd)
-            if cg:
-                cgroup.destroy(cg)
-            return {"text": f"sandbox failed to start: {e}", "reason": "SANDBOX_FAILED", "limit": None,
-                    "limitHits": [], "exitCode": None, "workspace": b""}
+            return refused(f"bubblewrap could not start: {e}", "sandbox-start")
         finally:
             slots.release(FD_RESULTS)
-            if seccomp_number is not None:
-                slots.release(FD_SECCOMP)
+            slots.release(FD_SECCOMP)
     os.close(out_w)   # res_w and seccomp were consumed by slots.put()
     captured, workspace = {}, {}
     readers = [threading.Thread(target=lambda: captured.update(v=read_bounded(out_r, CAPTURE_BYTES)), daemon=True),
@@ -494,44 +719,69 @@ def run_command(command, upload_dir, timeout_s, cgroup, cancelled, on_start=lamb
     for t in readers:
         t.start()
     on_start(proc)
+    exercised = False
     while proc.poll() is None:
         if cancelled.is_set():
             reason = "CANCELLED"
         elif time.monotonic() - started >= timeout_s:
             reason = "TIMED_OUT"
         if reason != "EXITED":
+            exercised = True
             try:
                 os.killpg(proc.pid, signal.SIGKILL)  # bwrap is the PID namespace init: the kernel kills the rest
             except ProcessLookupError:
                 pass
+            if cg is not None:
+                for pid in cg.procs():               # anything that left the PID namespace's reach
+                    try:
+                        if int(pid) > 1:
+                            os.kill(int(pid), signal.SIGKILL)
+                    except (OSError, ValueError):
+                        pass
             proc.wait()
             break
         time.sleep(0.02)
-    if reason == "EXITED":
-        if cancelled.is_set():
-            reason = "CANCELLED"
-        else:  # limits the kernel enforced (signals) or refused (cgroup counters)
-            limit = {128 + signal.SIGXCPU: "cpu", 128 + signal.SIGXFSZ: "file-size"}.get(proc.returncode)
-            hits = cgroup.limits_hit(cg) if cg else []
-            limit = limit or (hits[0] if hits else None)
-            if limit:
-                reason = "RESOURCE_LIMIT"
+    counters = cg.counters() if cg is not None else None
+    leftover = len(cg.procs()) if cg is not None else None   # anything still alive in the run's cgroup
     for t in readers:
         t.join(10)
     for fd in (out_r, res_r):
         os.close(fd)
-    if cg and not cgroup.destroy(cg):
+    if cg is not None and not cg.destroy():
         reason, limit = "SANDBOX_FAILED", "cgroup-cleanup"
+        exercised = False
     data = captured.get("v", b"")
-    text = data[:OUTPUT_CHARS].decode("utf-8", "replace")
-    if len(data) > OUTPUT_CHARS:
+    gate_status, gate = parse_gate(data)
+    body = data.split(b"\n", 1)[1] if gate_status != "missing" else data
+    if reason == "EXITED":
+        if cancelled.is_set():
+            reason = "CANCELLED"
+        elif proc.returncode == EXIT_PREEXEC:
+            reason, limit = "SANDBOX_FAILED", "limits-or-cgroup-attach"
+        elif proc.returncode == EXIT_GATE or gate_status != "ok":
+            reason, limit = "SANDBOX_FAILED", "sandbox-gate:" + (gate.get("reason", gate_status) if gate_status == "fail" else gate_status)
+        else:
+            limit = {128 + signal.SIGXCPU: "cpu-time", 128 + signal.SIGXFSZ: "file-size"}.get(proc.returncode)
+            hits = cg.limits_hit() if cg is not None else []
+            limit = limit or (hits[0] if hits else None)
+            if limit:
+                reason = "RESOURCE_LIMIT"
+    text = body[:OUTPUT_CHARS].decode("utf-8", "replace")
+    if len(body) > OUTPUT_CHARS:
         text += "\n[output truncated]"
+    wall_s = time.monotonic() - started
     status = {"EXITED": f"exit code {proc.returncode}", "TIMED_OUT": f"timed out after {timeout_s:g}s",
               "CANCELLED": "cancelled", "RESOURCE_LIMIT": f"resource limit: {limit}",
               "SANDBOX_FAILED": "sandbox failed"}[reason]
-    text = f"{text.rstrip()}\n[{status}, {time.monotonic() - started:.2f}s]".lstrip()
+    text = f"{text.rstrip()}\n[{status}, {wall_s:.2f}s]".lstrip()
+    if reason == "SANDBOX_FAILED" and gate_status == "fail":
+        text = f"{gate['reason']}\n{text}"
     return {"text": text, "reason": reason, "limit": limit, "limitHits": hits,
-            "exitCode": proc.returncode if reason == "EXITED" else None, "workspace": workspace.get("v", b"")}
+            "exitCode": proc.returncode if reason == "EXITED" else None, "workspace": workspace.get("v", b""),
+            "evidence": enforcement_evidence(cg, gate_status, gate, timeout_s, exercised, len(body), wall_s, leftover),
+            "counters": counters, "leftoverProcesses": leftover}
+
+
 
 # ----------------------------------------------------------------------------------------------
 # sessions and runs
@@ -642,37 +892,115 @@ def run_in_sandbox(command, upload_dir, timeout_s, cgroup):
     return run_command(command, upload_dir, timeout_s, cgroup, threading.Event())
 
 
-def check_sandbox(cgroup, arch=None):
-    """Start-up self test: the list of mechanisms that do NOT work here (empty = all work)."""
-    arch = arch or platform.machine()
-    if shutil.which("bwrap") is None:
-        return ["bubblewrap is not installed (sudo apt install bubblewrap)"]
-    problems = []
-    with tempfile.TemporaryDirectory() as d:
-        probe = run_in_sandbox("true", d, 20, cgroup)
-    if probe["reason"] != "EXITED" or probe["exitCode"] != 0:
-        return [f"bubblewrap cannot create a sandbox here: {probe['text'].strip()[:300]}"]
-    checks = {
-        "host_proc": "test \"$(ls -d /proc/[0-9]* 2>/dev/null | wc -l)\" -le 4",
-        "network": "test \"$(awk -F: 'NR>2 {print $1}' /proc/net/dev | tr -d ' ' | grep -v '^lo$' | wc -l)\" -eq 0",
-        "filesystem": "! touch /usr/.aiv0 2>/dev/null && ! touch /.aiv0 2>/dev/null && ! cat /upload/../* 2>/dev/null",
-        "privilege_escalation": "! unshare -Ur true 2>/dev/null && ! mkdir -p /tmp/m 2>/dev/null || ! mount -t tmpfs none /tmp/m 2>/dev/null",
-        "disk": f"head -c {DISK_BYTES + 1} /dev/zero > /work/big 2>/dev/null; test \"$(stat -c %s /work/big 2>/dev/null || echo 0)\" -le {DISK_BYTES}",
-        "output_capture": "echo ok > /work/probe.txt",
-        "open_files": "python3 -c 'import os,sys\nfds=[]\ntry:\n    while True: fds.append(os.open(\"/dev/null\", os.O_RDONLY))\nexcept OSError: pass\nsys.exit(0 if len(fds) < 300 else 1)' 2>/dev/null || true",
+def _passed(out):
+    return out["reason"] == "EXITED" and out["exitCode"] == 0
+
+
+# Each check runs its own sandboxed command and has its own verdict; a passing check never stands
+# in for another. A runner that cannot run python3 proves the memory/file limits through the
+# gate's read-back of /proc/self/limits only (the limit is configured, its behaviour unexercised).
+SECCOMP_PROBE = r"""
+import ctypes, sys
+libc = ctypes.CDLL(None, use_errno=True)
+denied, strict = %r, %r
+bad = []
+for name, number in denied.items():
+    ctypes.set_errno(0)
+    result = libc.syscall(*([ctypes.c_long(number)] + [ctypes.c_long(0)] * 6))
+    errno = ctypes.get_errno()
+    if result != -1 or errno not in (1, 38):
+        bad.append((name, result, errno))
+    elif name in strict and errno != 1:
+        bad.append((name, "not-filtered", errno))
+sys.exit(1 if bad else 0)
+"""
+
+STRICT_EPERM = ("unshare", "setns", "mount", "umount2", "pivot_root", "chroot", "open_by_handle_at",
+                "name_to_handle_at", "ptrace", "process_vm_readv", "process_vm_writev", "userfaultfd")
+
+
+def self_test_specs(cgroup, arch, python=True):
+    """name -> (command, timeout seconds, judge(output) -> None or failure detail)."""
+    has_cg = cgroup.available
+    specs = {
+        "sandbox": ("true", 20, lambda o: None if _passed(o) else f"{o['reason']} {o['text'].strip()[:200]}"),
+        "seccomp": ("true", 20, lambda o: None if _passed(o) and o["evidence"]["seccomp"]["state"] == "verified"
+                    else f"{o['reason']} {o['text'].strip()[:200]}"),
+        "user_namespace": ("command -v unshare >/dev/null && ! unshare -Ur true 2>/dev/null", 20,
+                           lambda o: None if _passed(o) else "unshare(CLONE_NEWUSER) is not refused"),
+        "mount_namespace": ("command -v unshare >/dev/null && ! unshare -m true 2>/dev/null", 20,
+                            lambda o: None if _passed(o) else "unshare(CLONE_NEWNS) is not refused"),
+        "mount_capability": ("mkdir -p /tmp/m && ! mount -t tmpfs none /tmp/m 2>/dev/null", 20,
+                             lambda o: None if _passed(o) else "mount(2) is not refused"),
+        "privilege_escalation": ("[ \"$(id -u)\" != 0 ] && ! chroot / true 2>/dev/null", 20,
+                                 lambda o: None if _passed(o) else "the sandbox runs as root or can chroot"),
+        "host_proc": ("n=$(ls -d /proc/[0-9]* 2>/dev/null | wc -l); [ \"$n\" -gt 0 ] && [ \"$n\" -le 4 ]", 20,
+                      lambda o: None if _passed(o) else "host processes are visible in /proc"),
+        "network": ("test \"$(awk -F: 'NR>2 {print $1}' /proc/net/dev | tr -d ' ' | grep -v '^lo$' | wc -l)\" -eq 0", 20,
+                    lambda o: None if _passed(o) else "a network interface is reachable"),
+        "filesystem": ("! touch /usr/.aiv0 2>/dev/null && ! touch /.aiv0 2>/dev/null && ! cat /upload/../* 2>/dev/null", 20,
+                       lambda o: None if _passed(o) else "the system is writable or /upload is escapable"),
+        "disk": (f"test \"$(df -P -k /work | awk 'NR==2 {{print $2}}')\" -eq {DISK_BYTES // 1024}", 20,
+                 lambda o: None if _passed(o) else "the workspace is not the bounded tmpfs"),
+        "wall_clock": ("sleep 30", 1, lambda o: None if o["reason"] == "TIMED_OUT" and o["evidence"]["wall_clock"]["wallMs"] < 4000
+                       else f"timeout not enforced: {o['reason']}"),
+        "output_capture": (f"head -c {CAPTURE_BYTES * 3} /dev/zero | tr '\\0' x", 20,
+                           lambda o: None if _passed(o) and o["evidence"]["output_capture"]["state"] == "verified"
+                           and len(o["text"]) <= OUTPUT_CHARS + 64 else "output capture is not bounded"),
+        "process_tree": ("setsid sleep 60 & sleep 0.3", 20,
+                         lambda o: None if _passed(o) and o["leftoverProcesses"] in (0, None) else "processes outlived the command"),
     }
-    if shutil.which("python3"):
-        checks["process_memory"] = ("python3 -c 'import sys\ntry:\n    x = bytearray(%d); sys.exit(1)\n"
-                                    "except MemoryError: sys.exit(0)' 2>/dev/null" % (PROCESS_MEMORY_BYTES + 64 * MB))
-        if cgroup.available:
-            checks["processes"] = ("python3 -c 'import os,sys,time\nfor i in range(%d):\n    try: pid = os.fork()\n"
-                                   "    except OSError: sys.exit(0)\n    if pid == 0: time.sleep(5); os._exit(0)\n"
-                                   "sys.exit(1)' 2>/dev/null" % (MAX_PROCESSES + 8))
-    for name, script in checks.items():
+    if python:
+        specs["open_files"] = ("python3 -c 'import os,sys\nn=0\ntry:\n    while True: os.open(\"/dev/null\", os.O_RDONLY); n=n+1\n"
+                               "except OSError: pass\nsys.exit(0 if n <= %d else 1)' 2>/dev/null" % (NOFILE + 8), 20,
+                               lambda o: None if _passed(o) else "more than RLIMIT_NOFILE descriptors open")
+        specs["process_memory"] = ("python3 -c 'import sys\ntry:\n    x = bytearray(%d); sys.exit(1)\n"
+                                   "except MemoryError: sys.exit(0)' 2>/dev/null" % (PROCESS_MEMORY_BYTES + 64 * MB), 20,
+                                   lambda o: None if _passed(o) else "RLIMIT_AS does not stop an over-large allocation")
+        specs["seccomp_denylist"] = ("python3 -c \"%s\" 2>/dev/null" % SECCOMP_PROBE % (DENIED_SYSCALLS[arch], STRICT_EPERM), 20,
+                                     lambda o: None if _passed(o) else "a denied syscall is not refused by the filter")
+        if has_cg:
+            specs["processes"] = ("python3 -c 'import os,sys,time\nfor i in range(%d):\n    try: pid = os.fork()\n"
+                                  "    except OSError: sys.exit(0)\n    if pid == 0: time.sleep(5); os._exit(0)\n"
+                                  "sys.exit(1)' 2>/dev/null" % (MAX_PROCESSES + 8), 20,
+                                  lambda o: None if _passed(o) else "pids.max does not stop a fork flood")
+            specs["tree_memory"] = ("python3 -c 'import os,sys,time\nkids=[]\nfor i in range(3):\n    pid=os.fork()\n"
+                                    "    if pid==0:\n        time.sleep(0.05*i)\n        x=bytearray(%d)\n        time.sleep(3)\n        os._exit(0)\n"
+                                    "    kids.append(pid)\nfor k in kids: os.waitpid(k,0)\nsys.exit(0)' 2>/dev/null" % int(TREE_MEMORY_BYTES * 0.45), 20,
+                                    lambda o: None if o["reason"] == "RESOURCE_LIMIT" and o["limit"] == "memory"
+                                    else f"memory.max not enforced: {o['reason']} {o['limit']}")
+            specs["cpu"] = ("for i in 1 2 3 4; do (while :; do :; done) & done; sleep 2; kill $! 2>/dev/null; exit 0", 20,
+                            lambda o: None if _cpu_within_quota(o) else "cpu.max is not enforced on the process tree")
+    return specs
+
+
+def _cpu_within_quota(out):
+    """The tree's CPU time over the run must stay within cpu.max (plus a scheduling margin)."""
+    if out["reason"] != "EXITED" or not out["counters"]:
+        return False
+    wall = out["evidence"]["wall_clock"]["wallMs"] / 1000
+    quota_s = CPU_QUOTA_PCT / 100 * wall
+    used_s = out["counters"]["cpuUsageUsec"] / 1e6
+    return used_s <= quota_s * 1.25 + 0.5 and used_s >= min(1.0, quota_s * 0.5)
+
+
+def check_sandbox(cgroup, arch=None):
+    """Start-up self test: {check: why it failed} for every check that did NOT pass (empty = all pass).
+    Every check is independent; one success never hides another's failure."""
+    arch = arch or host_arch()
+    if arch is None:
+        return {"architecture": f"unsupported architecture {platform.machine()}"}
+    if shutil.which("bwrap") is None:
+        return {"bubblewrap": "bubblewrap is not installed (sudo apt install bubblewrap)"}
+    problems = {}
+    for name, (script, timeout_s, judge) in self_test_specs(cgroup, arch, shutil.which("python3") is not None).items():
         with tempfile.TemporaryDirectory() as d:
-            out = run_in_sandbox(script, d, 20, cgroup)
-        if out["reason"] != "EXITED" or out["exitCode"] != 0:
-            problems.append(f"{name}: {out['reason']} {out['text'].strip()[:200]}")
+            out = run_command(script, d, timeout_s, cgroup, threading.Event())
+        if name == "sandbox" and not _passed(out):
+            return {"sandbox": f"bubblewrap cannot create a sandbox here: {out['text'].strip()[:300]}"}
+        detail = judge(out)
+        if detail:
+            problems[name] = f"{detail}: {out['reason']} {out['text'].strip()[:200]}".strip(": ")
     return problems
 
 
@@ -684,26 +1012,31 @@ def detect_toolchains(cgroup):
                             ("kotlinc", "kotlinc -version")):
             out = run_in_sandbox(probe + " 2>&1", d, 20, cgroup)
             if out["reason"] == "EXITED" and out["exitCode"] == 0:
-                words = out["text"].splitlines()[0].replace('"', "").split()
+                words = out["text"].splitlines()[0].replace("\"", "").split()
                 found[name] = next((w for w in words if w[:1].isdigit()), "unknown")
     return found
 
 
 def enforcement_map(cgroup, arch):
-    seccomp_ok = seccomp_program(arch) is not None
+    """The mechanism enforcing each key ("none" when this runner cannot enforce it). cpu.max (a quota
+    on the whole tree) and RLIMIT_CPU (a per-process time ceiling) are different mechanisms and
+    are never reported as one."""
+    def cg(controller, mechanism):
+        return f"cgroup-v2:{mechanism}" if controller in cgroup.controllers else "none"
+    seccomp_ok = arch in SUPPORTED_ARCHES
     return {
         "network": "netns",
         "filesystem": "bwrap:ro-system+tmpfs-work",
         "host_proc": "pidns+private-procfs",
-        "privilege_escalation": "caps-dropped+no_new_privs+seccomp" if seccomp_ok else "caps-dropped+no_new_privs",
+        "privilege_escalation": "caps-dropped+no_new_privs+seccomp" if seccomp_ok else "none",
         "wall_clock": "timer+kill-pidns-init",
         "process_tree": "pidns-teardown",
         "file_size": "rlimit_fsize",
         "open_files": "rlimit_nofile",
         "process_memory": "rlimit_as",
-        "tree_memory": "cgroup-v2:memory.max" if cgroup.available else "none",
-        "processes": "cgroup-v2:pids.max" if cgroup.available else "none",
-        "cpu": "cgroup-v2:cpu.max+rlimit_cpu" if cgroup.available else "rlimit_cpu",
+        "tree_memory": cg("memory", "memory.max"),
+        "processes": cg("pids", "pids.max"),
+        "cpu": cg("cpu", "cpu.max"),
         "disk": "tmpfs-size",
         "output_capture": "bounded-pipe",
     }
@@ -717,7 +1050,7 @@ def policy_document(enforcement, arch):
                        "file": FILE_BYTES, "tmp": TMP_BYTES, "nofile": NOFILE, "capture": CAPTURE_BYTES,
                        "inFiles": [MAX_IN_FILES, MAX_IN_FILE, MAX_IN_TOTAL],
                        "outFiles": [MAX_OUT_FILES, MAX_OUT_FILE, MAX_OUT_TOTAL]},
-            "argv": sandbox_argv("$UPLOAD", arch, True), "wrapper": WRAPPER}
+            "argv": sandbox_argv("$UPLOAD", arch), "wrapper": WRAPPER}
 
 
 def canonical_json(value):
@@ -744,12 +1077,18 @@ def load_runner_id(path):
     return value
 
 
-def make_server(host, port, token, audit_path=None, runner_id=None, cgroup_override=None):
+def make_server(host, port, token, audit_path=None, runner_id=None, cgroup_override=None,
+                tls_cert=None, tls_key=None):
+    """The runner server. Raises SystemExit on an architecture this runner has no seccomp table for:
+    there is no weaker filter to fall back to. With tls_cert/tls_key the listener speaks TLS 1.2+."""
     fd_slots()   # reserve the fixed fd numbers while still single-threaded
     sessions, runs = Sessions(), Runs()
     audit_lock = threading.Lock()
     runner_id = runner_id or secrets.token_hex(16)
-    arch = platform.machine()
+    arch = host_arch()
+    if arch is None:
+        raise SystemExit(f"Refusing to start: unsupported architecture {platform.machine()!r} "
+                         "(seccomp tables exist for x86_64 and aarch64 only)")
     cgroup = CgroupV2(cgroup_override)
     cgroup.cleanup_stale()
     enforcement = enforcement_map(cgroup, arch)
@@ -765,7 +1104,8 @@ def make_server(host, port, token, audit_path=None, runner_id=None, cgroup_overr
                 "cgroupDetail": cgroup.detail, "maxTimeoutMs": TIMEOUT_S * 1000,
                 "processMemoryBytes": PROCESS_MEMORY_BYTES, "memoryBytes": TREE_MEMORY_BYTES,
                 "maxProcesses": MAX_PROCESSES, "maxDiskBytes": DISK_BYTES, "maxFileBytes": FILE_BYTES,
-                "cpuQuotaPct": CPU_QUOTA_PCT,
+                "cpuQuotaPct": CPU_QUOTA_PCT, "arch": arch,
+                "evidenceKeys": sorted(ENFORCEMENT_KEYS),
                 "toolchains": toolchains,
                 "capabilities": {"runStatus": True, "perRunWorkspace": True, "probe": True}}
 
@@ -909,7 +1249,8 @@ def make_server(host, port, token, audit_path=None, runner_id=None, cgroup_overr
                                   run.cancel, on_start)
             except Exception as e:  # a fault in the runner is reported, never hidden behind a dropped connection
                 out = {"text": f"sandbox failed: {type(e).__name__}", "reason": "SANDBOX_FAILED", "limit": None,
-                       "limitHits": [], "exitCode": None, "workspace": b""}
+                       "limitHits": [], "exitCode": None, "workspace": b"", "evidence": None, "counters": None,
+                       "leftoverProcesses": None}
             shutil.rmtree(upload_dir, ignore_errors=True)
             outputs, skipped, deleted = [], [], []
             if out["reason"] == "EXITED":  # partial files of a killed command are not returned
@@ -919,15 +1260,26 @@ def make_server(host, port, token, audit_path=None, runner_id=None, cgroup_overr
             run.finished = time.time()
             run.result = {"runId": run_id, "state": run.state, "reason": out["reason"], "limit": out["limit"],
                           "limitHits": out["limitHits"], "exitCode": out["exitCode"], "outputs": outputs,
-                          "skippedOutputs": skipped, "deleted": deleted, "text": out["text"]}
+                          "skippedOutputs": skipped, "deleted": deleted, "text": out["text"],
+                          "evidence": out.get("evidence"), "counters": out.get("counters"),
+                          "leftoverProcesses": out.get("leftoverProcesses")}
             session["runs"].discard(run)
             audit({"time": time.time(), "runId": run_id, "session": hashlib.sha256(sid.encode()).hexdigest()[:12],
                    "commandSha256": run.command_sha, "files": run.file_count, "outputs": len(outputs),
                    "reason": out["reason"], "limit": out["limit"], "exit": out["exitCode"], "state": run.state,
-                   "durationMs": int((time.monotonic() - started) * 1000)})
+                   "durationMs": int((time.monotonic() - started) * 1000),
+                   "cpuUsec": (out.get("counters") or {}).get("cpuUsageUsec"),
+                   "leftoverProcesses": out.get("leftoverProcesses"),
+                   "limitsVerified": sorted(k for k, v in (out.get("evidence") or {}).items()
+                                            if isinstance(v, dict) and v.get("state") == "verified")})
             ok({"content": [{"type": "text", "text": out["text"]}], "isError": False, "structuredContent": run.result})
 
     server = ThreadingHTTPServer((host, port), Handler)
+    if tls_cert:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(tls_cert, tls_key)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
     server.sessions, server.runs, server.describe = sessions, runs, describe
     server.cgroup_detail, server.enforcement = cgroup.detail, enforcement
     return server
@@ -937,15 +1289,22 @@ def main():
     token = os.environ.get("AIV0_RUNNER_TOKEN", "")
     if len(token) < 24:
         sys.exit("Set AIV0_RUNNER_TOKEN to a random value of at least 24 characters.")
+    if host_arch() is None:
+        sys.exit(f"Refusing to start: unsupported architecture {platform.machine()!r}")
     override = os.environ.get("AIV0_CGROUP_ROOT")
-    problems = check_sandbox(CgroupV2(override))
+    cgroup = CgroupV2(override)
+    if not cgroup.available:
+        sys.exit(f"Refusing to start: no delegated cgroup v2 with the memory, pids and cpu controllers "
+                 f"({cgroup.detail}); see README.md for the delegation steps")
+    problems = check_sandbox(cgroup)
     if problems:
-        sys.exit("Refusing to start: " + "; ".join(problems))
+        sys.exit("Refusing to start: " + "; ".join(f"{k} ({v})" for k, v in problems.items()))
     port = int(os.environ.get("AIV0_RUNNER_PORT", "8765"))
     runner_id = load_runner_id(os.environ.get("AIV0_RUNNER_ID_FILE", os.path.expanduser("~/.aiv0-runner-id")))
     server = make_server("127.0.0.1", port, token, os.environ.get("AIV0_RUNNER_AUDIT", "runner-audit.jsonl"),
-                         runner_id, override)
-    print(f"Sandbox runner on http://127.0.0.1:{port}/mcp — cgroup v2: {server.cgroup_detail}", flush=True)
+                         runner_id, override, os.environ.get("AIV0_RUNNER_TLS_CERT"), os.environ.get("AIV0_RUNNER_TLS_KEY"))
+    scheme = "https" if os.environ.get("AIV0_RUNNER_TLS_CERT") else "http"
+    print(f"Sandbox runner on {scheme}://127.0.0.1:{port}/mcp — cgroup v2: {server.cgroup_detail}", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         server.serve_forever()
