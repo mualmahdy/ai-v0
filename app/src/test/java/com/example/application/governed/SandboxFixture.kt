@@ -91,7 +91,7 @@ class FakeRunnerWire(var isRunner: Boolean = true) : McpTransport {
             "privilege_escalation" -> "caps-dropped+no_new_privs+seccomp"; "wall_clock" -> "timer+kill-pidns-init"
             "process_tree" -> "pidns-teardown"; "file_size" -> "rlimit_fsize"; "open_files" -> "rlimit_nofile"
             "process_memory" -> "rlimit_as"; "tree_memory" -> "cgroup-v2:memory.max"; "processes" -> "cgroup-v2:pids.max"
-            "cpu" -> "cgroup-v2:cpu.max+rlimit_cpu"; "disk" -> "tmpfs-size"; else -> "bounded-pipe"
+            "cpu" -> "cgroup-v2:cpu.max"; "disk" -> "tmpfs-size"; else -> "bounded-pipe"
         }
     }
 
@@ -277,7 +277,9 @@ class SandboxFixture(
     val wire: FakeRunnerWire = FakeRunnerWire(),
     val storage: SandboxFakeStorage = SandboxFakeStorage(),
     consent: ConsentGrantPort? = null,
-    private val transport: McpTransport = wire
+    private val transport: McpTransport = wire,
+    /** How to reach a runner; the default is the in-memory wire, the live test passes real OkHttp/TLS connections. */
+    connect: ((McpServerDescriptor, String?) -> RunnerConnection)? = null
 ) {
     var now = 1_000L
     var server = McpServerDescriptor(id = "mcp_1", name = "pc", endpointUri = "https://runner.test/mcp")
@@ -288,7 +290,7 @@ class SandboxFixture(
     }
     val approvalEvents = CopyOnWriteArrayList<HumanApprovalRequest>()
     val gate = HumanApprovalGate(InMemoryHumanApprovalStore(), { now }, audit)
-    private val connection: (McpServerDescriptor, String?) -> RunnerConnection = { s, pin ->
+    private val connection: (McpServerDescriptor, String?) -> RunnerConnection = connect ?: { s, pin ->
         wire.lastPin = pin
         RunnerConnection(McpSession(s.endpointUri, transport)) { pin ?: "pin-from-handshake" }
     }
