@@ -76,12 +76,13 @@ class SandboxRunnerLiveTest {
         val passing = f.approveAndRun("run_tests", tests, "e4")
         assertTrue(passing.text(), passing is Outcome.Success && passing.text().contains("OK"))
 
-        val terminal = SandboxTerminalService(f.toolchain, f.gate, { "ws" to 1L }, { "user" }, f.runner::closeSession)
+        val terminal = SandboxTerminalService(f.toolchain, f.gate, { "ws" to 1L }, { "user" }, f.runner, f.runner::closeSession)
         suspend fun typed(command: String) =
             terminal.confirm((terminal.prepare(command, emptyList()) as SandboxTerminalService.Step.NeedsApproval).pending)
+        // Every command is its own sandbox: a file made by one command does not exist for the next.
         typed("echo kept > note.txt")
-        val read = typed("cat note.txt")
-        assertTrue(read, read.startsWith("kept"))
+        val read = typed("test -f note.txt && echo LEAKED || echo gone")
+        assertTrue(read, read.contains("gone") && !read.contains("LEAKED"))
         val made = typed("echo from-terminal > made.txt")
         val madeId = Regex(":apply (run_[0-9a-f-]+)").find(made)!!.groupValues[1]
         typed(":apply $madeId")

@@ -58,15 +58,17 @@ class InMemoryHumanApprovalStore : HumanApprovalStorePort {
         resolution: ApprovalResolution,
         resolvedBy: String
     ): HumanApprovalRequest? {
-        val current = requests[approvalId] ?: return null
-        if (current.resolution != ApprovalResolution.PENDING) return current
-        val updated = current.copy(
-            resolution = resolution,
-            resolvedBy = resolvedBy,
-            resolvedAtEpochMs = System.currentTimeMillis()
-        )
-        requests[approvalId] = updated
-        return updated
+        // Compare-and-set on the PENDING state: two concurrent decisions never both apply.
+        while (true) {
+            val current = requests[approvalId] ?: return null
+            if (current.resolution != ApprovalResolution.PENDING) return current
+            val updated = current.copy(
+                resolution = resolution,
+                resolvedBy = resolvedBy,
+                resolvedAtEpochMs = System.currentTimeMillis()
+            )
+            if (requests.replace(approvalId, current, updated)) return updated
+        }
     }
 
     override suspend fun expireStale(nowEpochMs: Long): Int {
@@ -84,8 +86,15 @@ class InMemoryHumanApprovalStore : HumanApprovalStorePort {
         return expired
     }
 
-    override suspend fun markTokenConsumed(approvalId: String): Boolean =
-        consumedTokens.add(approvalId)
+    override suspend fun recentHistory(limit: Int): List<HumanApprovalRequest> =
+        requests.values.sortedByDescending { it.requestedAtEpochMs }.take(limit)
+
+    /** ONE-SHOT: the set add is the compare-and-set; exactly one caller ever gets true. */
+    override suspend fun markTokenConsumed(approvalId: String): Boolean {
+        if (!consumedTokens.add(approvalId)) return false
+        requests[approvalId]?.let { requests[approvalId] = it.copy(consumedAtEpochMs = System.currentTimeMillis()) }
+        return true
+    }
 
     override suspend fun isTokenConsumed(approvalId: String): Boolean =
         consumedTokens.contains(approvalId)

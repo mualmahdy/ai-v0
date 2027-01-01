@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Instrumentation-only manifest (test APK). Declares the Path B proof service:
+  an isolated process has no permissions of its own and no access to the app's
+  data; it is the only unprivileged isolation primitive Android itself offers.
+  Nothing here ships in the production APK.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="com.example.sandbox.IsolatedBrokerService"
+            android:exported="true"
+            android:isolatedProcess="true" />
+    </application>
+</manifest>

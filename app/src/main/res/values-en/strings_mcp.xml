@@ -8,7 +8,21 @@
     <string name="ext_runner_trust">Trust as sandbox runner</string>
     <string name="ext_runner_revoke">Revoke trust</string>
     <string name="ext_runner_trust_confirm">I trust this runner</string>
-    <string name="ext_runner_trust_body">Address: %1$s\nDeclared isolation: %2$s\nIdentity: %3$s\nToolchains: %4$s\n\nAfter this, code and files you approve are sent to this address. The isolation is declared by the runner and cannot be proven by the app, so only trust a runner you run yourself.</string>
+    <string name="ext_runner_trust_body">Address: %1$s
+Transport: %2$s
+
+After this, only the code and files you approve are sent to this address. Below: what the app verified itself (its probe, the certificate) and what the runner declares about its isolation mechanisms.</string>
     <string name="ext_terminal_files">Files to send (comma-separated paths)</string>
     <string name="ext_terminal_approve">Approve and run</string>
+    <string name="ext_runner_transport_tls">TLS with the runner certificate pinned</string>
+    <string name="ext_runner_transport_loopback">Local loopback (USB) — the token is the shared secret</string>
+    <string name="ext_runner_identity">Identity</string>
+    <string name="ext_runner_backend">Isolation backend</string>
+    <string name="ext_runner_probe">Isolation probe (run by the app)</string>
+    <string name="ext_runner_probe_ok">passed (run by the app itself)</string>
+    <string name="ext_runner_probe_failed">failed</string>
+    <string name="ext_runner_enforcement">How each limit is enforced (by the kernel):</string>
+    <string name="ext_runner_limits">Limits</string>
+    <string name="ext_runner_toolchains">Toolchains</string>
+    <string name="ext_runner_trust_note">After approval, any run is refused if the endpoint, identity, version, policy, certificate or probe result changes. Trust expires after 90 days and can be revoked.</string>
 </resources>

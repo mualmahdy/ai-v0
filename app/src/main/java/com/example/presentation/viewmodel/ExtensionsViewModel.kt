@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -55,8 +57,15 @@ class ExtensionsViewModel(
         val terminalApproval: SandboxTerminalService.Pending? = null,
         /** Servers the user trusted as sandbox runners. */
         val trustedRunnerIds: Set<String> = emptySet(),
-        /** A runner description waiting for the user's trust decision. */
-        val trustCandidate: Pair<String, SandboxRunnerDescriptor>? = null,
+        /** A runner description (and the app's probe of it) waiting for the user's trust decision. */
+        val trustCandidate: RunnerCandidate? = null,
+        /** What the trust check found for the sandbox path right now (shown in Studio and here). */
+        val runnerStatus: RunnerStatus = RunnerStatus.Unknown,
+        /** The trust records of the trusted runners, for the per-server rows. */
+        val runnerRecords: Map<String, com.example.domain.core.security.sandbox.SandboxTrustRecord> = emptyMap(),
+        /** The command currently running, for the cancel button and live state. */
+        val terminalRun: SandboxTerminalService.RunView? = null,
+        val terminalCancelling: Boolean = false,
         /** The external integrations (GitHub / Drive / Notion …). */
         val integrations: List<com.example.domain.core.extension.IntegrationDescriptor> = emptyList(),
         /** The feature's own transient diagnostic channel (local banner). */
@@ -151,29 +160,70 @@ class ExtensionsViewModel(
 
     // --- Sandbox runner trust ---
 
+    /** A runner the user is deciding about, with what the app observed when probing it. */
+    data class RunnerCandidate(
+        val serverId: String,
+        val runner: SandboxRunnerDescriptor,
+        val probe: com.example.infrastructure.tools.SandboxRunnerTrust.ProbeResult
+    )
+
+    /** The sandbox path's availability, as last checked. */
+    sealed interface RunnerStatus {
+        data object Unknown : RunnerStatus
+        data object NoRunner : RunnerStatus
+        data class Rejected(val reason: String) : RunnerStatus
+        data class Available(
+            val runner: SandboxRunnerDescriptor,
+            val probe: com.example.infrastructure.tools.SandboxRunnerTrust.ProbeResult
+        ) : RunnerStatus
+    }
+
+    /** Re-checks the runner now (what Studio's badge and the terminal show). */
+    fun refreshRunnerStatus() {
+        val trust = runnerTrust ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(runnerStatus = statusOf(trust.resolve()), runnerRecords = recordsOf()) }
+        }
+    }
+
+    private suspend fun recordsOf(): Map<String, com.example.domain.core.security.sandbox.SandboxTrustRecord> {
+        val trust = runnerTrust ?: return emptyMap()
+        return extensionManager.mcpServers.value.associate { it.id to trust.trustRecord(it.id) }.filterValues { it != null }
+            .mapValues { it.value!! }
+    }
+
+    private fun statusOf(check: com.example.infrastructure.tools.SandboxRunnerTrust.Check): RunnerStatus = when (check) {
+        is com.example.infrastructure.tools.SandboxRunnerTrust.Check.Verified -> RunnerStatus.Available(check.runner, check.probe)
+        is com.example.infrastructure.tools.SandboxRunnerTrust.Check.Rejected -> RunnerStatus.Rejected(check.reason)
+        com.example.infrastructure.tools.SandboxRunnerTrust.Check.None -> RunnerStatus.NoRunner
+    }
+
     private suspend fun refreshTrust() {
         val ids = runnerTrust?.trustedServerIds() ?: return
-        _state.update { it.copy(trustedRunnerIds = ids) }
+        _state.update { it.copy(trustedRunnerIds = ids, runnerRecords = recordsOf()) }
     }
 
     fun requestRunnerTrust(serverId: String) {
         val trust = runnerTrust ?: return
         viewModelScope.launch {
             trust.inspect(serverId).fold(
-                onSuccess = { runner -> _state.update { it.copy(trustCandidate = serverId to runner) } },
+                onSuccess = { (runner, probe) ->
+                    _state.update { it.copy(trustCandidate = RunnerCandidate(serverId, runner, probe)) }
+                },
                 onFailure = { e -> _state.update { it.copy(errorMessage = e.message) } }
             )
         }
     }
 
     fun confirmRunnerTrust() {
-        val (serverId, shown) = _state.value.trustCandidate ?: return
+        val candidate = _state.value.trustCandidate ?: return
         _state.update { it.copy(trustCandidate = null) }
         viewModelScope.launch {
-            runnerTrust?.approve(serverId, shown)?.onFailure { e ->
+            runnerTrust?.approve(candidate.serverId, candidate.runner)?.onFailure { e ->
                 _state.update { it.copy(errorMessage = e.message) }
             }
             refreshTrust()
+            refreshRunnerStatus()
         }
     }
 
@@ -192,7 +242,9 @@ class ExtensionsViewModel(
 
     fun openTerminal() {
         viewModelScope.launch {
-            when (val check = runnerTrust?.resolve()) {
+            val check = runnerTrust?.resolve()
+            _state.update { it.copy(runnerStatus = statusOf(check ?: SandboxRunnerTrust.Check.None)) }
+            when (check) {
                 is SandboxRunnerTrust.Check.Verified -> {
                     clearTerminal()
                     _state.update { it.copy(terminalOpen = true) }
@@ -200,6 +252,17 @@ class ExtensionsViewModel(
                 is SandboxRunnerTrust.Check.Rejected -> _state.update { it.copy(errorMessage = check.reason) }
                 else -> _state.update { it.copy(errorMessage = noRunnerMessage) }
             }
+        }
+    }
+
+    /** Stops the running command's whole process tree; the log says whether the runner confirmed it. */
+    fun cancelTerminalRun() {
+        val service = terminal ?: return
+        val run = _state.value.terminalRun ?: return
+        _state.update { it.copy(terminalCancelling = true) }
+        viewModelScope.launch {
+            val confirmed = service.cancel(run.runId)
+            appendTerminal(if (confirmed) "[طُلب الإلغاء]" else "! تعذّر طلب الإلغاء.")
         }
     }
 
@@ -230,8 +293,26 @@ class ExtensionsViewModel(
     fun approveTerminalCommand() {
         val service = terminal ?: return
         val pending = _state.value.terminalApproval ?: return
-        _state.update { it.copy(terminalApproval = null, terminalBusy = true) }
-        viewModelScope.launch { appendTerminal(service.confirm(pending)) }
+        _state.update { it.copy(terminalApproval = null, terminalBusy = true, terminalCancelling = false) }
+        viewModelScope.launch {
+            // The run id is known from the approval; its live state feeds the cancel button.
+            val started = System.currentTimeMillis()
+            val watcher = launch {
+                while (isActive) {
+                    _state.value.terminalRun?.let { view -> _state.update { it.copy(terminalRun = view) } }
+                    service.status(pending.runId ?: return@launch)?.let { view ->
+                        _state.update { it.copy(terminalRun = if (view.isTerminal) null else view) }
+                    } ?: _state.update { it.copy(terminalRun = SandboxTerminalService.RunView(pending.runId.orEmpty(), "SUBMITTED", started, null, null, emptyList())) }
+                    delay(400)
+                }
+            }
+            try {
+                appendTerminal(service.confirm(pending))
+            } finally {
+                watcher.cancel()
+                _state.update { it.copy(terminalRun = null, terminalCancelling = false) }
+            }
+        }
     }
 
     fun rejectTerminalCommand() {

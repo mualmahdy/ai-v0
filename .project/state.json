@@ -64,6 +64,36 @@
   "owner_decision": "Close Phase 5, proceed to the next phase, and carry the remaining technical/verification debt forward.",
   "security_constraints": [
     "No production isolated sandbox has been proven",
-    "Do not claim run_code or run_tests without a real isolated runner"
-  ]
+    "Do not claim run_code or run_tests without a real isolated runner",
+    "Android Local Sandbox is NOT ADOPTED: no unisolated local fallback exists"
+  ],
+  "updated": "2027-01-01",
+  "agent_sandbox": {
+    "contract": "AI-V0-SEC-SBX-02",
+    "branch": "fix/agent-sandbox-2",
+    "base": "a942aa6680efc0461b1d9ae04296472a617a4999",
+    "path_a": "IMPLEMENTED_LOCAL_TESTS_PASS",
+    "path_b": "NOT_ADOPTED",
+    "kotlin_unit": {
+      "tests": 2203,
+      "failed": 0,
+      "skipped": 1
+    },
+    "python_runner": {
+      "tests": 26,
+      "passed": 24,
+      "skipped": 2,
+      "failed": 0
+    },
+    "builds": {
+      "debug_apk": "PASS",
+      "release_aab_unsigned": "PASS",
+      "lint": "11_PRE_EXISTING_ERRORS_0_NEW"
+    },
+    "ci": "NOT_VERIFIED_WORKFLOW_ADDED_NOT_RUN",
+    "instrumentation": "NOT_VERIFIED_NO_EMULATOR",
+    "cgroup_limits": "NOT_VERIFIED_LOCALLY_NO_DELEGATION",
+    "live_runner_test": "SKIPPED_NO_CGROUP",
+    "report": "docs/active/AGENT-SANDBOX-COMPLETION.md"
+  }
 }

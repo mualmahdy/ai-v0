@@ -1,67 +1,42 @@
-# agent-sandbox — تقرير التسليم (AI-V0-SEC-SBX-02)
+# agent-sandbox — تقرير الحالة (AI-V0-SEC-SBX-02)
 
-**خط الأساس:** `fix/agent-sandbox-2@fb41566` (فوق `main@d53f35b`، وCI عليه ناجح قبل هذه التغييرات).
-**فرق عن العقد:** العقد يذكر `fix/agent-sandbox` و`main`؛ PR #16 دُمج، والباتش مبني على الفرع أعلاه بطلب المالك.
+**خط الأساس:** `fix/agent-sandbox-2@a942aa6` (فوق `main`)، والتقرير المفصّل للاستكمال: [`AGENT-SANDBOX-COMPLETION.md`](AGENT-SANDBOX-COMPLETION.md).
 
-**الحالة:** المسار A منفَّذ مع الفجوات أدناه. **المسار B (Android Local Sandbox) لم يبدأ.** المرحلة **غير مكتملة** بمعايير القسم 12.
+**الحالة (2027-01-01):** المسار A مُستكمل في الكود والاختبارات المحلية؛ تحقّق cgroup والاختبار الحي وCI وinstrumentation **NOT VERIFIED** (بيئة التنفيذ بلا cgroup مفوَّض ولا محاكي، ولم يُرفع الالتزام). المسار B: **NOT ADOPTED** بقرار موثّق، وPoC مكتوب ومُترجَم و**NOT VERIFIED**. لا يوجد أي fallback غير معزول.
 
-## المسار A
+## المسار A (ملخّص)
 
-| البند | ما نُفِّذ | الإثبات |
-|---|---|---|
-| A1 الثقة | `SandboxRunnerTrust`: اعتماد صريح محلي، وفحص `aiv0/runner.describe` قبل كل تشغيل؛ أُزيل `externalIsolationAvailable` | `SandboxSecurityTest` |
-| A2 النقل | `SandboxPlanBuilder` + `SandboxTransferPolicy`: ملفات مذكورة فقط، رفض الحساس والروابط والأسرار المعروفة، سقوف | `SandboxSecurityTest`، `test_server.py` |
-| A3 المخرجات | حجر `SandboxOutputStaging`، تطبيق بموافقة مستقلة، كشف التعارض، تراجع عند الفشل، لا حذف | `SandboxSecurityTest`، الاختبار الحي |
-| A4 الموارد | مهلة لكل طلب، ذاكرة/عمليات/قرص/ملف/مخرجات، سبب إيقاف فعلي | `test_server.py` |
-| A5 دورة الحياة | `submit` يشغّل مرة واحدة و`events` مراقبة فقط؛ `run_id` يُقبل مرة؛ لا إعادة إرسال | كلاهما |
-| A6 الموافقة | ربط ببصمة المحتوى والوجهة والحدود؛ استعمال واحد؛ لا منح دائم؛ إزالة سباق `armRetry` | `SandboxSecurityTest`، `SandboxAgentLoopTest` |
-| A7 التدقيق | معرّفات وبصمات ونتائج فقط؛ rotation في المشغّل | canary في كلا الطرفين |
-| A8 البروتوكول | الإشعارات لا تُنفَّذ؛ الرمز لا يُسجَّل | `McpSessionTest`، `test_server.py` |
-| A9 الأدوات | المشغّل يعلن ما يبدأ فعلاً داخل الصندوق؛ غيره يُرفض | `test_server.py` |
-
-## انحرافات وقيود معروفة
-
-- الموافقة لا تحمل `toolCallId` و`runId` (لا يوجدان وقت طلبها)؛ الربط بالمحتوى. عند «إعادة المحاولة» تعبر الموافقة إلى `executionId` جديد بشرط تطابق البصمة.
-- **P1 وظيفي:** «إعادة المحاولة» تعيد دور النموذج كله. مهمة فيها تشغيلان تحتاج ثلاث موافقات، وتزداد مع الخطوات، وإذا غيّر النموذج الشيفرة طُلبت موافقة جديدة. الإصلاح الصحيح: أن تنتظر الأداة القرار داخل التنفيذ نفسه (تعديل في `ExecutionService` و`StudioViewModel`).
-- بصمة الربط في الذاكرة فقط (بلا ترحيل Room): بعد إعادة تشغيل التطبيق تُطلب موافقة جديدة.
-- لا يوجد استثناء مراجَع لإرسال `gradle.properties`؛ مرفوض دائماً. لا يمكن كشف hard links من التطبيق.
-- هوية المشغّل وعزله **مُعلنان** منه؛ لا تحقق مستقل ولا تثبيت شهادة TLS.
-- الذاكرة الكلية والعمليات والقرص تُراقب بالعينات؛ لا cgroups ولا seccomp مخصص.
-- الطرفية: مربع حوار بسيط؛ لا زر إلغاء للأمر الجاري (الإغلاق ينهي الجلسة) ولا عرض مستقل للمدة.
-- واجهة الاعتماد لا تعرض بعدُ «نوع المشغّل/غير متاح» في Studio.
-
-## Threat model مختصر
-
-| الأصل | التهديد | الضابط | المتبقي |
+| البند | الحالة | ما نُفِّذ | الإثبات |
 |---|---|---|---|
-| ملفات المشروع وأسراره | نموذج أو خادم يسحبها | قائمة صريحة، deny rules، موافقة تعرض الملفات | أسرار بصيغة غير معروفة داخل ملف مسموح |
-| Workspace | مخرجات خبيثة | حجر، تحقق مسار وبصمة، موافقة | محتوى ضار ضمن مسار مشروع، تراجعه بيد المستخدم |
-| الحاسوب المضيف | شيفرة غير موثوقة | bubblewrap بلا شبكة، نظام للقراءة، حدود | ثغرات النواة |
-| رمز المصادقة | تسريب | Keystore، لا cleartext لمضيف بعيد، لا تسجيل | مشغّل خبيث يستلمه بطبيعته |
+| A1 الثقة | PASS (TLS: NOT VERIFIED على جهاز) | اعتماد مثبّت، فحص من التطبيق، بصمة سياسة يُعيد حسابها العميل، تثبيت شهادة SPKI | `SandboxSecurityTest`، `SandboxPolicyUnitTest` |
+| A2 النقل | PASS | قائمة صريحة، مسارات آمنة (لا روابط ولا hard links ولا ملتبسات)، deny-list + فحص المحتوى، سقفان في الطرفين، manifest بـ SHA-256 | `SandboxSecurityTest`، `test_server.py` |
+| A3 المخرجات | PASS | حجر، تحقق، موافقة بـ diff، تطبيق ذرّي، تراجع متحقَّق | `SandboxLifecycleAndStagingTest` |
+| A4 الموارد | PARTIAL | rlimits + tmpfs + seccomp + cgroup v2؛ رفض التشغيل عند غياب حد مطلوب | `test_server.py` (24/26؛ اختبارا cgroup SKIPPED محلياً) |
+| A5 دورة الحياة | PASS | حالة صريحة، `run_id` إلزامي لمرة واحدة، استئناف بلا إعادة إرسال، إلغاء مؤكَّد | كلاهما |
+| A6 الموافقة | PASS | نطاق كامل (11 حقلاً)، استهلاك CAS، انتظار داخل التنفيذ بلا إعادة دور النموذج | `SandboxAgentLoopTest`، `SandboxSecurityTest`، `Migration30to31Test` |
+| A7 التدقيق | PASS | معرّفات وبصمات فقط؛ لا أوامر ولا محتوى ولا رمز | canary في الطرفين |
+| A8 البروتوكول | PASS | الإشعارات لا تُنفَّذ؛ الرمز لا يُسجَّل | `McpSessionTest`، `test_server.py` |
+| A9 الأدوات | PASS | المشغّل يعلن ما يشغّله فعلاً | `test_server.py` |
 
-**Fallback:** لا يوجد. بلا مشغّل موثوق تُرفض الأدوات؛ لا تنفيذ داخل عملية التطبيق ولا عبر MCP عادي.
+## المسار B — NOT ADOPTED
 
-## المسار B — NOT STARTED
+الخيارات المفتوحة (PRoot، abwrap-android، WAMR/wasm3، UserLAnd، Termux) لا توفّر بلا root منعاً للشبكة ولا حدود موارد لشجرة عمليات؛ `isolatedProcess` يغطي UID وبيانات التطبيق فقط. القرار والجدول في §5 من تقرير الاستكمال. PoC القياس: `app/src/androidTest/.../IsolatedProcessSandboxTest.kt` (مُترجَم، NOT VERIFIED).
 
-كل اختبارات B5 (1–12): **NOT VERIFIED**. القرار: **NOT READY**؛ لا يوجد Local Sandbox في التطبيق ولا ادعاء بوجوده. لم يُنسخ كود من أي مشروع خارجي، فلا إشعارات تراخيص جديدة.
-
-## الأدلة
+## الأدلة المحلية
 
 | الفحص | النتيجة |
 |---|---|
-| `python3 -m unittest` في `tools/sandbox-runner` (bubblewrap 0.9.0 فعلي) | 19/19 |
-| Kotlin 2.2.10 + JUnit: اختبارات الحوكمة القديمة والجديدة، منها السلسلة الحية مع `server.py` | 60/60 |
-| `ExtensionsViewModel` مقابل stubs | يُترجَم |
-| `AppContainer`، شاشات Compose، `ExtensionManager`، `StudioViewModel`، التخزين، OkHttp | **UNVERIFIED** (لا Android SDK) |
-| Gradle: unit/instrumentation، APK، AAB، lint، جهاز فعلي | **UNVERIFIED** — يلزم CI |
-
-الاختبار الحي: شغّل `server.py` ثم اضبط `AIV0_LIVE_RUNNER_URL` و`AIV0_LIVE_RUNNER_TOKEN`؛ بدونهما يُسجَّل SKIPPED.
+| `python3 -m unittest -v test_server` (bubblewrap 0.13.1 فعلي) | 26: 24 ناجح، 2 SKIPPED (cgroup)، 0 فاشل |
+| Kotlin: `com.example.application.governed.Sandbox*` | 68: 67 ناجح، 1 SKIPPED (الاختبار الحي)، 0 فاشل |
+| Kotlin: الوحدة كاملة، APK، AAB، lint، instrumentation | انظر §4 في `AGENT-SANDBOX-COMPLETION.md` |
+| CI | `.github/workflows/sandbox-runner.yml` مضاف؛ **NOT VERIFIED** (لم يُرفع) |
 
 ## ديون مؤجلة
 
 | P | البند |
 |---|---|
-| P1 | انتظار الموافقة داخل التنفيذ (أعلاه) |
-| P1 | CI لمشغّل Python مع bubblewrap (لا يشغّله أي workflow حالياً) |
-| P2 | المسار B |
-| P2 | زر إلغاء في الطرفية، وشارة حالة المشغّل، ومراجعة diff قبل تطبيق المخرجات |
+| P1 | تشغيل CI على الالتزام النهائي (cgroup + الاختبار الحي) |
+| P1 | شارة نوع المشغّل داخل Studio وإلغاء لكل تشغيل في البطاقة |
+| P1 | اختبار تثبيت شهادة TLS مقابل مشغّل HTTPS حقيقي |
+| P1 | تنفيذ instrumentation وPoC المسار B على محاكي/جهاز |
+| P2 | ديون سابقة خارج النطاق: `EXECUTE_SKILL`/`USE_INTEGRATION` في محرك القرار، تصنيف مهارة `scaffold`، تفويض principal |

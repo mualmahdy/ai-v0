@@ -1,8 +1,8 @@
 # AI-V0 — Project State
 
-**Updated:** 2026-12-29  
+**Updated:** 2027-01-01  
 **Repository:** `mualmahdy/ai-v0`  
-**State:** Phase 5 owner-accepted for closure; deferred debt carried forward.
+**State:** Phase 5 owner-accepted for closure; deferred debt carried forward. Agent Sandbox contract AI-V0-SEC-SBX-02 completed on `fix/agent-sandbox-2` (path A); path B NOT ADOPTED — see below.
 
 ## Closed phase
 - **Phase:** 5 — Core Workspace Experience.
@@ -33,3 +33,10 @@ TD-P4-01, TD-P4-03, TD-P4-04, TD-P4-05, TD-P5-01, TD-P5-02, TD-P5-03, TD-P5-04, 
 2. Do not automatically pull the deferred debt into the next phase; require an owner-approved scope.
 3. Never turn UNVERIFIED or BLOCKED into PASS.
 4. Do not claim a production Sandbox, `run_code` or `run_tests` without a real isolated runner.
+
+## Agent Sandbox (AI-V0-SEC-SBX-02) — 2027-01-01
+- **Branch:** `fix/agent-sandbox-2`, base `a942aa6680efc0461b1d9ae04296472a617a4999`.
+- **Report:** `docs/active/AGENT-SANDBOX-COMPLETION.md` (clause-by-clause status).
+- **Path A:** implemented; Kotlin unit 2203/2203 (1 skipped: live runner), Python runner 24 passed / 2 skipped (cgroup unavailable locally), debug APK + release AAB built, lint 11 pre-existing errors / 0 new.
+- **Path B:** NOT ADOPTED (no unprivileged Android mechanism enforces network or process-tree resource limits); PoC instrumentation written and compiled, NOT VERIFIED (no emulator/device).
+- **Not verified here:** CI on the final commit (workflow added, not run), cgroup-backed limits, live client↔runner test, instrumentation, TLS pinning against a real HTTPS runner.

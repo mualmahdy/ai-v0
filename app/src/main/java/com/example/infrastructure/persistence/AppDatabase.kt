@@ -468,7 +468,7 @@ abstract class AppDatabase : RoomDatabase() {
         // v29 (FIW Stage 1 — result→artifact linkage): one additive nullable
         // column `artifacts.turnId` + the (sessionId, turnId) index. Purely
         // additive; no column is touched, no trigger added, no data rewrite.
-        const val SCHEMA_VERSION = 30
+        const val SCHEMA_VERSION = 31
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
@@ -2305,6 +2305,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v31 (contract AI-V0-SEC-SBX-02 §A6): approvals are bound to their full scope. Purely ADDITIVE
+         * (nullable columns on human_approval_requests); unbound tools leave them null.
+         */
+        private val MIGRATION_30_TO_31: Migration = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                for (column in listOf(
+                    "principalId TEXT", "workspaceId TEXT", "projectId INTEGER", "toolCallId TEXT", "runId TEXT",
+                    "runnerId TEXT", "runnerPolicyDigest TEXT", "contentBinding TEXT", "manifestDigest TEXT",
+                    "resourceLimits TEXT", "consumedAtEpochMs INTEGER"
+                )) {
+                    db.execSQL("ALTER TABLE `human_approval_requests` ADD COLUMN $column")
+                }
+            }
+        }
+
         private val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             // FIX R-3: complete the chain from the earliest shipped schema (v1)
             // so upgrades never crash with "migration not found".
@@ -2337,6 +2353,7 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_27_TO_28,
             MIGRATION_28_TO_29,
             MIGRATION_29_TO_30,
+            MIGRATION_30_TO_31,
         )
 
         fun getInstance(context: Context): AppDatabase {

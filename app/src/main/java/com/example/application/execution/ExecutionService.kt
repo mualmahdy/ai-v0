@@ -29,6 +29,7 @@ import com.example.domain.core.tools.ToolFailure
 import com.example.domain.core.tools.ToolInput
 import com.example.domain.ports.tools.ToolPort
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
@@ -284,6 +285,10 @@ class ExecutionService(
 ) {
 
     companion object {
+        /** Non-fatal consent signals of an in-call approval wait (see ApprovalWaitContext). */
+        const val APPROVAL_WAITING_CODE = "HUMAN_APPROVAL_WAITING"
+        const val APPROVAL_RESOLVED_CODE = "HUMAN_APPROVAL_RESOLVED"
+
         /**
          * FIX F-7: hard bound on tool delegation rounds so a model that keeps
          * requesting tools cannot loop indefinitely.
@@ -1265,7 +1270,7 @@ class ExecutionService(
                     is ExecutionEvent.ReasoningChunk -> onEvent(event)
                     is ExecutionEvent.ToolRequested -> {
                         onEvent(event)
-                        val toolResult = handleToolExecution(executionId, event.callId, event.toolName, event.argumentsJson, agent)
+                        val toolResult = handleToolExecution(executionId, event.callId, event.toolName, event.argumentsJson, agent, onEvent = onEvent)
                         onEvent(toolResult)
                         if (reportApprovalPause(executionId, toolResult, onEvent)) awaitingApproval = true
                         // ROUND-3: remember the CALL itself (id + name + args)
@@ -1483,7 +1488,7 @@ class ExecutionService(
                                     argumentsJson = call.argumentsJson
                                 )
                             )
-                            val result = handleToolExecution(executionId, call.callId, call.toolName, call.argumentsJson, agent)
+                            val result = handleToolExecution(executionId, call.callId, call.toolName, call.argumentsJson, agent, onEvent = onEvent)
                             onEvent(result)
                             if (reportApprovalPause(executionId, result, onEvent)) awaitingApproval = true
                             toolResultMessages.add(
@@ -2768,7 +2773,8 @@ class ExecutionService(
         argumentsJson: String,
         agent: AgentDefinition,
         actionType: String = "MODEL_TOOL_CALL",
-        isMcp: Boolean = false
+        isMcp: Boolean = false,
+        onEvent: suspend (ExecutionEvent) -> Unit = {}
     ): ExecutionEvent.ToolResult {
         // For inline tool calls during LLM streaming, we resolve by tool name
         // via the resolver (the ResourceId for in-app tools is the lowercased
@@ -2822,7 +2828,8 @@ class ExecutionService(
             executionId = executionId,
             // GAP-02 part 2: governed tools attribute their admission audit
             // rows to the EXECUTING agent (no anonymous principal).
-            principalId = agent.identity.id.value
+            principalId = agent.identity.id.value,
+            toolCallId = callId
         )
 
         // CANONICAL AUTHORIZATION BOUNDARY (defect family 2): security
@@ -2861,7 +2868,39 @@ class ExecutionService(
             ToolAuthorization.Allowed -> Unit
         }
 
-        return when (val result = tool.execute(toolInput)) {
+        // Contract AI-V0-SEC-SBX-02 §A6: a governed (self-admitting) tool call may WAIT for the user's
+        // consent inside this call — the surface shows the request, the user decides, the same call
+        // resumes. The model's turn is never replayed for an approval, and the approval is bound to
+        // this call's id, content and run.
+        val execution = if (tool is com.example.domain.ports.tools.SelfAdmittingTool) {
+            withContext(
+                com.example.application.governed.ApprovalWaitContext(
+                    onRequested = { approvalId, _ ->
+                        onEvent(
+                            ExecutionEvent.Error(
+                                executionId = executionId,
+                                failureCode = APPROVAL_WAITING_CODE,
+                                message = "بانتظار موافقة بشرية: $approvalId",
+                                isFatal = false
+                            )
+                        )
+                    },
+                    onResolved = { _, decision ->
+                        onEvent(
+                            ExecutionEvent.Error(
+                                executionId = executionId,
+                                failureCode = APPROVAL_RESOLVED_CODE,
+                                message = decision.name,
+                                isFatal = false
+                            )
+                        )
+                    }
+                )
+            ) { tool.execute(toolInput) }
+        } else {
+            tool.execute(toolInput)
+        }
+        return when (val result = execution) {
             is Outcome.Success -> {
                 ExecutionEvent.ToolResult(
                     executionId = executionId,

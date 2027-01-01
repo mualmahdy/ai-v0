@@ -78,6 +78,16 @@ class McpSession(
         request("aiv0/runner.describe", JSONObject())
     }
 
+    /** The sandbox runner re-runs its isolation self test on request (idempotent query). */
+    suspend fun probeRunner(): JSONObject = mutex.withLock {
+        request("aiv0/runner.probe", JSONObject())
+    }
+
+    /** The runner's own record of one run (idempotent query) — how a disconnected client learns the outcome. */
+    suspend fun runStatus(runId: String): JSONObject = mutex.withLock {
+        request("aiv0/run.status", JSONObject().put("run_id", runId))
+    }
+
     private fun toolResult(result: JSONObject): McpToolResult {
         val content = result.optJSONArray("content")
         val text = (0 until (content?.length() ?: 0))
@@ -198,6 +208,23 @@ class McpSession(
             throw McpException("MCP_PARSE_FAILURE", "$method: invalid JSON (${e.message})")
         }
         throw McpException("MCP_PARSE_FAILURE", "$method: no matching reply in the response")
+    }
+
+    /**
+     * Ends the server session like [close] and reports the server's answer: 2xx when the sandbox runner
+     * confirmed every process tree of the session is dead, 409 while one is still ending, null when no
+     * session existed or the transport failed.
+     */
+    suspend fun closeVerified(): Int? {
+        val sid = sessionId ?: return null
+        return try {
+            val reply = transport.send("DELETE", null, sessionHeaders())
+            reset()
+            reply.code
+        } catch (e: java.io.IOException) {
+            reset()
+            null
+        }
     }
 
     /** Ends the server session (lets the sandbox runner delete its workspace). */

@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -481,31 +482,13 @@ fun ExtensionsScreen(
         )
     }
 
-    state.trustCandidate?.let { (serverId, runner) ->
-        val endpoint = state.mcpServers.firstOrNull { it.id == serverId }?.endpointUri.orEmpty()
-        AlertDialog(
-            onDismissRequest = viewModel::dismissRunnerTrust,
-            title = { Text(stringResource(R.string.ext_runner_trust), fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.ext_runner_trust_body,
-                        endpoint,
-                        "${runner.backendName} ${runner.backendVersion}",
-                        runner.runnerId.take(12),
-                        runner.toolchains.entries.joinToString { "${it.key} ${it.value}" }
-                    ),
-                    style = MaterialTheme.typography.bodySmall
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = viewModel::confirmRunnerTrust, modifier = Modifier.testTag("btn_confirm_runner_trust")) {
-                    Text(stringResource(R.string.ext_runner_trust_confirm), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissRunnerTrust) { Text(stringResource(R.string.action_cancel)) }
-            }
+    state.trustCandidate?.let { candidate ->
+        val server = state.mcpServers.firstOrNull { it.id == candidate.serverId }
+        RunnerTrustDialog(
+            candidate = candidate,
+            endpoint = server?.endpointUri.orEmpty(),
+            onConfirm = viewModel::confirmRunnerTrust,
+            onDismiss = viewModel::dismissRunnerTrust
         )
     }
 
@@ -788,4 +771,70 @@ private fun ConnectIntegrationDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
+}
+
+/**
+ * The runner trust decision (contract §A1): what is VERIFIED by the app (its own probe, the
+ * certificate pin, the kernel mechanisms) is shown apart from what the runner merely declares.
+ */
+@Composable
+internal fun RunnerTrustDialog(
+    candidate: com.example.presentation.viewmodel.ExtensionsViewModel.RunnerCandidate,
+    endpoint: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val runner = candidate.runner
+    val transport = when {
+        com.example.infrastructure.tools.SandboxRunnerTrust.isHttps(endpoint) -> stringResource(R.string.ext_runner_transport_tls)
+        else -> stringResource(R.string.ext_runner_transport_loopback)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ext_runner_trust), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.ext_runner_trust_body, endpoint, transport), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                RunnerFact(stringResource(R.string.ext_runner_identity), "${runner.runnerId.take(12)} · ${runner.runnerVersion}")
+                RunnerFact(stringResource(R.string.ext_runner_backend), "${runner.backendName} ${runner.backendVersion}")
+                RunnerFact(stringResource(R.string.ext_runner_probe), if (candidate.probe.passed) stringResource(R.string.ext_runner_probe_ok) else stringResource(R.string.ext_runner_probe_failed))
+                candidate.probe.problems.take(3).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.ext_runner_enforcement), style = MaterialTheme.typography.titleSmall)
+                com.example.domain.core.security.sandbox.SandboxProtocol.REQUIRED_ENFORCEMENT.sorted().forEach { key ->
+                    val mechanism = runner.enforcement[key]
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(key, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Text(
+                            mechanism ?: "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (mechanism == null || mechanism == "none") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                RunnerFact(stringResource(R.string.ext_runner_limits), "${runner.memoryBytes / (1024 * 1024)}MB · ${runner.maxProcesses} · ${runner.maxDiskBytes / (1024 * 1024)}MB")
+                RunnerFact(stringResource(R.string.ext_runner_toolchains), runner.toolchains.entries.sortedBy { it.key }.joinToString { "${it.key} ${it.value}" })
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.ext_runner_trust_note), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("btn_confirm_runner_trust")) {
+                Text(stringResource(R.string.ext_runner_trust_confirm), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun RunnerFact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
 }

@@ -31,6 +31,35 @@ import kotlinx.coroutines.flow.Flow
  */
 interface IsolatedExecutionRunnerPort {
 
+    /**
+     * Run states (contract AI-V0-SEC-SBX-02 §A5) and the only legal transitions:
+     * SUBMITTED → RUNNING → {COMPLETED, FAILED, TIMED_OUT}
+     * SUBMITTED | RUNNING | CANCEL_REQUESTED → CANCELLED (after the runner confirmed the tree is dead)
+     * SUBMITTED | RUNNING → CANCEL_REQUESTED
+     */
+    enum class RunState {
+        SUBMITTED, RUNNING, CANCEL_REQUESTED, COMPLETED, FAILED, TIMED_OUT, CANCELLED;
+
+        val isTerminal: Boolean get() = this == COMPLETED || this == FAILED || this == TIMED_OUT || this == CANCELLED
+
+        /** The next state after this one for [event], or null when the transition is illegal.
+         *  A run may end from SUBMITTED too (it finished before its RUNNING was recorded) and after a
+         *  cancel request (the tree's death was confirmed, or could not be: FAILED). A terminal state
+         *  never changes. */
+        fun after(event: RunnerEvent): RunState? {
+            if (isTerminal) return null
+            return when (event) {
+                is RunnerEvent.StatusUpdate -> if (event.phase == "RUNNING") RUNNING else null
+                is RunnerEvent.CancelRequested -> CANCEL_REQUESTED
+                is RunnerEvent.Completed -> if (this == RUNNING || this == SUBMITTED) COMPLETED else null
+                is RunnerEvent.Failed -> if (this != CANCEL_REQUESTED || event.message.isNullOrBlank().not()) FAILED else null
+                is RunnerEvent.TimedOut -> if (this == RUNNING || this == SUBMITTED) TIMED_OUT else null
+                is RunnerEvent.Cancelled -> CANCELLED
+                else -> null
+            }
+        }
+    }
+
     /** What kind of run is requested. */
     enum class RunKind { BUILD, TEST, RUN }
 
@@ -58,8 +87,18 @@ interface IsolatedExecutionRunnerPort {
         val command: String? = null,
         /** The content hash the user approved; a runner refuses without it. */
         val approvedBinding: String? = null,
-        /** Keeps one sandbox alive across a terminal's commands. */
-        val sessionKey: String? = null
+        /**
+         * Kept for API compatibility. Runs never share a workspace: every run gets a fresh sandbox
+         * holding exactly its approved input files, so a key never carries files between runs.
+         */
+        val sessionKey: String? = null,
+        /** Identity of this run: the approved plan's run id (bound to the approval; executed at most once). */
+        val runId: String? = null,
+        /** Limits the approved runner policy insists on; the runner refuses the run if any is unenforced. */
+        val requiredEnforcement: List<String> = emptyList(),
+        /** The runner the approval was bound to; a submission for another runner is refused. */
+        val runnerId: String? = null,
+        val runnerPolicyDigest: String? = null
     )
 
     /** The submission verdict — BEFORE any execution starts. */
@@ -83,6 +122,9 @@ interface IsolatedExecutionRunnerPort {
         ) : RunnerEvent()
         data class Failed(val runId: String, val exitCode: Int?, val message: String) : RunnerEvent()
         data class TimedOut(val runId: String, val timeoutMs: Long) : RunnerEvent()
+        /** Cancellation was requested; the process tree is being stopped and its end is not yet confirmed. */
+        data class CancelRequested(val runId: String) : RunnerEvent()
+        /** Emitted ONLY once the runner confirmed the process tree is dead. */
         data class Cancelled(val runId: String) : RunnerEvent()
         /** The runner killed the command for exceeding [limit]. */
         data class ResourceLimit(val runId: String, val limit: String) : RunnerEvent()

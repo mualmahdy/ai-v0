@@ -6,7 +6,11 @@ import com.example.domain.core.rethrowIfCancellation
 import com.example.domain.core.security.governance.PathContainment
 import com.example.domain.core.storage.StorageFailure
 import com.example.domain.core.storage.WorkspaceFileEntry
+import com.example.domain.ports.storage.VerifiedFileBytes
 import com.example.domain.ports.storage.WorkspaceStoragePort
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -291,9 +295,137 @@ class SandboxWorkspaceStorageAdapter(
         }
     }
 
+    /**
+     * Contract §A2 (TOCTOU): every component of the path is checked with lstat (no symbolic links,
+     * directories only), the leaf is opened with O_NOFOLLOW and fstat'ed on the very descriptor it is
+     * read from (regular file, single directory entry, within [maxBytes]); the descriptor's real path
+     * (read from /proc) must be the requested path inside the project root, so a directory swapped
+     * for a link between the checks and the open is caught too. No more than maxBytes + 1 bytes are read.
+     */
+    override suspend fun openRegularFile(projectId: Long, relativePath: String, maxBytes: Int): Outcome<VerifiedFileBytes, StorageFailure> =
+        withContext(Dispatchers.IO) {
+            var fd: java.io.FileDescriptor? = null
+            try {
+                val root = getProjectDir(projectId).canonicalFile
+                val parts = relativePath.split('/')
+                if (parts.any { it.isEmpty() || it == "." || it == ".." || it != it.trim() } || relativePath.contains('\\')) {
+                    return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "مسار غير صالح."))
+                }
+                var walked = root
+                for (part in parts.dropLast(1)) {
+                    walked = java.io.File(walked, part)
+                    val st = Os.lstat(walked.path)
+                    if (OsConstants.S_ISLNK(st.st_mode) || !OsConstants.S_ISDIR(st.st_mode)) {
+                        return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "المسار يمر برابط أو مجلد غير عادي."))
+                    }
+                }
+                val target = java.io.File(walked, parts.last())
+                val opened = Os.open(target.path, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or O_CLOEXEC or OsConstants.O_NONBLOCK, 0)
+                fd = opened
+                val stat = Os.fstat(opened)
+                if (!OsConstants.S_ISREG(stat.st_mode)) {
+                    return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "ليس ملفاً عادياً."))
+                }
+                // The descriptor number is not exposed by FileDescriptor; find it by scanning /proc/self/fd
+                // for the entry whose link target equals the requested path (the open already succeeded).
+                val realPath = realPathOf(opened)
+                if (realPath != null && realPath != target.path) {
+                    return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "الملف المفتوح ليس الملف المطلوب."))
+                }
+                if (stat.st_size > maxBytes) {
+                    return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "الملف أكبر من الحد المسموح."))
+                }
+                val bytes = java.io.FileInputStream(opened).use { input ->
+                    fd = null   // the stream owns the descriptor from here
+                    val buffer = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(64 * 1024)
+                    while (buffer.size() <= maxBytes) {
+                        val n = input.read(chunk)
+                        if (n < 0) break
+                        buffer.write(chunk, 0, n)
+                    }
+                    buffer.toByteArray()
+                }
+                if (bytes.size > maxBytes) {
+                    Outcome.Error(StorageFailure.AccessDenied(relativePath, "الملف أكبر من الحد المسموح."))
+                } else {
+                    Outcome.Success(VerifiedFileBytes(bytes, sha256Hex(bytes), stat.st_nlink.toInt()))
+                }
+            } catch (e: ErrnoException) {
+                Outcome.Error(
+                    when (e.errno) {
+                        OsConstants.ENOENT -> StorageFailure.FileNotFound(relativePath)
+                        OsConstants.ELOOP, OsConstants.ENOTDIR, OsConstants.EACCES, OsConstants.EPERM ->
+                            StorageFailure.AccessDenied(relativePath, "المسار يمر برابط أو ليس ملفاً عادياً.")
+                        else -> StorageFailure.ReadWriteError(relativePath, "فشل فتح الملف: ${e.message}")
+                    }
+                )
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                Outcome.Error(StorageFailure.ReadWriteError(relativePath, "فشل قراءة الملف: ${e.localizedMessage}"))
+            } finally {
+                fd?.let { runCatching { Os.close(it) } }
+            }
+        }
+
+    /**
+     * Contract §A3: the new content is written to a temporary file in the same directory, synced,
+     * then renamed over the target (readers see old or new, never partial). A target that is a
+     * symbolic link is never replaced.
+     */
+    override suspend fun writeFileAtomic(projectId: Long, relativePath: String, content: String): Outcome<Unit, StorageFailure> =
+        withContext(Dispatchers.IO) {
+            try {
+                val (projectDir, target) = resolveContainedFile(projectId, relativePath)
+                    ?: return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "محاولة كتابة خارج نطاق مساحة العمل."))
+                if (target.exists() && OsConstants.S_ISLNK(Os.lstat(target.path).st_mode)) {
+                    return@withContext Outcome.Error(StorageFailure.AccessDenied(relativePath, "الهدف رابط رمزي؛ لا يُستبدل."))
+                }
+                target.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                val tmp = java.io.File(target.parentFile, target.name + ".aiv0-tmp-" + java.util.UUID.randomUUID().toString().take(8))
+                try {
+                    java.io.FileOutputStream(tmp).use { out ->
+                        out.write(content.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                        out.fd.sync()
+                    }
+                    Os.rename(tmp.path, target.path)
+                } finally {
+                    if (tmp.exists()) tmp.delete()
+                }
+                Outcome.Success(Unit)
+            } catch (e: ErrnoException) {
+                Outcome.Error(StorageFailure.ReadWriteError(relativePath, "فشلت الكتابة الذرية: ${e.message}"))
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                Outcome.Error(StorageFailure.ReadWriteError(relativePath, "فشلت الكتابة الذرية: ${e.localizedMessage}"))
+            }
+        }
+
     override suspend fun fileExists(projectId: Long, relativePath: String): Boolean = withContext(Dispatchers.IO) {
         val projectDir = getProjectDir(projectId)
         val targetFile = File(projectDir, relativePath)
         targetFile.exists() && isContainedInProject(targetFile.canonicalPath, projectDir)
     }
 }
+
+/** The path the descriptor really refers to, or null when /proc does not reveal it (then unverified). */
+private fun realPathOf(fd: java.io.FileDescriptor): String? = runCatching {
+    var found: String? = null
+    for (index in 0..4096) {
+        val link = "/proc/self/fd/$index"
+        val target = runCatching { Os.readlink(link) }.getOrNull() ?: continue
+        // Compare via stat of the descriptor with the fstat identity.
+        val same = runCatching { val a = Os.fstat(fd); val b = Os.stat(link); a.st_ino == b.st_ino && a.st_dev == b.st_dev }.getOrDefault(false)
+        if (same) { found = target; break }
+    }
+    found
+}.getOrNull()
+
+private fun sha256Hex(bytes: ByteArray): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+    return buildString(digest.size * 2) { digest.forEach { append("%02x".format(it)) } }
+}
+
+/** `OsConstants.O_CLOEXEC` only became SDK-visible at API 27; the Linux value is the same on every Android ABI. */
+private const val O_CLOEXEC = 0x80000 // octal 02000000

@@ -1,0 +1,132 @@
+name: Sandbox runner security (contract AI-V0-SEC-SBX-02)
+
+# Proves the external runner's isolation ON A REAL LINUX KERNEL, not in a
+# simulation: every unit test in tools/sandbox-runner/test_server.py runs
+# against the actual bubblewrap + seccomp + rlimits + cgroup v2 paths, with a
+# delegated cgroup so the tree-wide limits (memory.max, pids.max, cpu.max) are
+# exercised rather than skipped. A second job then starts the real runner and
+# drives it from the Android app's own client code (SandboxRunnerLiveTest);
+# that job FAILS if the live test is skipped, so "no runner configured" can
+# never pass as green.
+
+on:
+  push:
+    branches: [ "main", "master", "fix/agent-sandbox-2" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-isolation:
+    name: "Python runner tests (real bubblewrap + cgroup v2)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install bubblewrap and the cgroup delegation it needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          bwrap --version
+          # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor:
+          # the shipped bwrap profile allows them for the distro binary only.
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns || true
+          # A cgroup v2 area owned by the runner user: the server probes it
+          # through AIV0_CGROUP_ROOT and refuses to enforce (or to run) without it.
+          sudo mkdir -p /sys/fs/cgroup/aiv0
+          sudo chown "$(id -u):$(id -g)" /sys/fs/cgroup/aiv0
+          stat -c '%U %G' /sys/fs/cgroup/aiv0
+          mount | grep cgroup2
+
+      - name: Runner unit tests (isolation, limits, refusal, cancellation, audit)
+        env:
+          AIV0_CGROUP_ROOT: /sys/fs/cgroup/aiv0
+        run: |
+          cd tools/sandbox-runner
+          python3 -m unittest -v test_server 2>&1 | tee unittest.log
+          # A skipped cgroup test is a missing proof, not a pass.
+          if grep -q "skipped" unittest.log; then
+            echo "::error::a runner test was skipped on CI; the isolation proof is incomplete"
+            grep -n "skipped" unittest.log
+            exit 1
+          fi
+
+  app-to-runner:
+    name: "Android client against the real runner (SandboxRunnerLiveTest)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Install bubblewrap and delegate a cgroup
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo mkdir -p /sys/fs/cgroup/aiv0
+          sudo chown "$(id -u):$(id -g)" /sys/fs/cgroup/aiv0
+
+      - name: Start the real runner
+        env:
+          AIV0_CGROUP_ROOT: /sys/fs/cgroup/aiv0
+          AIV0_RUNNER_TOKEN: ci-only-token-not-a-secret
+          AIV0_RUNNER_PORT: "8765"
+        run: |
+          cd tools/sandbox-runner
+          python3 server.py > ../../runner.log 2>&1 &
+          echo $! > ../../runner.pid
+          cd ../..
+          for i in $(seq 1 30); do
+            if curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8765/mcp -H 'content-type: application/json' \
+                 -H "authorization: Bearer $AIV0_RUNNER_TOKEN" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | grep -qE '^(200|400|406)$'; then
+              echo "runner is up"; break
+            fi
+            sleep 1
+          done
+          # The runner refuses to start when any required mechanism is unenforced.
+          if ! kill -0 "$(cat runner.pid)" 2>/dev/null; then
+            echo "::error::runner exited at startup"; cat runner.log; exit 1
+          fi
+          cat runner.log
+
+      - name: Live test through the app's MCP client (fails if skipped)
+        env:
+          AIV0_LIVE_RUNNER_URL: http://127.0.0.1:8765/mcp
+          AIV0_LIVE_RUNNER_TOKEN: ci-only-token-not-a-secret
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --tests 'com.example.application.governed.SandboxRunnerLiveTest' --no-daemon --console=plain
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, sys
+          ran = skipped = failed = 0
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  if "SandboxRunnerLiveTest" not in (case.get("classname") or ""):
+                      continue
+                  if case.find("skipped") is not None:
+                      skipped += 1
+                  elif case.find("failure") is not None or case.find("error") is not None:
+                      failed += 1
+                  else:
+                      ran += 1
+          print(f"live tests ran={ran} skipped={skipped} failed={failed}")
+          if skipped or failed or ran == 0:
+              sys.exit("the live runner test did not run cleanly")
+          PY
+
+      - name: Runner log
+        if: always()
+        run: cat runner.log || true

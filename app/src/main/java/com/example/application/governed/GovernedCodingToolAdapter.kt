@@ -118,7 +118,8 @@ class GovernedCodingToolAdapter(
                 arguments = input.arguments,
                 projectId = projectId,
                 workspaceId = workspaceId,
-                approvalTokenId = token
+                approvalTokenId = token,
+                toolCallId = input.toolCallId
             )
         }
 }

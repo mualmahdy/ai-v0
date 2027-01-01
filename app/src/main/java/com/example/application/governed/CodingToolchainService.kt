@@ -76,8 +76,10 @@ class CodingToolchainService(
         projectId: Long,
         workspaceId: String,
         approvalTokenId: String? = null,
-        /** Terminal only: keeps one sandbox across commands. */
-        sandboxSessionKey: String? = null
+        /** Terminal only. Runs never share a workspace: each run holds exactly its approved files. */
+        sandboxSessionKey: String? = null,
+        /** The model's tool-call id; sandbox approvals are bound to it. */
+        toolCallId: String? = null
     ): Outcome<ToolOutput, ToolFailure> = withContext(Dispatchers.Default) {
 
         // ---- Build the admission request with path arguments -------------
@@ -92,7 +94,8 @@ class CodingToolchainService(
             workspaceId = workspaceId,
             projectId = projectId,
             pathArguments = pathArgs,
-            approvalTokenId = approvalTokenId
+            approvalTokenId = approvalTokenId,
+            toolCallId = toolCallId
         )
 
         // ---- THE ONLY GATE. No bypass. ------------------------------------
@@ -117,7 +120,10 @@ class CodingToolchainService(
             principalId = principalId,
             workspaceId = workspaceId,
             approvedBinding = admissionResult.sandboxBinding,
-            sandboxSessionKey = sandboxSessionKey
+            sandboxSessionKey = sandboxSessionKey,
+            runId = admissionResult.sandboxRunId,
+            runnerId = admissionResult.sandboxRunnerId,
+            runnerPolicyDigest = admissionResult.sandboxRunnerPolicyDigest
         )
     }
 
@@ -129,7 +135,10 @@ class CodingToolchainService(
         principalId: String = "",
         workspaceId: String = "",
         approvedBinding: String? = null,
-        sandboxSessionKey: String? = null
+        sandboxSessionKey: String? = null,
+        runId: String? = null,
+        runnerId: String? = null,
+        runnerPolicyDigest: String? = null
     ): Outcome<ToolOutput, ToolFailure> {
         return when (toolName) {
             "list_files" -> listFiles(projectId, arguments["sub_directory"]?.toString())
@@ -141,11 +150,22 @@ class CodingToolchainService(
             "rename_file" -> renameFile(projectId, arguments["from_path"]?.toString() ?: "", arguments["to_path"]?.toString() ?: "")
             "delete_file" -> deleteFile(projectId, arguments["path"]?.toString() ?: "")
             "apply_run_outputs" -> {
-                val applied = runOutputs?.apply(arguments["run_id"]?.toString().orEmpty(), projectId, approvedBinding)
+                val outputs = runOutputs
                     ?: return Outcome.Error(ToolFailure.CapabilityUnavailable(toolName, "لا توجد منطقة حجر للمخرجات."))
+                val applied = outputs.apply(
+                    arguments["run_id"]?.toString().orEmpty(), projectId, workspaceId, principalId, approvedBinding
+                )
                 applied.fold(
                     onSuccess = { Outcome.Success(ToolOutput(content = it)) },
-                    onFailure = { Outcome.Error(ToolFailure.SecurityDenied("RUN_OUTPUTS_REJECTED", it.message.orEmpty())) }
+                    onFailure = { e ->
+                        when (e) {
+                            is com.example.infrastructure.tools.ApplyException -> Outcome.Error(
+                                ToolFailure.InternalExecutionError(e.message.orEmpty()),
+                                diagnosticMessage = e.message.orEmpty()
+                            )
+                            else -> Outcome.Error(ToolFailure.SecurityDenied("RUN_OUTPUTS_REJECTED", e.message.orEmpty()))
+                        }
+                    }
                 )
             }
             "run_code", "run_tests", "run_terminal" -> {
@@ -181,7 +201,11 @@ class CodingToolchainService(
                             code = arguments["code"]?.toString().takeIf { toolName == "run_code" },
                             command = arguments["command"]?.toString().takeIf { toolName == "run_terminal" },
                             approvedBinding = approvedBinding,
-                            sessionKey = sandboxSessionKey.takeIf { toolName == "run_terminal" }
+                            sessionKey = sandboxSessionKey.takeIf { toolName == "run_terminal" },
+                            runId = runId,
+                            requiredEnforcement = com.example.domain.core.security.sandbox.SandboxProtocol.REQUIRED_ENFORCEMENT.toList(),
+                            runnerId = runnerId,
+                            runnerPolicyDigest = runnerPolicyDigest
                         )
                     )
                     when (submission) {
@@ -248,6 +272,8 @@ class CodingToolchainService(
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.ResourceLimit ->
                     result = failure("أوقف المشغّل الأمر لتجاوزه حد الموارد: ${event.limit}")
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.StatusUpdate -> Unit
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.CancelRequested ->
+                    log.appendLine("[طُلب الإلغاء — يجري إيقاف شجرة العمليات]")
             }
         }
         } catch (e: kotlinx.coroutines.CancellationException) {

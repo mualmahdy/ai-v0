@@ -1264,7 +1264,9 @@ class AppContainer(context: Context) {
     }
 
     val humanApprovalGate: HumanApprovalGate by lazy {
-        HumanApprovalGate(store = humanApprovalStore)
+        // The approval lifecycle (requested / approved / rejected / expired / consumed / refused /
+        // cancelled) is audited through the same sink as admission decisions.
+        HumanApprovalGate(store = humanApprovalStore, audit = admissionAuditPort)
     }
 
     val admissionAuditPort: AdmissionAuditPort by lazy {
@@ -1384,8 +1386,8 @@ class AppContainer(context: Context) {
             rateLimitCheck = { scopeKey -> rateLimitGovernor.tryAcquire(scopeKey) },
             approvalGate = humanApprovalGate,
             sandboxService = sandboxLifecycleService,
-            sandboxPlanner = com.example.domain.core.security.sandbox.SandboxPlanPort { tool, arguments, projectId ->
-                sandboxPlanBuilder.plan(tool, arguments, projectId)
+            sandboxPlanner = com.example.domain.core.security.sandbox.SandboxPlanPort { tool, arguments, projectId, runId ->
+                sandboxPlanBuilder.plan(tool, arguments, projectId, runId)
             },
             auditSink = admissionAuditPort,
             // GAP-02 part 2 (ADR-2c): standing-consent check at stage 9 —
@@ -1409,13 +1411,23 @@ class AppContainer(context: Context) {
         )
     }
 
-    private fun openRunnerSession(server: com.example.domain.core.extension.McpServerDescriptor) =
-        com.example.infrastructure.mcp.McpSession(
+    /**
+     * One MCP session to a runner endpoint. [pin] (the approved runner's certificate key, for https)
+     * is enforced by the transport; without it the handshake still records the key the server
+     * presented so that approving the runner can pin it.
+     */
+    private fun openRunnerConnection(
+        server: com.example.domain.core.extension.McpServerDescriptor,
+        pin: String?
+    ): com.example.infrastructure.tools.RunnerConnection {
+        val base = governedHttpClientFactory.create(connectTimeoutSeconds = 6, readTimeoutSeconds = 80).newBuilder()
+        val recorder = com.example.infrastructure.network.TlsPinning.apply(base, server.endpointUri, pin)
+        val session = com.example.infrastructure.mcp.McpSession(
             endpoint = server.endpointUri,
             transport = com.example.infrastructure.mcp.OkHttpMcpTransport(
                 server.endpointUri,
                 // Longer than the runner's 70s ceiling.
-                governedHttpClientFactory.create(connectTimeoutSeconds = 6, readTimeoutSeconds = 80),
+                base.build(),
                 egressControl
             ),
             bearerToken = {
@@ -1423,6 +1435,11 @@ class AppContainer(context: Context) {
                 (stored as? com.example.domain.core.Outcome.Success)?.value
             }
         )
+        return com.example.infrastructure.tools.RunnerConnection(session) { recorder.lastLeafPin.get() }
+    }
+
+    private fun openRunnerSession(server: com.example.domain.core.extension.McpServerDescriptor) =
+        openRunnerConnection(server, null).session
 
     /** Which endpoints the USER trusts as sandbox runners (never inferred from tool names). */
     val sandboxRunnerTrust: com.example.infrastructure.tools.SandboxRunnerTrust by lazy {
@@ -1431,12 +1448,33 @@ class AppContainer(context: Context) {
             servers = {
                 extensionManager.mcpServers.value.filter { !it.endpointUri.startsWith("inprocess://") }
             },
-            openSession = ::openRunnerSession
+            openSession = ::openRunnerConnection
         )
     }
 
     val sandboxOutputStaging: com.example.infrastructure.tools.SandboxOutputStaging by lazy {
-        com.example.infrastructure.tools.SandboxOutputStaging(workspaceStorage)
+        com.example.infrastructure.tools.SandboxOutputStaging(workspaceStorage) { line ->
+            // Ids, hashes and outcomes only — never file content.
+            database.auditEventDao().insert(
+                com.example.infrastructure.persistence.entities.AuditEventEntity(
+                    actorType = "SYSTEM",
+                    actorId = "sandbox-output-staging",
+                    action = "SANDBOX_OUTPUT_APPLY",
+                    resourceType = "WORKSPACE",
+                    resourceId = "sandbox-outputs",
+                    sourceScopeType = "WORKSPACE",
+                    sourceScopeId = "",
+                    targetScopeType = "WORKSPACE",
+                    targetScopeId = "",
+                    policy = "AI-V0-SEC-SBX-02",
+                    result = line.substringBefore(' '),
+                    reason = line,
+                    workspaceId = null,
+                    projectId = null,
+                    occurredAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
     }
 
     val sandboxPlanBuilder: com.example.infrastructure.tools.SandboxPlanBuilder by lazy {
@@ -1490,6 +1528,7 @@ class AppContainer(context: Context) {
                 if (workspaceId == null || projectId == null) null else workspaceId to projectId
             },
             userId = { localPrincipalId },
+            runner = mcpSandboxRunner,
             closeSandbox = { mcpSandboxRunner.closeSession(it) }
         )
     }

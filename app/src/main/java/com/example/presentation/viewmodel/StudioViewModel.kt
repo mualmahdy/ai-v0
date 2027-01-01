@@ -2589,7 +2589,9 @@ errorMessage = UiText.Res(
                                 // §8/§9: the consent request is durable in the
                                 // execution's OWN session (save-to-originating);
                                 // it NEVER surfaces in another scope's view.
-                                event.failureCode == APPROVAL_REQUIRED_CODE -> {
+                                event.failureCode == APPROVAL_REQUIRED_CODE || event.failureCode == APPROVAL_WAITING_CODE -> {
+                                    // A consent request raised INSIDE a running tool call (the call waits for the
+                                    // decision) is shown the same way; its resolution clears the pause below.
                                     approvalRequested = true
                                     requestApprovalBlock(
                                         kernelExecutionId = event.executionId,
@@ -2598,6 +2600,7 @@ errorMessage = UiText.Res(
                                         pinnedWorkspaceId = pinnedWorkspaceId
                                     )
                                 }
+                                event.failureCode == APPROVAL_RESOLVED_CODE -> approvalRequested = false // the waiting tool call resumes
                                 approvalRequested -> Unit // §8 cascade — nothing further
                                 // D-11 MERGE: the failure renders with the run's
                                 // terminal event (Completed folds it) or the
@@ -2654,8 +2657,11 @@ errorMessage = UiText.Res(
                             }
                         )
                     }
+                    if (event is ExecutionEvent.Error && event.failureCode == APPROVAL_RESOLVED_CODE) {
+                        approvalRequested = false
+                    }
                     if (event is ExecutionEvent.Error &&
-                        event.failureCode != APPROVAL_REQUIRED_CODE && !approvalRequested
+                        event.failureCode !in CONSENT_SIGNAL_CODES && !approvalRequested
                     ) {
                         // D-11 MERGE: record only — the terminal Completed (or
                         // the finally-guard, if the kernel dies first) lands the
@@ -2673,7 +2679,7 @@ errorMessage = UiText.Res(
                     // block could be transiently erased and the retry path then
                     // saw a live-less state). The update lambda below stays PURE.
                     if (event is ExecutionEvent.Error &&
-                        event.failureCode == APPROVAL_REQUIRED_CODE
+                        (event.failureCode == APPROVAL_REQUIRED_CODE || event.failureCode == APPROVAL_WAITING_CODE)
                     ) {
                         approvalRequested = true
                         requestApprovalBlock(
@@ -3756,6 +3762,10 @@ errorMessage = UiText.Res(
 
         /** The kernel's honest failure code for a consent-blocked execution. */
         const val APPROVAL_REQUIRED_CODE = "HUMAN_APPROVAL_REQUIRED"
+        /** Non-fatal signals of an approval awaited INSIDE a running tool call (it resumes when resolved). */
+        const val APPROVAL_WAITING_CODE = "HUMAN_APPROVAL_WAITING"
+        const val APPROVAL_RESOLVED_CODE = "HUMAN_APPROVAL_RESOLVED"
+        val CONSENT_SIGNAL_CODES = setOf(APPROVAL_REQUIRED_CODE, APPROVAL_WAITING_CODE, APPROVAL_RESOLVED_CODE)
 
         /**
          * ARTIFACT CANVAS (§10): the preview's rendering cap — the FULL
