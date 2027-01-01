@@ -25,4 +25,24 @@
     <string name="ext_runner_limits">الحدود</string>
     <string name="ext_runner_toolchains">الأدوات</string>
     <string name="ext_runner_trust_note">بعد الاعتماد يُرفض أي تشغيل إذا تغيّر العنوان أو الهوية أو الإصدار أو السياسة أو الشهادة أو نتيجة الفحص. ينتهي الاعتماد بعد 90 يوماً ويمكن إلغاؤه.</string>
+    <string name="run_card_runner">المشغّل: %1$s</string>
+    <string name="run_card_trust_verified">موثّق (فحص التطبيق للعزل ناجح)</string>
+    <string name="run_card_trust_rejected">غير موثوق: %1$s</string>
+    <string name="run_card_trust_none">لا يوجد مشغّل معزول موثوق</string>
+    <string name="run_card_trust_unknown">لم يُفحص المشغّل بعد</string>
+    <string name="run_card_phase_waiting">بانتظار موافقتك — لم يُرسل شيء</string>
+    <string name="run_card_phase_submitted">أُرسل إلى المشغّل (لم يصل بعد ما يؤكد بدء التنفيذ)</string>
+    <string name="run_card_phase_running">قيد التنفيذ</string>
+    <string name="run_card_phase_cancelling">يجري الإلغاء — يُؤكَّد بعد توقف شجرة العمليات</string>
+    <string name="run_card_phase_finished">انتهى</string>
+    <string name="run_card_phase_failed">فشل</string>
+    <string name="run_card_phase_timed_out">انتهت المهلة</string>
+    <string name="run_card_phase_cancelled">أُلغي وتأكّد توقف العمليات</string>
+    <string name="run_card_phase_refused">رُفض قبل التنفيذ</string>
+    <string name="run_card_phase_unknown">لا يوجد تشغيل</string>
+    <string name="run_card_exit">رمز الخروج %1$d</string>
+    <string name="run_card_run">التشغيل %1$s</string>
+    <string name="run_card_limits">الحدود لهذا التشغيل — ما أبلغ المشغّل به فعلاً:</string>
+    <string name="run_card_limits_missing">لا دليل من المشغّل عن بعض الحدود المطلوبة</string>
+    <string name="run_card_cancel">ألغِ هذا التشغيل</string>
 </resources>

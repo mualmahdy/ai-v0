@@ -4,19 +4,27 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.application.extension.ExtensionManager
+import com.example.application.governed.SandboxFixture
+import com.example.application.governed.SandboxRunCard
+import com.example.application.governed.SandboxRunCards
+import com.example.application.governed.SandboxTerminalService
 import com.example.application.registry.ComponentRegistry
 import com.example.domain.core.Outcome
 import com.example.domain.core.extension.SkillState
 import com.example.infrastructure.skills.ExecutableSkill
 import com.example.infrastructure.mcp.McpClient
 import com.example.infrastructure.integration.IntegrationGateway
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -238,5 +246,77 @@ class ExtensionsViewModelTest {
         awaitUntil { bare.state.value.skills.isNotEmpty() }
         assertNotNull(bare.state.value)
         assertTrue(bare.state.value.plugins.isEmpty())
+    }
+
+    // ---- Remediation §9: the terminal's run card is derived from runtime state ----
+
+    private fun sandboxViewModel(f: SandboxFixture): ExtensionsViewModel {
+        val terminal = SandboxTerminalService(f.toolchain, f.gate, { "ws" to 1L }, { "user" }, f.runner)
+        return ExtensionsViewModel(manager, runnerTrust = f.trust, terminal = terminal).also { it.refreshRunnerStatus() }
+    }
+
+    @Test
+    fun `the run card waits for approval under the approval's run id and nothing is sent`() = runBlocking {
+        val f = SandboxFixture()
+        f.trustRunner()
+        val vm = sandboxViewModel(f)
+        assertNull(vm.state.value.terminalCard)
+        vm.runTerminalCommand("ls", "")
+        awaitUntil(timeoutMs = 20_000L) { vm.state.value.terminalApproval != null }
+        val card = checkNotNull(vm.state.value.terminalCard)
+        assertEquals(SandboxRunCard.Phase.WAITING_APPROVAL, card.phase)
+        assertEquals(vm.state.value.terminalApproval?.runId, card.runId)
+        assertEquals(SandboxRunCard.Trust.VERIFIED, card.trust)
+        assertEquals(SandboxRunCards.EXTERNAL, card.runnerType)
+        assertFalse("waiting for consent is not cancellable", card.phase.canCancel)
+        assertTrue(f.wire.commands.isEmpty())
+    }
+
+    @Test
+    fun `after the run the card keeps the final state and the limits the runner reported`() = runBlocking {
+        val f = SandboxFixture()
+        f.trustRunner()
+        f.wire.evidence = JSONObject().put("cpu", JSONObject().put("state", "verified").put("mechanism", "cgroup-v2:cpu.max")
+            .put("requested", "200%").put("verified", "3%"))
+        val vm = sandboxViewModel(f)
+        vm.runTerminalCommand("ls", "")
+        awaitUntil(timeoutMs = 20_000L) { vm.state.value.terminalApproval != null }
+        vm.approveTerminalCommand()
+        awaitUntil(timeoutMs = 20_000L) { vm.state.value.terminalCard?.phase?.isTerminal == true && !vm.state.value.terminalBusy }
+        val card = checkNotNull(vm.state.value.terminalCard)
+        assertEquals(SandboxRunCard.Phase.FINISHED, card.phase)
+        assertEquals("runner-1", card.runnerId)
+        assertEquals("3%", card.limits.first { it.limit == "cpu" }.verified)
+        assertFalse("the fake runner reported one limit only", card.limitsComplete)
+        assertFalse(card.phase.canCancel)
+        // The terminal log stays the command's own text; the limits live in the card.
+        assertTrue(vm.state.value.terminalLog.endsWith("42\n[exit code 0, 0.01s]\n"))
+    }
+
+    @Test
+    fun `cancel is bound to the live run only and the card shows cancelling then cancelled`() = runBlocking {
+        val f = SandboxFixture()
+        f.trustRunner()
+        f.wire.hold = CompletableDeferred()
+        val vm = sandboxViewModel(f)
+        vm.runTerminalCommand("ls", "")
+        awaitUntil(timeoutMs = 20_000L) { vm.state.value.terminalApproval != null }
+        vm.approveTerminalCommand()
+        awaitUntil(timeoutMs = 20_000L) { vm.state.value.terminalRun != null }
+        val live = checkNotNull(vm.state.value.terminalRun)
+        assertTrue(vm.state.value.terminalCard?.phase?.canCancel == true)
+        vm.cancelTerminalRun()
+        try {
+            awaitUntil(timeoutMs = 8_000L) { vm.state.value.terminalCard?.phase == SandboxRunCard.Phase.CANCELLED && !vm.state.value.terminalBusy }
+        } catch (e: AssertionError) {
+            throw AssertionError("status=${runBlocking { f.runner.status(live.runId) }?.phase} sent=${f.wire.commands.map { it.optString("run_id") }} " +
+                "deletes=${f.wire.deletes} card=${vm.state.value.terminalCard?.phase} run=${vm.state.value.terminalRun} last=${vm.state.value.terminalLastRun} " +
+                "busy=${vm.state.value.terminalBusy} cancelling=${vm.state.value.terminalCancelling} log=${vm.state.value.terminalLog.take(200)}", e)
+        }
+        assertEquals(live.runId, vm.state.value.terminalCard?.runId)
+        assertEquals("CANCELLED", vm.state.value.terminalCard?.reason)
+        // Nothing is live any more: a second cancel is a no-op and never reaches another run.
+        vm.cancelTerminalRun()
+        assertEquals(SandboxRunCard.Phase.CANCELLED, vm.state.value.terminalCard?.phase)
     }
 }

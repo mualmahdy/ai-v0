@@ -243,7 +243,7 @@ class RunnerTest(RunnerCase):
         outside = "/tmp/aiv0-escape-probe"
         self.text(f"ln -s /tmp out; ln -s {outside} link; mkfifo pipe; echo owned > link 2>&1; echo owned > out/aiv0-escape-probe 2>&1")
         self.assertFalse(os.path.exists(outside))
-        # \"out/...\" and \"link\" need no refusal: each run's upload dir is fresh, so they are plain new
+        # "out/..." and "link" need no refusal: each run's upload dir is fresh, so they are plain new
         # files there — the links a previous run planted existed only in that run's (now gone) workspace.
         for index, name in enumerate(("../x", "/etc/x", "a/../b", "", "a//b", "a/./b", "a/", "/abs", "a\\b", ".", "..")):
             reply = self.post("tools/call", {"name": "run_command", "arguments": {"command": "true", "run_id": f"run-path-{index}", "files": {name: "owned"}}}, self.session())[0]
@@ -258,16 +258,16 @@ class RunnerTest(RunnerCase):
     def test_sandboxed_code_cannot_create_namespaces_mount_or_use_keyctl_but_can_fork(self):
         arch = server.host_arch()   # the numbers of THIS architecture, never another one's
         names = ("keyctl", "add_key", "unshare", "setns", "ptrace")
-        table = ", ".join(f'(\"{n}\", {server.DENIED_SYSCALLS[arch][n]})' for n in names)
+        table = ", ".join(f'("{n}", {server.DENIED_SYSCALLS[arch][n]})' for n in names)
         script = ("unshare -Ur true 2>&1 || echo UNSHARE_BLOCKED; mkdir -p /tmp/m; mount -t tmpfs none /tmp/m 2>&1 | head -1 || true; "
                   "python3 -c 'import ctypes, os, threading\n"
                   "libc = ctypes.CDLL(None, use_errno=True)\n"
                   f"for name, nr in ({table}):\n"
                   "    ctypes.set_errno(0); libc.syscall(ctypes.c_long(nr), *[ctypes.c_long(0)] * 6); print(name, ctypes.get_errno())\n"
-                  "threading.Thread(target=lambda: print(\\"thread-ok\\")).start()\n"
+                  "threading.Thread(target=lambda: print(\"thread-ok\")).start()\n"
                   "pid = os.fork()\n"
                   "if pid == 0: os._exit(0)\n"
-                  "os.waitpid(pid, 0); print(\\"fork-ok\\")' 2>&1")
+                  "os.waitpid(pid, 0); print(\"fork-ok\")' 2>&1")
         text = self.text(script)
         self.assertIn("UNSHARE_BLOCKED", text)
         self.assertIn("fork-ok", text)
@@ -289,7 +289,7 @@ class RunnerTest(RunnerCase):
         self.assertEqual([], leftover_sleeps())
 
     def test_per_process_memory_limit_is_enforced_by_the_kernel(self):
-        report = self.run_cmd(f"python3 -c 'x = bytearray({server.PROCESS_MEMORY_BYTES + 64 * server.MB}); print(\\"ALLOCATED\\")'")
+        report = self.run_cmd(f"python3 -c 'x = bytearray({server.PROCESS_MEMORY_BYTES + 64 * server.MB}); print(\"ALLOCATED\")'")
         self.assertEqual("EXITED", report["reason"])
         self.assertNotEqual(0, report["exitCode"])
         self.assertNotIn("\nALLOCATED\n", report["text"])
@@ -310,7 +310,7 @@ class RunnerTest(RunnerCase):
         self.assertEqual(str(server.DISK_BYTES // 1024), report["text"].split("\n")[1].strip())
 
     def test_open_file_limit_is_enforced_by_the_kernel(self):
-        report = self.run_cmd("python3 -c 'import os, sys\nn = 0\ntry:\n    while True: os.open(\\"/dev/null\\", os.O_RDONLY); n += 1\nexcept OSError: pass\nprint(\\"opened\\", n)\nsys.exit(0 if n < %d else 1)'" % (server.NOFILE + 10))
+        report = self.run_cmd("python3 -c 'import os, sys\nn = 0\ntry:\n    while True: os.open(\"/dev/null\", os.O_RDONLY); n += 1\nexcept OSError: pass\nprint(\"opened\", n)\nsys.exit(0 if n < %d else 1)'" % (server.NOFILE + 10))
         self.assertEqual(0, report["exitCode"], report["text"])
 
     def test_output_capture_is_bounded_by_construction(self):
@@ -325,8 +325,8 @@ class RunnerTest(RunnerCase):
         # RLIMIT_CPU (timeout + 1s per process) can never fire before the wall-clock timeout ends the
         # run, so it is verified as a setting, together with the other rlimits, from inside the sandbox.
         text = self.text("python3 -c 'import resource\n"
-                         "for n in (\\"CPU\\", \\"AS\\", \\"FSIZE\\", \\"NOFILE\\", \\"CORE\\"):\n"
-                         "    lim = getattr(resource, \\"RLIMIT_\\" + n)\n"
+                         "for n in (\"CPU\", \"AS\", \"FSIZE\", \"NOFILE\", \"CORE\"):\n"
+                         "    lim = getattr(resource, \"RLIMIT_\" + n)\n"
                          "    print(n, resource.getrlimit(lim)[0])'", timeout_ms=12000)
         for line in ("CPU 13", f"AS {server.PROCESS_MEMORY_BYTES}", f"FSIZE {server.FILE_BYTES}",
                      f"NOFILE {server.NOFILE}", "CORE 0"):

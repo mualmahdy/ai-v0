@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.application.governed.SandboxRunCard
 import com.example.domain.core.extension.SkillState
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.SectionHeader
@@ -592,15 +593,101 @@ private fun McpTokenDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * The run card of the sandbox terminal: runner type, trust state, the run's real state, every limit
+ * as requested-versus-verified, and a cancel button bound to THIS run's id. Every line comes from
+ * [card], which is derived from runtime state; nothing is shown as verified that the runner did not verify.
+ */
+@Composable
+internal fun RunCardStrip(card: SandboxRunCard, cancelling: Boolean, onCancel: (() -> Unit)?) {
+    Surface(
+        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("run_card")
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.run_card_runner, card.backend?.let { "${card.runnerType} ($it)" } ?: card.runnerType) +
+                    " · " + card.runnerId.orEmpty(),
+                style = MaterialTheme.typography.labelMedium
+            )
+            Text(
+                text = when (card.trust) {
+                    SandboxRunCard.Trust.VERIFIED -> stringResource(R.string.run_card_trust_verified)
+                    SandboxRunCard.Trust.REJECTED -> stringResource(R.string.run_card_trust_rejected, card.trustReason.orEmpty())
+                    SandboxRunCard.Trust.NO_RUNNER -> stringResource(R.string.run_card_trust_none)
+                    SandboxRunCard.Trust.UNKNOWN -> stringResource(R.string.run_card_trust_unknown)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (card.trust == SandboxRunCard.Trust.VERIFIED) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = when (card.phase) {
+                        SandboxRunCard.Phase.WAITING_APPROVAL -> stringResource(R.string.run_card_phase_waiting)
+                        SandboxRunCard.Phase.SUBMITTED -> stringResource(R.string.run_card_phase_submitted)
+                        SandboxRunCard.Phase.RUNNING -> stringResource(R.string.run_card_phase_running)
+                        SandboxRunCard.Phase.CANCELLING -> stringResource(R.string.run_card_phase_cancelling)
+                        SandboxRunCard.Phase.FINISHED -> stringResource(R.string.run_card_phase_finished)
+                        SandboxRunCard.Phase.FAILED -> stringResource(R.string.run_card_phase_failed)
+                        SandboxRunCard.Phase.TIMED_OUT -> stringResource(R.string.run_card_phase_timed_out)
+                        SandboxRunCard.Phase.CANCELLED -> stringResource(R.string.run_card_phase_cancelled)
+                        SandboxRunCard.Phase.REFUSED -> stringResource(R.string.run_card_phase_refused)
+                        SandboxRunCard.Phase.UNKNOWN -> stringResource(R.string.run_card_phase_unknown)
+                    } + (card.exitCode?.let { " · " + stringResource(R.string.run_card_exit, it) } ?: ""),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (card.phase.isTerminal && card.phase != SandboxRunCard.Phase.FINISHED && card.phase != SandboxRunCard.Phase.CANCELLED)
+                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).testTag("run_card_phase")
+                )
+                if (onCancel != null) {
+                    TextButton(
+                        onClick = onCancel,
+                        enabled = card.phase.canCancel && !cancelling && card.runId != null,
+                        modifier = Modifier.testTag("btn_cancel_run")
+                    ) { Text(stringResource(R.string.run_card_cancel), maxLines = 1) }
+                }
+            }
+            card.runId?.let { Text(stringResource(R.string.run_card_run, it), style = MaterialTheme.typography.labelSmall) }
+            // The refusal / failure / connection reason exactly as the runtime reported it.
+            com.example.application.governed.SandboxRunCards.problem(card)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("run_card_reason"))
+            }
+            if (card.limits.any { it.state != "unavailable" || it.mechanism != null }) {
+                Text(stringResource(R.string.run_card_limits), style = MaterialTheme.typography.labelSmall)
+                for (limit in card.limits) {
+                    val verdict = com.example.application.governed.SandboxRunCards.limitVerdict(limit)
+                    val value = limit.verified ?: limit.requested
+                    Text(
+                        text = limit.limit + (limit.mechanism?.let { m -> " ($m)" } ?: "") + ": $verdict" + (value?.let { v -> " ($v)" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (limit.state == com.example.application.governed.SandboxRunCards.VERIFIED) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("run_card_limit_${limit.limit}")
+                    )
+                }
+                if (!card.limitsComplete) {
+                    Text(stringResource(R.string.run_card_limits_missing), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun McpTerminalDialog(
     log: String,
     busy: Boolean,
     approvalPrompt: String?,
+    card: SandboxRunCard?,
+    cancelling: Boolean = false,
     onRun: (command: String, files: String) -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCancelRun: (() -> Unit)? = null
 ) {
     var command by rememberSaveable { mutableStateOf("") }
     var files by rememberSaveable { mutableStateOf("") }
@@ -611,6 +698,7 @@ internal fun McpTerminalDialog(
         title = { Text(stringResource(R.string.ext_mcp_terminal), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                card?.let { RunCardStrip(it, cancelling, onCancelRun) }
                 // Shell text is always left-to-right, even in the Arabic UI.
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr

@@ -1,5 +1,6 @@
 package com.example.presentation.viewmodel
 
+import com.example.application.governed.SandboxRunCard
 import com.example.application.governed.SandboxTerminalService
 import com.example.domain.core.security.sandbox.SandboxRunnerDescriptor
 import com.example.infrastructure.tools.SandboxRunnerTrust
@@ -65,6 +66,10 @@ class ExtensionsViewModel(
         val runnerRecords: Map<String, com.example.domain.core.security.sandbox.SandboxTrustRecord> = emptyMap(),
         /** The command currently running, for the cancel button and live state. */
         val terminalRun: SandboxTerminalService.RunView? = null,
+        /** The last run's final state, kept so its outcome and per-limit evidence stay visible. */
+        val terminalLastRun: SandboxTerminalService.RunView? = null,
+        /** Why the last command was refused before anything ran (a security decision). */
+        val terminalRefusal: String? = null,
         val terminalCancelling: Boolean = false,
         /** The external integrations (GitHub / Drive / Notion …). */
         val integrations: List<com.example.domain.core.extension.IntegrationDescriptor> = emptyList(),
@@ -72,7 +77,31 @@ class ExtensionsViewModel(
         val diagnosticBanner: String? = null,
         /** The feature's own honest error channel (global snackbar). */
         val errorMessage: String? = null
-    )
+    ) {
+        /**
+         * The run card of the terminal: derived on every read from the runtime state above (the
+         * runner port's status of one run id, the trust check, the pending approval, the refusal),
+         * never stored, so it cannot drift from what the runner is actually doing.
+         */
+        val terminalCard: com.example.application.governed.SandboxRunCard? get() {
+            val view = terminalRun ?: terminalLastRun
+            if (view == null && terminalApproval == null && terminalRefusal == null) return null
+            val (trust, reason) = when (val status = runnerStatus) {
+                is RunnerStatus.Available -> SandboxRunCard.Trust.VERIFIED to null
+                is RunnerStatus.Rejected -> SandboxRunCard.Trust.REJECTED to status.reason
+                RunnerStatus.NoRunner -> SandboxRunCard.Trust.NO_RUNNER to null
+                RunnerStatus.Unknown -> SandboxRunCard.Trust.UNKNOWN to null
+            }
+            return com.example.application.governed.SandboxRunCards.of(
+                view = view,
+                runner = (runnerStatus as? RunnerStatus.Available)?.runner,
+                trust = trust, trustReason = reason,
+                waitingForApproval = terminalApproval != null,
+                refusal = terminalRefusal,
+                pendingRunId = terminalApproval?.runId
+            )
+        }
+    }
 
     private val _state = MutableStateFlow(ExtensionsUiState())
     val state: StateFlow<ExtensionsUiState> = _state.asStateFlow()
@@ -255,20 +284,25 @@ class ExtensionsViewModel(
         }
     }
 
-    /** Stops the running command's whole process tree; the log says whether the runner confirmed it. */
+    /**
+     * Stops the running command's whole process tree; the log says whether the runner confirmed it.
+     * The cancel is bound to the run id of the run the card shows ([terminalRun]); a finished run,
+     * a reused id or another run's id is never cancelled.
+     */
     fun cancelTerminalRun() {
         val service = terminal ?: return
         val run = _state.value.terminalRun ?: return
+        if (run.isTerminal) return
         _state.update { it.copy(terminalCancelling = true) }
         viewModelScope.launch {
             val confirmed = service.cancel(run.runId)
-            appendTerminal(if (confirmed) "[طُلب الإلغاء]" else "! تعذّر طلب الإلغاء.")
+            appendTerminal(if (confirmed) "[طُلب إلغاء التشغيل ${run.runId}]" else "! تعذّر طلب إلغاء التشغيل ${run.runId}.")
         }
     }
 
     fun closeTerminal() {
         val pending = _state.value.terminalApproval
-        _state.update { it.copy(terminalOpen = false, terminalApproval = null) }
+        _state.update { it.copy(terminalOpen = false, terminalApproval = null, terminalRun = null, terminalLastRun = null, terminalRefusal = null, terminalCancelling = false) }
         viewModelScope.launch {
             pending?.let { terminal?.dismiss(it) }
             terminal?.close()
@@ -279,13 +313,16 @@ class ExtensionsViewModel(
     fun runTerminalCommand(command: String, files: String) {
         val service = terminal ?: return
         if (command.isBlank() || _state.value.terminalBusy || _state.value.terminalApproval != null) return
-        _state.update { it.copy(terminalBusy = true, terminalLog = it.terminalLog + "$ $command\n") }
+        _state.update { it.copy(terminalBusy = true, terminalLog = it.terminalLog + "$ $command\n", terminalRefusal = null, terminalLastRun = null) }
         val paths = files.split(',', '\n', '،').map { it.trim() }.filter { it.isNotEmpty() }
         viewModelScope.launch {
             when (val step = service.prepare(command, paths)) {
                 is SandboxTerminalService.Step.NeedsApproval ->
                     _state.update { it.copy(terminalBusy = false, terminalApproval = step.pending) }
-                is SandboxTerminalService.Step.Output -> appendTerminal(step.text)
+                is SandboxTerminalService.Step.Output -> {
+                    _state.update { it.copy(terminalRefusal = service.lastRefusal()) }
+                    appendTerminal(step.text)
+                }
             }
         }
     }
@@ -299,9 +336,9 @@ class ExtensionsViewModel(
             val started = System.currentTimeMillis()
             val watcher = launch {
                 while (isActive) {
-                    _state.value.terminalRun?.let { view -> _state.update { it.copy(terminalRun = view) } }
                     service.status(pending.runId ?: return@launch)?.let { view ->
-                        _state.update { it.copy(terminalRun = if (view.isTerminal) null else view) }
+                        // A finished run leaves the live slot and stays as the last run's final state.
+                        _state.update { it.copy(terminalRun = if (view.isTerminal) null else view, terminalLastRun = if (view.isTerminal) view else it.terminalLastRun) }
                     } ?: _state.update { it.copy(terminalRun = SandboxTerminalService.RunView(pending.runId.orEmpty(), "SUBMITTED", started, null, null, emptyList())) }
                     delay(400)
                 }
@@ -310,7 +347,14 @@ class ExtensionsViewModel(
                 appendTerminal(service.confirm(pending))
             } finally {
                 watcher.cancel()
-                _state.update { it.copy(terminalRun = null, terminalCancelling = false) }
+                val final = pending.runId?.let { service.status(it) }
+                _state.update {
+                    it.copy(
+                        terminalRun = null, terminalCancelling = false,
+                        terminalLastRun = final?.takeIf { v -> v.isTerminal } ?: it.terminalLastRun,
+                        terminalRefusal = service.lastRefusal()
+                    )
+                }
             }
         }
     }

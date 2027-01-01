@@ -176,7 +176,9 @@ class SandboxRunnerLiveTest {
         f.trustRunner()
         val (runId, submission) = submit(f, "sleep 60 & sleep 60", timeoutMs = 70_000L)
         assertTrue("submission refused: $submission", submission is IsolatedExecutionRunnerPort.RunnerSubmission.Accepted)
-        withTimeout(20_000L) { f.runner.events(runId).first { it is RunnerEvent.StatusUpdate && it.phase == "RUNNING" } }
+        // The run is sent once; the cancel targets exactly this run id while the runner is executing it.
+        withTimeout(20_000L) { f.runner.events(runId).first { it is RunnerEvent.StatusUpdate && it.phase == "SUBMITTED" } }
+        Thread.sleep(1_500L)   // let the runner's process tree start
         val started = System.currentTimeMillis()
         assertTrue(f.runner.cancel(runId))
         val terminal = awaitTerminal(f, runId, 20_000L)

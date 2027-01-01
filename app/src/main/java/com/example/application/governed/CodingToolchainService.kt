@@ -79,7 +79,9 @@ class CodingToolchainService(
         /** Terminal only. Runs never share a workspace: each run holds exactly its approved files. */
         sandboxSessionKey: String? = null,
         /** The model's tool-call id; sandbox approvals are bound to it. */
-        toolCallId: String? = null
+        toolCallId: String? = null,
+        /** Appends what the runner reported per limit for the run to the tool result (the chat's run card). */
+        runFooter: Boolean = true
     ): Outcome<ToolOutput, ToolFailure> = withContext(Dispatchers.Default) {
 
         // ---- Build the admission request with path arguments -------------
@@ -123,7 +125,8 @@ class CodingToolchainService(
             sandboxSessionKey = sandboxSessionKey,
             runId = admissionResult.sandboxRunId,
             runnerId = admissionResult.sandboxRunnerId,
-            runnerPolicyDigest = admissionResult.sandboxRunnerPolicyDigest
+            runnerPolicyDigest = admissionResult.sandboxRunnerPolicyDigest,
+            runFooter = runFooter
         )
     }
 
@@ -138,7 +141,9 @@ class CodingToolchainService(
         sandboxSessionKey: String? = null,
         runId: String? = null,
         runnerId: String? = null,
-        runnerPolicyDigest: String? = null
+        runnerPolicyDigest: String? = null,
+        /** Appends what the runner reported per limit for the run to the tool result (the chat's run card). */
+        runFooter: Boolean = true
     ): Outcome<ToolOutput, ToolFailure> {
         return when (toolName) {
             "list_files" -> listFiles(projectId, arguments["sub_directory"]?.toString())
@@ -210,7 +215,7 @@ class CodingToolchainService(
                     )
                     when (submission) {
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Accepted ->
-                            awaitRun(runner, submission.runId)
+                            awaitRun(runner, submission.runId, runFooter)
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Refused ->
                             Outcome.Error(
                                 ToolFailure.CapabilityUnavailable(
@@ -236,7 +241,8 @@ class CodingToolchainService(
     /** Follows one accepted run to its terminal event; non-zero exit is a failure the model must see. */
     private suspend fun awaitRun(
         runner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort,
-        runId: String
+        runId: String,
+        runFooter: Boolean
     ): Outcome<ToolOutput, ToolFailure> {
         val log = StringBuilder()
         var result: Outcome<ToolOutput, ToolFailure>? = null
@@ -277,13 +283,31 @@ class CodingToolchainService(
             }
         }
         } catch (e: kotlinx.coroutines.CancellationException) {
-            // The user stopped the execution: stop the command too.
+            // The user stopped the execution: stop the command too (this run's id only).
             withContext(kotlinx.coroutines.NonCancellable) { runner.cancel(runId) }
             throw e
         }
-        return result ?: Outcome.Error(
-            ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح.")
+        val outcome = result ?: return Outcome.Error(ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح."))
+        // The run card footer: runner, state and every limit as the runner reported it for THIS run.
+        val footer = if (runFooter) runFooter(runner, runId) else null
+            ?: return outcome
+        return when (outcome) {
+            is Outcome.Success -> Outcome.Success(outcome.value.let { it.copy(content = it.content + "\n\n" + footer) })
+            // The failure keeps its category; only its diagnostic text gains the run facts.
+            is Outcome.Error -> outcome.copy(diagnosticMessage = outcome.diagnosticMessage.ifBlank { outcome.failure.toString() } + "\n\n" + footer)
+            is Outcome.Degraded -> outcome
+        }
+    }
+
+    /** What the runner reported about the run, or null when the runner kept no status for it. */
+    private suspend fun runFooter(runner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort, runId: String): String? {
+        val view = runner.status(runId)?.let { it.toRunView() } ?: return null
+        val card = SandboxRunCards.of(
+            view = view, runner = null,
+            trust = if (view.runnerId != null) SandboxRunCard.Trust.VERIFIED else SandboxRunCard.Trust.NO_RUNNER,
+            trustReason = null, waitingForApproval = false
         )
+        return SandboxRunCards.summary(card) + (SandboxRunCards.problem(card)?.let { "\n$it" } ?: "")
     }
 
     // ---------------------- Tool implementations (REAL) ------------------ //

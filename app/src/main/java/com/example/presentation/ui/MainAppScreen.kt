@@ -300,10 +300,13 @@ fun MainAppScreen(
             log = extensionsState.terminalLog,
             busy = extensionsState.terminalBusy,
             approvalPrompt = extensionsState.terminalApproval?.prompt,
+            card = extensionsState.terminalCard,
+            cancelling = extensionsState.terminalCancelling,
             onRun = extensionsViewModel::runTerminalCommand,
             onApprove = extensionsViewModel::approveTerminalCommand,
             onReject = extensionsViewModel::rejectTerminalCommand,
-            onDismiss = extensionsViewModel::closeTerminal
+            onDismiss = extensionsViewModel::closeTerminal,
+            onCancelRun = extensionsViewModel::cancelTerminalRun
         )
     }
     val navController = rememberNavController()

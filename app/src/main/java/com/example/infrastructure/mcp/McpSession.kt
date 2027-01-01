@@ -68,6 +68,9 @@ class McpSession(
     }
 
     /** Like [callTool] but never re-sent: for calls with side effects. */
+    /** Establishes the session (the initialize handshake) without sending any request that could run code. */
+    suspend fun establish() = mutex.withLock { ensureInitialized() }
+
     suspend fun callToolOnce(name: String, arguments: JSONObject): McpToolResult = mutex.withLock {
         ensureInitialized()
         toolResult(rpc("tools/call", JSONObject().put("name", name).put("arguments", arguments)))

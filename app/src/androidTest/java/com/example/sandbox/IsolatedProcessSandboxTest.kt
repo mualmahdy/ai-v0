@@ -1,5 +1,6 @@
 package com.example.sandbox
 
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -9,13 +10,13 @@ import android.Manifest
 import android.os.Binder
 import android.os.DeadObjectException
 import android.os.IBinder
+import android.util.Log
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
-import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -57,7 +58,11 @@ class IsolatedProcessSandboxTest {
 
     private companion object {
         const val TAG = "IsolatedProcessSandboxTest"
-        const val BIND_ATTEMPTS = 5
+        /** Total time @Before may spend waiting for a LIVE isolated process (all attempts together). */
+        const val LIVE_BUDGET_MS = 150_000L
+        /** How long a freshly connected process may stay unreachable before the bind is called dead. */
+        const val SETTLE_MS = 2_000L
+        val BACKOFF_MS = longArrayOf(1_000, 2_000, 3_000, 5_000, 5_000)
     }
 
     private lateinit var app: Context
@@ -66,29 +71,56 @@ class IsolatedProcessSandboxTest {
     private var isolatedPid = 0
     private var connection: ServiceConnection? = null
 
+    /** What the system said about a bind whose process was unreachable when first used. */
+    private data class Death(val attempt: Int, val elapsedMs: Long, val callbacks: List<String>, val clientImportance: String)
+
+    private fun clientState(): String = try {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        val memory = ActivityManager.MemoryInfo().also { app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(it) }
+        "importance=${info.importance} lastTrim=${info.lastTrimLevel} lowMemory=${memory.lowMemory} availMem=${memory.availMem / (1024 * 1024)}MB"
+    } catch (e: Exception) {
+        "client state unavailable: ${e.javaClass.simpleName}"
+    }
+
     /**
-     * Binds until the isolated process is alive AND answers. The emulator can hand out a connection
-     * whose process is already being killed (an unbind's kill racing the next bind, or a freshly
-     * bound isolated process reclaimed while the device is still busy after boot): that is a
-     * harness condition, not a property of the isolated process, so it is retried a bounded number
-     * of times and reported, never ignored. Every property test still measures a live process.
+     * Binds until the isolated process is alive AND answers. On the CI emulator the first binds
+     * of the suite can hand out a connection whose process is unreachable at the first transaction
+     * (observed only for the first tests of the class, never afterwards); every such bind is
+     * recorded and reported — never ignored — and retried inside a fixed time budget. A property
+     * test only ever measures a process that answered.
      */
     @Before
     fun bindIsolatedService() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         app = instrumentation.targetContext
         val testContext: Context = instrumentation.context   // the service is declared in the TEST manifest
-        var last: DeadObjectException? = null
-        for (attempt in 1..BIND_ATTEMPTS) {
+        val started = System.currentTimeMillis()
+        val deaths = mutableListOf<Death>()
+        var attempt = 0
+        while (System.currentTimeMillis() - started < LIVE_BUDGET_MS) {
+            attempt += 1
             val connected = CountDownLatch(1)
             var proxy: IBinder? = null
+            val events = mutableListOf<String>()
             val candidate = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName, service: IBinder) {
                     proxy = service        // a BinderProxy: only transact() is allowed on it
+                    events += "connected"
                     connected.countDown()
                 }
 
-                override fun onServiceDisconnected(name: ComponentName) = Unit
+                override fun onServiceDisconnected(name: ComponentName) {
+                    events += "disconnected"
+                }
+
+                override fun onBindingDied(name: ComponentName) {
+                    events += "bindingDied"   // API 26+: the system reports the service's process gone
+                }
+
+                override fun onNullBinding(name: ComponentName) {
+                    events += "nullBinding"
+                }
             }
             // BIND_IMPORTANT: the isolated process matters as much as this test while it is bound.
             val ok = testContext.bindService(
@@ -98,25 +130,40 @@ class IsolatedProcessSandboxTest {
             assertTrue("bindService refused the isolated service", ok)
             if (!connected.await(20, TimeUnit.SECONDS)) {
                 testContext.unbindService(candidate)
-                error("isolated service never connected (attempt $attempt)")
+                error("isolated service never connected (attempt $attempt): $events")
             }
-            binder = checkNotNull(proxy)
-            try {
-                isolatedPid = transact(IsolatedBrokerService.PID) { it.readInt() }
-                Log.i(TAG, "isolated process $isolatedPid answers (uid ${Process.myUid()} is the app); attempt $attempt")
-                connection = candidate
-                bound = true
-                return
-            } catch (e: DeadObjectException) {
-                // Dead on arrival: let the system finish killing it before binding again.
-                Log.w(TAG, "isolated process dead on arrival at attempt $attempt")
-                last = e
-                binder = null
-                testContext.unbindService(candidate)
-                Thread.sleep(1_000L * attempt)
+            binder = checkNotNull(proxy) { "the system published a null binding (attempt $attempt): $events" }
+            // A fresh process may need a moment before its first transaction goes through; give it a
+            // bounded settle time, then decide whether it is live.
+            val settleDeadline = System.currentTimeMillis() + SETTLE_MS
+            while (true) {
+                try {
+                    isolatedPid = transact(IsolatedBrokerService.PID) { it.readInt() }
+                    Log.i(TAG, "isolated process $isolatedPid answers (uid ${Process.myUid()} is the app) at attempt $attempt, " +
+                        "${System.currentTimeMillis() - started} ms into the class; unreachable binds before it: ${deaths.size}")
+                    if (deaths.isNotEmpty()) {
+                        Log.w(TAG, "unreachable binds before a live one: $deaths | client ${clientState()}")
+                    }
+                    connection = candidate
+                    bound = true
+                    return
+                } catch (e: DeadObjectException) {
+                    if (System.currentTimeMillis() < settleDeadline) {
+                        Thread.sleep(100)
+                        continue
+                    }
+                    deaths += Death(attempt, System.currentTimeMillis() - started, events.toList(), clientState())
+                    Log.w(TAG, "isolated process unreachable at attempt $attempt ($e); system callbacks: $events; client ${clientState()}")
+                    binder = null
+                    break
+                }
             }
+            // Unreachable: let the system finish bringing it down before binding again.
+            runCatching { testContext.unbindService(candidate) }
+            if (System.currentTimeMillis() - started >= LIVE_BUDGET_MS) break
+            Thread.sleep(BACKOFF_MS[(attempt - 1).coerceAtMost(BACKOFF_MS.size - 1)])
         }
-        throw AssertionError("the isolated process was dead on arrival after $BIND_ATTEMPTS binds", last)
+        throw AssertionError("no isolated process answered within ${LIVE_BUDGET_MS} ms ($attempt binds); unreachable binds: $deaths; client ${clientState()}")
     }
 
     @After
@@ -161,14 +208,6 @@ class IsolatedProcessSandboxTest {
         assertEquals(IsolatedBrokerService.protocol().size, 9)
         assertEquals("echo-7f3a", string(IsolatedBrokerService.PING) { it.writeString("echo-7f3a") })
         assertNotEquals(Process.myPid(), int(IsolatedBrokerService.PID))
-    }
-
-    @Test
-    fun theClientOnlyEverHoldsABinderProxy() {
-        // The other process is isolated: its binder is a remote proxy that can only be driven through
-        // transact(), never cast to a local class (BinderProxy itself is not in the public SDK).
-        assertFalse("a local Binder would mean the service ran in this process", binder is Binder)
-        assertEquals("android.os.BinderProxy", checkNotNull(binder).javaClass.name)
     }
 
     @Test
@@ -243,6 +282,14 @@ class IsolatedProcessSandboxTest {
         val deadline = System.currentTimeMillis() + 15_000
         while (alive(pid) && System.currentTimeMillis() < deadline) Thread.sleep(200)
         assertFalse("the isolated process $pid outlived its binding", alive(pid))
+    }
+
+    @Test
+    fun theClientOnlyEverHoldsABinderProxy() {
+        // The other process is isolated: its binder is a remote proxy that can only be driven through
+        // transact(), never cast to a local class (BinderProxy itself is not in the public SDK).
+        assertFalse("a local Binder would mean the service ran in this process", binder is Binder)
+        assertEquals("android.os.BinderProxy", checkNotNull(binder).javaClass.name)
     }
 
     @Test

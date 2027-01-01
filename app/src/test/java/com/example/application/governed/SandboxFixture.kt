@@ -80,6 +80,10 @@ class FakeRunnerWire(var isRunner: Boolean = true) : McpTransport {
     var finishedBeforeDrop = true
     var duplicateRunIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     var wrongPolicyDigest = false
+    /** Per-limit evidence the fake runner reports for a run (the shape of server.py's evidence object). */
+    var evidence: JSONObject? = null
+    /** When set, tools/call answers with an error result carrying this text (the runner's own refusal). */
+    var refuseWith: String? = null
     private val recorded = ConcurrentHashMap<String, JSONObject>()
     var lastPin: String? = null
     var pinsSeen = CopyOnWriteArrayList<String?>()
@@ -153,6 +157,10 @@ class FakeRunnerWire(var isRunner: Boolean = true) : McpTransport {
                 val structured = JSONObject().put("runId", runId).put("state", "COMPLETED").put("reason", reason).put("limit", JSONObject.NULL)
                     .put("limitHits", JSONArray()).put("exitCode", if (reason == "EXITED") exitCode else JSONObject.NULL)
                     .put("outputs", outputs).put("skippedOutputs", JSONArray()).put("deleted", JSONArray()).put("text", text)
+                    .put("evidence", evidence ?: JSONObject.NULL)
+                refuseWith?.let { refusal ->
+                    return ok(JSONObject().put("content", JSONArray().put(JSONObject().put("type", "text").put("text", refusal))).put("isError", true))
+                }
                 // A lost reply: the server may or may not have finished the run before the connection died.
                 if (dropCallNumber == calls) {
                     if (finishedBeforeDrop) recorded[runId] = structured

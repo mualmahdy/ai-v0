@@ -10,6 +10,8 @@ import com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunState
 import com.example.infrastructure.mcp.McpSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -57,7 +59,13 @@ class McpSandboxRunnerAdapter(
         @Volatile var exitCode: Int? = null
         @Volatile var outputs: List<String> = emptyList()
         @Volatile var limitHits: List<String> = emptyList()
+        /** What the runner reported per limit for THIS run (requested / configured / verified / unavailable). */
+        @Volatile var evidence: List<IsolatedExecutionRunnerPort.LimitEvidence> = emptyList()
+        @Volatile var failureCause: IsolatedExecutionRunnerPort.FailureCause? = null
+        @Volatile var reason: String? = null
         @Volatile var cancelRequested = false
+        /** Set right before the command is handed to the session; once true the runner may be executing it. */
+        @Volatile var callSent = false
         @Volatile var session: McpSession? = null
         @Volatile var job: Job? = null
     }
@@ -117,9 +125,21 @@ class McpSandboxRunnerAdapter(
                 .put("files", JSONObject(prepared.files as Map<*, *>))
             // Exactly once: the call is never re-sent. If the connection drops, the runner's own record
             // of this run id decides what happened (resume a finished run, never repeat it).
+            // The session is established first; only then is the command handed over.
+            try {
+                session.establish()
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                return resumeAfterDisconnect(run, e)
+            }
+            run.callSent = true
+            // A cancel that arrived before this line ends the run here: the command has not been sent.
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val report = try {
                 val result = session.callToolOnce("run_command", arguments)
-                if (result.isError) return finish(run, RunnerEvent.Failed(run.id, null, result.text.take(500).ifBlank { "المشغّل لم يُرجع نتيجة" }))
+                // An error reply is the runner's own refusal (a limit or isolation mechanism was not
+                // enforced, a run id was reused, …): nothing ran.
+                if (result.isError) return finish(run, RunnerEvent.Failed(run.id, null, result.text.take(500).ifBlank { "المشغّل لم يُرجع نتيجة" }, IsolatedExecutionRunnerPort.FailureCause.RUNNER_REFUSED))
                 result.structured ?: return finish(run, RunnerEvent.Failed(run.id, null, "المشغّل لم يُرجع نتيجة منظمة"))
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
@@ -147,6 +167,8 @@ class McpSandboxRunnerAdapter(
         )
         run.outputs = staged.files.map { it.path }
         run.limitHits = report.optJSONArray("limitHits")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+        run.evidence = evidenceOf(report.optJSONObject("evidence"))
+        run.reason = report.optString("reason").takeIf { it.isNotBlank() }
         staged.rejected.forEach { run.events.emit(RunnerEvent.LogLine(run.id, "[ناتج مرفوض] $it")) }
         val exit = if (report.isNull("exitCode")) null else report.optInt("exitCode")
         run.exitCode = exit
@@ -170,12 +192,12 @@ class McpSandboxRunnerAdapter(
 
     /** The connection dropped mid-call: ask the runner what became of this run id; never send it again. */
     private suspend fun resumeAfterDisconnect(run: Run, cause: Exception) {
-        val session = run.session ?: return finish(run, RunnerEvent.Failed(run.id, null, "انقطع الاتصال بالمشغّل ولم يُعَد التنفيذ: ${cause.message?.take(200)}"))
+        val session = run.session ?: return finish(run, RunnerEvent.Failed(run.id, null, "انقطع الاتصال بالمشغّل ولم يُعَد التنفيذ: ${cause.message?.take(200)}", IsolatedExecutionRunnerPort.FailureCause.CONNECTION_LOST))
         val status = try {
             session.runStatus(run.id)
         } catch (e: Exception) {
             e.rethrowIfCancellation()
-            return finish(run, RunnerEvent.Failed(run.id, null, "انقطع الاتصال بالمشغّل وتعذّر معرفة مصير التشغيل؛ لم يُعَد الإرسال: ${e.message?.take(200)}"))
+            return finish(run, RunnerEvent.Failed(run.id, null, "انقطع الاتصال بالمشغّل وتعذّر معرفة مصير التشغيل؛ لم يُعَد الإرسال: ${e.message?.take(200)}", IsolatedExecutionRunnerPort.FailureCause.CONNECTION_LOST))
         }
         when (status.optString("state")) {
             "COMPLETED", "FAILED", "TIMED_OUT", "CANCELLED" -> status.optJSONObject("result")?.let { complete(run, run.prepared, it, session) }
@@ -189,9 +211,9 @@ class McpSandboxRunnerAdapter(
                         again.optJSONObject("result")?.let { return complete(run, run.prepared, it, session) }
                     }
                 }
-                finish(run, RunnerEvent.Failed(run.id, null, "التشغيل مستمر لدى المشغّل بعد انقطاع الاتصال؛ لم يُعَد الإرسال — ألغِه من الطرفية إن لزم"))
+                finish(run, RunnerEvent.Failed(run.id, null, "التشغيل مستمر لدى المشغّل بعد انقطاع الاتصال؛ لم يُعَد الإرسال — ألغِه من الطرفية إن لزم", IsolatedExecutionRunnerPort.FailureCause.CONNECTION_LOST))
             }
-            else -> finish(run, RunnerEvent.Failed(run.id, null, "لم يبدأ المشغّل هذا التشغيل؛ لم يُعَد الإرسال. أعد الطلب بموافقة جديدة."))
+            else -> finish(run, RunnerEvent.Failed(run.id, null, "لم يبدأ المشغّل هذا التشغيل؛ لم يُعَد الإرسال. أعد الطلب بموافقة جديدة.", IsolatedExecutionRunnerPort.FailureCause.CONNECTION_LOST))
         }
     }
 
@@ -200,6 +222,9 @@ class McpSandboxRunnerAdapter(
         if (!run.finished.compareAndSet(false, true)) return
         transition(run, event)
         run.completedAt = System.currentTimeMillis()
+        if (event is RunnerEvent.Failed) { run.failureCause = event.cause; run.reason = event.message }
+        if (event is RunnerEvent.TimedOut) run.reason = "TIMED_OUT"
+        if (event is RunnerEvent.Cancelled) run.reason = "CANCELLED"
         audit(run.request, "FINISHED: ${run.id} state=${run.state.get()} exit=${run.exitCode}")
         run.events.emit(event)
     }
@@ -215,7 +240,9 @@ class McpSandboxRunnerAdapter(
     override suspend fun status(runId: String): IsolatedExecutionRunnerPort.RunnerStatus? {
         val runsSafe = runs[runId] ?: return null
         return IsolatedExecutionRunnerPort.RunnerStatus(
-            runId, runsSafe.request, runsSafe.state.get().name, runsSafe.startedAt, runsSafe.completedAt, runsSafe.exitCode, runsSafe.outputs
+            runId, runsSafe.request, runsSafe.state.get().name, runsSafe.startedAt, runsSafe.completedAt, runsSafe.exitCode, runsSafe.outputs,
+            runnerId = runsSafe.prepared.runner.runnerId, backend = "${runsSafe.prepared.runner.backendName} ${runsSafe.prepared.runner.backendVersion}",
+            evidence = runsSafe.evidence, limitHits = runsSafe.limitHits, failureCause = runsSafe.failureCause, reason = runsSafe.reason
         )
     }
 
@@ -233,6 +260,16 @@ class McpSandboxRunnerAdapter(
             run.events.emit(RunnerEvent.CancelRequested(runId))
             audit(run.request, "CANCEL_REQUESTED: $runId")
         }
+        if (!run.callSent) {
+            // The command has not been handed to the session yet, so it cannot have reached the runner:
+            // stopping the job is the whole cancel. Should the job have passed that point meanwhile,
+            // the command may be executing and the close handshake below decides — never an assumed CANCELLED.
+            run.job?.cancel()
+            if (!run.callSent) {
+                if (!run.finished.get()) finish(run, RunnerEvent.Cancelled(runId))
+                return true
+            }
+        }
         // The runner answers the session close with 2xx exactly when every process tree of the session
         // is dead (it waits for them before replying); 409 means one is still ending.
         val closeStatus = run.session?.closeVerified()
@@ -245,7 +282,7 @@ class McpSandboxRunnerAdapter(
         if (ended && run.finished.get() && run.state.get() == RunState.CANCELLED) return true
         if (!run.finished.get()) {
             // Could not prove the tree is dead: report that honestly instead of CANCELLED.
-            finish(run, RunnerEvent.Failed(runId, null, "طُلب الإلغاء لكن لم يُؤكَّد توقف العمليات لدى المشغّل (إغلاق الجلسة: $closeStatus)."))
+            finish(run, RunnerEvent.Failed(runId, null, "طُلب الإلغاء لكن لم يُؤكَّد توقف العمليات لدى المشغّل (إغلاق الجلسة: $closeStatus).", IsolatedExecutionRunnerPort.FailureCause.CANCEL_UNCONFIRMED))
         }
         return true
     }
@@ -261,12 +298,29 @@ class McpSandboxRunnerAdapter(
             .take(runs.size - KEPT_RUNS).forEach { runs.remove(it.id) }
     }
 
-    private companion object {
-        const val KEPT_RUNS = 32
-        const val RESUME_POLL_MS = 15_000L
-        const val RESUME_POLL_INTERVAL_MS = 500L
-        const val CANCEL_GRACE_MS = 6_000L
-        val TERMINAL_STATES = setOf("COMPLETED", "FAILED", "TIMED_OUT", "CANCELLED")
+    companion object {
+        private const val KEPT_RUNS = 32
+        private const val RESUME_POLL_MS = 15_000L
+        private const val RESUME_POLL_INTERVAL_MS = 500L
+        private const val CANCEL_GRACE_MS = 6_000L
+        private val TERMINAL_STATES = setOf("COMPLETED", "FAILED", "TIMED_OUT", "CANCELLED")
+
+        /** The runner's evidence object, one entry per limit; numbers and strings are kept as text. */
+        fun evidenceOf(evidence: JSONObject?): List<IsolatedExecutionRunnerPort.LimitEvidence> {
+            val source = evidence ?: return emptyList()
+            val required = com.example.domain.core.security.sandbox.SandboxProtocol.REQUIRED_ENFORCEMENT
+            val keys = source.keys().asSequence().sortedWith(compareBy<String> { it !in required }.thenBy { it }).toList()
+            return keys.mapNotNull { key ->
+                val entry = source.optJSONObject(key) ?: return@mapNotNull null
+                fun text(name: String): String? = entry.opt(name)?.takeIf { it != JSONObject.NULL }?.toString()
+                IsolatedExecutionRunnerPort.LimitEvidence(
+                    limit = key, state = entry.optString("state").ifBlank { "unavailable" }, mechanism = text("mechanism"),
+                    requested = text("requested") ?: text("requestedMs") ?: text("requestedBytes"),
+                    configured = text("configured") ?: text("configuredBytes"),
+                    verified = text("verified") ?: text("verifiedBytes")
+                )
+            }
+        }
     }
 }
 

@@ -1012,7 +1012,7 @@ def detect_toolchains(cgroup):
                             ("kotlinc", "kotlinc -version")):
             out = run_in_sandbox(probe + " 2>&1", d, 20, cgroup)
             if out["reason"] == "EXITED" and out["exitCode"] == 0:
-                words = out["text"].splitlines()[0].replace("\"", "").split()
+                words = out["text"].splitlines()[0].replace('"', "").split()
                 found[name] = next((w for w in words if w[:1].isdigit()), "unknown")
     return found
 

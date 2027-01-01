@@ -7,17 +7,21 @@
 ## المتطلبات
 
 - Python 3.10+، bubblewrap 0.8 أو أحدث (مُختبَر على 0.13.1)، `tar`، `find` (GNU findutils).
-- **cgroup v2 مع تفويض قابل للكتابة** لمستخدم المشغّل يتضمن المتحكمات `memory` و`pids` (و`cpu` لسقف المعالج). بدونه يرفض المشغّل التشغيل لأن ذاكرة الشجرة وعدد العمليات وسقف المعالج تُفرَض عبر cgroup فقط، ولا تُقال «مفروضة» إذا كانت مراقبة بالعينات.
+- **cgroup v2 مع تفويض قابل للكتابة** لمستخدم المشغّل يتضمن المتحكمات `memory` و`pids` و`cpu` معاً. بدونه **لا يبدأ المشغّل** (لا وضع «بلا حدود شجرة»): ذاكرة الشجرة وعدد العمليات وسقف المعالج تُفرَض عبر cgroup فقط، ولا تُقال «مفروضة» إذا كانت مراقبة بالعينات.
 
 ```bash
 sudo apt install bubblewrap python3            # يثبّت أيضاً ملف AppArmor الخاص بـ bwrap على Ubuntu 24.04
-# تفويض cgroup (مرة واحدة): أنشئ منطقة يملكها مستخدم المشغّل
-sudo mkdir -p /sys/fs/cgroup/aiv0 && sudo chown "$USER" /sys/fs/cgroup/aiv0
+# تفويض cgroup (مرة واحدة): أنشئ منطقة يملكها مستخدم المشغّل — ملفاتها أيضاً (chown -R)،
+# لأن تفعيل المتحكمات لأبناء المنطقة يعني الكتابة في cgroup.subtree_control داخلها.
+sudo mkdir -p /sys/fs/cgroup/aiv0 && sudo chown -R "$USER" /sys/fs/cgroup/aiv0
+echo '+memory +pids +cpu' | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null   # إن لم تكن مفعّلة في الجذر
 export AIV0_CGROUP_ROOT=/sys/fs/cgroup/aiv0
 # في systemd يمكن بدلاً من ذلك: systemctl edit user@$(id -u).service ثم Delegate=yes
 ```
 
-المشغّل يفحص نفسه عند البدء (`check_sandbox`): يجرّب عزلاً فعلياً لكل آلية، ولا يبدأ إذا فشل أي منها، ويطبع السبب.
+- **معمارية مدعومة**: `x86_64` أو `aarch64` فقط. أرقام syscalls تختلف بين المعماريات، فلدى كل معمارية جدولها الخاص (مولَّد من مصدر Linux v6.6 عبر `gen_syscalls.py` إلى `kernel/syscall_numbers.json`)، وعلى أي معمارية أخرى يرفض المشغّل البدء بلا بديل أضعف.
+
+المشغّل يفحص نفسه عند البدء (`check_sandbox`): يجرّب عزلاً فعلياً لكل آلية، ولكل فحص نتيجته المستقلة (مساحة أسماء المستخدم، مساحة أسماء التركيب، قدرة التركيب، محاولات رفع الصلاحيات، …)، ولا يبدأ إذا فشل أي فحص إلزامي، ويطبع السبب. وقبل أن يبدأ أي كود غير موثوق، يتحقق **حارس داخل الصندوق** من أن العملية فعلياً داخل cgroup التشغيل وأن `Seccomp:2` و`NoNewPrivs:1` و`CapEff:0` وحدود rlimit المسلّمة كلها قائمة؛ إن فشل أي شرط لا يُنفَّذ الكود وتُرفض العملية (`SANDBOX_FAILED`).
 
 ## التشغيل
 
@@ -36,6 +40,20 @@ python3 server.py
 | `AIV0_RUNNER_MEMORY_MB` | `512` | حد العناوين الافتراضية لكل عملية |
 | `AIV0_RUNNER_AUDIT` | `runner-audit.jsonl` | سجل التدقيق (يُدوَّر عند 5MB) |
 | `AIV0_RUNNER_ID_FILE` | `~/.aiv0-runner-id` | هوية المشغّل الثابتة (تُنشأ عند أول تشغيل) |
+| `AIV0_RUNNER_TLS_CERT` / `AIV0_RUNNER_TLS_KEY` | (بلا TLS) | شهادة ومفتاح الخادم (PEM)؛ عند تعيينهما يستمع المشغّل على HTTPS ويطبع `https://` في سطر البدء |
+
+### دليل كل تشغيل (evidence)
+
+كل نتيجة تشغيل تحمل لكل حد ما حدث **في ذلك التشغيل تحديداً**: `mechanism` (آلية النواة)، `requested` (ما طلبه العميل)، `configured` (ما كُتب فعلاً، مثل `200000 100000` لسقف المعالج)، `verified` (ما قيس فعلاً، مثل `oomKills` أو `cpuUsageUsec`)، و`state` بإحدى القيم:
+
+| `state` | المعنى |
+|---|---|
+| `verified` | فُرِض وقيس في هذا التشغيل (مثلاً: تجاوز `memory.max` فأوقفت النواة العملية) |
+| `configured` | هُيّئ وقُرئ مرة أخرى، لكن التشغيل لم يختبره (مثل المهلة في تشغيل انتهى قبلها) |
+| `requested` | طُلب فقط؛ لا يوجد بعد ما يؤكد هيئته |
+| `unavailable` | غير مُفرَض في هذه البيئة (يُرفض التشغيل الذي يطلبه عبر `required_enforcement`) |
+
+`cpu.max` (سقف الشجرة كلها) و`RLIMIT_CPU` (سقف زمني لكل عملية) آليتان مختلفتان ويُبلَّغ عنهما منفصلين.
 
 ## البروتوكول
 
@@ -67,7 +85,7 @@ python3 server.py
 | نظام الملفات | قراءة فقط + مساحة عمل خاصة | bubblewrap `--ro-bind` + tmpfs لكل تشغيل |
 | `/proc` المضيف | مخفي | PID namespace + `/proc` خاص |
 | رفع الصلاحيات | ممنوع | `--cap-drop ALL` + `no_new_privs` + seccomp |
-| الانفصال عن العزل | ممنوع | seccomp: `unshare`/`setns`/`mount`/`pivot_root`/`keyctl`/`ptrace`/`bpf`/`userfaultfd`/… → `EPERM`؛ `clone3`/`io_uring_*` → `ENOSYS`؛ `clone` مع أعلام namespaces → `EPERM` |
+| الانفصال عن العزل | ممنوع | seccomp (جدول لكل معمارية): `unshare`/`setns`/`mount`/`pivot_root`/`keyctl`/`ptrace`/`bpf`/`open_by_handle_at`/`userfaultfd`/`perf_event_open`/`kexec_*`/`*_module`/`open_tree`/`move_mount`/`fsopen`/… → `EPERM`؛ `clone3`/`io_uring_*` → `ENOSYS`؛ `clone` مع أعلام namespaces → `EPERM`؛ أرقام ABI x32 كلها → `ENOSYS`؛ أي معمارية غير متوقعة → `EPERM` |
 
 **Java:** لا يعمل تحت حد 512MB، فلا يعلنه المشغّل. لتفعيله اضبط `AIV0_RUNNER_MEMORY_MB=4096` ثم أعد الاعتماد من التطبيق (البصمة تتغير). **Gradle/Android غير مدعومين**، و`run_tests` يشغّل `unittest` الخاص بـ Python فقط.
 
@@ -85,4 +103,12 @@ python3 server.py
 cd tools/sandbox-runner && python3 -m unittest -v test_server
 ```
 
-تحتاج bubblewrap فعلياً و`/proc` غير المقنّع. اختبارات cgroup تُتخطّى صراحةً (لا تُعدّ نجاحاً) إذا لم يوجد تفويض قابل للكتابة. المشغّل في بيئة لا تستطيع إخفاء `/proc` يرفض البدء (يرى `host_proc` غير مفروض).
+تحتاج bubblewrap فعلياً و`/proc` غير المقنّع. اختبارات cgroup تُتخطّى صراحةً (لا تُعدّ نجاحاً) إذا لم يوجد تفويض قابل للكتابة؛ وفي GitHub Actions يفشل سير العمل عند أي اختبار مُتخطّى، وتُكتَب نتيجة كل اختبار كتعليق على الخطوة. المشغّل في بيئة لا تستطيع إخفاء `/proc` يرفض البدء (يرى `host_proc` غير مفروض)؛ مجموعة الاختبار وحدها تستبدل في هذه الحالة `--proc` بربط `/proc` للقراءة فقط وتعلن ذلك.
+
+إعادة توليد جداول الأرقام من مصدر Linux (يتضمن الوسم ومسار الملف وبصمة sha256 لكل مصدر في JSON):
+
+```bash
+python3 gen_syscalls.py        # ينزّل ملفي المصدر من torvalds/linux عند الوسم v6.6 ويكتب kernel/syscall_numbers.json
+```
+
+اختبارات العميل الحيّة (`SandboxRunnerLiveTest` في تطبيق Android) تُشغَّل ضد مشغّل فعلي: عيّن `AIV0_LIVE_RUNNER_URL` و`AIV0_LIVE_RUNNER_TOKEN` (و`AIV0_LIVE_TLS_URL` و`AIV0_LIVE_TLS_PIN` و`AIV0_LIVE_TLS_TRUSTSTORE` و`AIV0_LIVE_TLS_TRUSTSTORE_PASSWORD` و`AIV0_LIVE_TLS_OTHER_KEY_URL` و`AIV0_LIVE_TLS_UNTRUSTED_URL` لاختبارات TLS). بلا هذه المتغيرات تُتخطّى الاختبارات صراحةً، ووظيفة CI تفشل عند أي اختبار حيّ مُتخطّى.

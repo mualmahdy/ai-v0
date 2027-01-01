@@ -120,7 +120,8 @@ interface IsolatedExecutionRunnerPort {
             val outputFiles: List<String>,
             val durationMs: Long
         ) : RunnerEvent()
-        data class Failed(val runId: String, val exitCode: Int?, val message: String) : RunnerEvent()
+        /** [cause] says what kind of failure [message] describes, so a surface never has to parse the text. */
+        data class Failed(val runId: String, val exitCode: Int?, val message: String, val cause: FailureCause = FailureCause.COMMAND) : RunnerEvent()
         data class TimedOut(val runId: String, val timeoutMs: Long) : RunnerEvent()
         /** Cancellation was requested; the process tree is being stopped and its end is not yet confirmed. */
         data class CancelRequested(val runId: String) : RunnerEvent()
@@ -130,6 +131,32 @@ interface IsolatedExecutionRunnerPort {
         data class ResourceLimit(val runId: String, val limit: String) : RunnerEvent()
     }
 
+    /** Why a run ended as FAILED. */
+    enum class FailureCause {
+        /** The command itself failed (non-zero exit, no tests, a limit hit). */
+        COMMAND,
+        /** The connection to the runner was lost; the run was never re-sent. */
+        CONNECTION_LOST,
+        /** The runner refused to run the command (a limit or isolation mechanism was not enforced). */
+        RUNNER_REFUSED,
+        /** Cancellation was requested but the runner could not confirm the process tree is dead. */
+        CANCEL_UNCONFIRMED
+    }
+
+    /**
+     * What the runner reported about ONE limit for ONE run: the mechanism, what was requested, what
+     * was configured and what was verified by observation. [state] is one of requested / configured /
+     * verified / unavailable — only "verified" means the limit was exercised or measured on this run.
+     */
+    data class LimitEvidence(
+        val limit: String,
+        val state: String,
+        val mechanism: String?,
+        val requested: String?,
+        val configured: String?,
+        val verified: String?
+    )
+
     /** The durable status snapshot of one run. */
     data class RunnerStatus(
         val runId: String,
@@ -138,7 +165,18 @@ interface IsolatedExecutionRunnerPort {
         val startedAtEpochMs: Long,
         val completedAtEpochMs: Long?,
         val exitCode: Int?,
-        val outputFiles: List<String>
+        val outputFiles: List<String>,
+        /** The external runner that executed (or is executing) the run; null for the unavailable runner. */
+        val runnerId: String? = null,
+        /** The isolation backend the runner declared (e.g. "bubblewrap"). */
+        val backend: String? = null,
+        /** Per-limit evidence for this run, as the runner reported it (empty when nothing ran). */
+        val evidence: List<LimitEvidence> = emptyList(),
+        /** Limits the runner stopped the command for. */
+        val limitHits: List<String> = emptyList(),
+        val failureCause: FailureCause? = null,
+        /** Why the run ended when it did not complete: the runner's own reason. */
+        val reason: String? = null
     )
 
     /**

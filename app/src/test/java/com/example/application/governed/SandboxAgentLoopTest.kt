@@ -64,7 +64,9 @@ class SandboxAgentLoopTest {
         assertTrue("still waiting", !call.isCompleted)
         f.gate.approve(approvalId, "user")
         val result = withTimeout(5_000) { call.await() }
-        assertEquals("42\n[exit code 0, 0.01s]", (result as Outcome.Success).value.content)
+        // The command's text, then the run card footer (runner, state, limits) for this run.
+        assertTrue((result as Outcome.Success).value.content.startsWith("42\n[exit code 0, 0.01s]\n\n"))
+        assertTrue(result.value.content.contains("external-sandbox-runner") && result.value.content.contains("الحالة: FINISHED"))
         assertEquals("APPROVED", resolved.await())
         assertEquals("python3 _aiv0_main.py", f.wire.commands.single().getString("command"))
         assertEquals("print(6*7)", f.wire.commands.single().getJSONObject("files").getString("_aiv0_main.py"))
