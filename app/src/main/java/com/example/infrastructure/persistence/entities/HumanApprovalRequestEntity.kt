@@ -49,5 +49,18 @@ data class HumanApprovalRequestEntity(
      * GAP-01 (Design Closure 2026): mirrors the table's v15 creation DDL
      * (MIGRATION_14_TO_15: isTokenConsumed INTEGER NOT NULL DEFAULT 0). */
     @ColumnInfo(defaultValue = "0")
-    val isTokenConsumed: Boolean = false
+    val isTokenConsumed: Boolean = false,
+    /** v31 — contract AI-V0-SEC-SBX-02 §A6: the scope this approval is bound to (null = unbound tool). */
+    val principalId: String? = null,
+    val workspaceId: String? = null,
+    val projectId: Long? = null,
+    val toolCallId: String? = null,
+    val runId: String? = null,
+    val runnerId: String? = null,
+    val runnerPolicyDigest: String? = null,
+    val contentBinding: String? = null,
+    val manifestDigest: String? = null,
+    val resourceLimits: String? = null,
+    /** Set in the same UPDATE that consumes the token. */
+    val consumedAtEpochMs: Long? = null
 )

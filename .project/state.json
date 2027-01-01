@@ -64,6 +64,114 @@
   "owner_decision": "Close Phase 5, proceed to the next phase, and carry the remaining technical/verification debt forward.",
   "security_constraints": [
     "No production isolated sandbox has been proven",
-    "Do not claim run_code or run_tests without a real isolated runner"
-  ]
+    "Do not claim run_code or run_tests without a real isolated runner",
+    "Android Local Sandbox is NOT ADOPTED: no unisolated local fallback exists"
+  ],
+  "updated": "2027-01-02",
+  "agent_sandbox": {
+    "contract": "AI-V0-SEC-SBX-02",
+    "branch": "fix/agent-sandbox-2",
+    "base": "a942aa6680efc0461b1d9ae04296472a617a4999",
+    "path_a": "IMPLEMENTED_LOCAL_TESTS_PASS",
+    "path_b": "NOT_ADOPTED",
+    "kotlin_unit": {
+      "tests": 2203,
+      "failed": 0,
+      "skipped": 1
+    },
+    "python_runner": {
+      "tests": 26,
+      "passed": 24,
+      "skipped": 2,
+      "failed": 0
+    },
+    "builds": {
+      "debug_apk": "PASS",
+      "release_aab_unsigned": "PASS",
+      "lint": "11_PRE_EXISTING_ERRORS_0_NEW"
+    },
+    "ci": "NOT_VERIFIED_WORKFLOW_ADDED_NOT_RUN",
+    "instrumentation": "NOT_VERIFIED_NO_EMULATOR",
+    "cgroup_limits": "NOT_VERIFIED_LOCALLY_NO_DELEGATION",
+    "live_runner_test": "SKIPPED_NO_CGROUP",
+    "report": "docs/active/AGENT-SANDBOX-COMPLETION.md",
+    "remediation": {
+      "date": "2027-01-02",
+      "base": "ff8a01a",
+      "branch": "fix/agent-sandbox-2",
+      "patch": "ai-v0-agent-sandbox-remediation.patch",
+      "patch_sha256_file": "ai-v0-agent-sandbox-remediation.patch.sha256",
+      "python_runner": {
+        "tests": 55,
+        "passed": 51,
+        "skipped": 4,
+        "failed": 0,
+        "log": "logs/py-r8.log"
+      },
+      "kotlin_sandbox_suites": {
+        "tests": 97,
+        "passed": 90,
+        "skipped": 7,
+        "failed": 0,
+        "log": "logs/test-ui-15.log"
+      },
+      "kotlin_unit_full": {
+        "tests": 2221,
+        "passed": 2220,
+        "failed": 1,
+        "skipped": 7,
+        "failed_note": "GovernanceViewModelTest.grantAlwaysForApproval: 5s await under load; passes alone",
+        "log": "logs/test-full-final2.log"
+      },
+      "android_test_compile": "PASS",
+      "ci": {
+        "build": "PASS run 53172142849 (head 77ee49e)",
+        "e2e_emulator": "FAIL run 53172142858: 5 PoC tests DeadObjectException on arrival",
+        "runner_jobs_old_workflow": "false green (suite did not import) / runner refused to start without delegated cgroup",
+        "new_workflow": "NOT_VERIFIED_workflows_permission_missing"
+      },
+      "cgroup_limits": "NOT_VERIFIED_NO_DELEGATION_LOCALLY_OR_IN_CI",
+      "live_runner_test": "NOT_VERIFIED_runner_refuses_to_start_without_cgroup",
+      "path_b_poc": "ClassCastException_fixed; 5 gates FAIL DeadObjectException on emulator; NOT_ADOPTED",
+      "verdict": "PARTIALLY_ACCEPTED",
+      "report": "docs/active/AGENT-SANDBOX-COMPLETION.md#8"
+    },
+    "status": "REMEDIATED_PARTIALLY_ACCEPTED"
+  },
+  "agent_sandbox_remediation": {
+    "contract": "AI-V0-SEC-SBX-02",
+    "branch": "fix/agent-sandbox-2",
+    "base": "77ee49e99e7268aa00bcff1ff7a449d60d1ec757",
+    "delivery": "one patch ai-v0-agent-sandbox-remediation.patch on the base",
+    "python_runner": {
+      "tests": 55,
+      "passed": 51,
+      "skipped": 4,
+      "failed": 0,
+      "skipped_reason": "cgroup v2 delegation unavailable here (host is cgroup v1)"
+    },
+    "kotlin_sandbox_suites": {
+      "tests": 93,
+      "passed": 86,
+      "skipped": 7,
+      "failed": 0,
+      "skipped_reason": "live runner needs a cgroup-capable environment"
+    },
+    "kotlin_unit_full": {
+      "tests": 2221,
+      "passed": 2212,
+      "skipped": 7,
+      "failed": 2,
+      "failed_reason": "load-timing (NavigationModesTest, RadarViewModelTest); both pass alone"
+    },
+    "android_test": "COMPILES_NOT_RUN",
+    "builds": "sources identical to the previously built and linted tree (debug APK and release AAB built; lint 11 pre-existing errors, 0 new)",
+    "ci": "NOT_VERIFIED_workflow_file_not_on_branch_app_lacks_workflows_permission_push_confirmation_timed_out",
+    "cgroup_limits": "NOT_VERIFIED_locally",
+    "live_runner_tls": "NOT_VERIFIED",
+    "path_b_poc": "NOT_VERIFIED_last_ci_run_failed_5_tests",
+    "path_b": "NOT_ADOPTED",
+    "closure_verdict": "REJECTED_missing_proof_of_mandatory_requirements",
+    "report": "docs/active/AGENT-SANDBOX-COMPLETION.md#9"
+  }
 }

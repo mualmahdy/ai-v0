@@ -45,14 +45,23 @@ interface HumanApprovalRequestDao {
     )
     suspend fun resolve(approvalId: String, resolution: String, resolvedBy: String, resolvedAtEpochMs: Long)
 
+    /** Compare-and-set on PENDING: 1 when this call applied the decision, 0 when it was already resolved. */
+    @Query(
+        "UPDATE human_approval_requests SET resolution = :resolution, resolvedBy = :resolvedBy, " +
+            "resolvedAtEpochMs = :resolvedAtEpochMs WHERE approvalId = :approvalId AND resolution = 'PENDING' " +
+            "AND expiresAtEpochMs >= :resolvedAtEpochMs"
+    )
+    suspend fun resolveIfPending(approvalId: String, resolution: String, resolvedBy: String, resolvedAtEpochMs: Long): Int
+
     @Query(
         "UPDATE human_approval_requests SET resolution = 'EXPIRED', resolvedBy = 'system:ttl', " +
             "resolvedAtEpochMs = :nowEpochMs WHERE resolution = 'PENDING' AND expiresAtEpochMs < :nowEpochMs"
     )
     suspend fun expireStale(nowEpochMs: Long): Int
 
-    @Query("UPDATE human_approval_requests SET isTokenConsumed = 1 WHERE approvalId = :approvalId")
-    suspend fun markTokenConsumed(approvalId: String)
+    /** ONE-SHOT compare-and-set: affects a row only while the token is unconsumed; 1 = this caller consumed it. */
+    @Query("UPDATE human_approval_requests SET isTokenConsumed = 1, consumedAtEpochMs = :consumedAtEpochMs WHERE approvalId = :approvalId AND isTokenConsumed = 0")
+    suspend fun markTokenConsumed(approvalId: String, consumedAtEpochMs: Long): Int
 
     @Query("SELECT COUNT(*) FROM human_approval_requests WHERE approvalId = :approvalId AND isTokenConsumed = 1")
     suspend fun isTokenConsumed(approvalId: String): Int

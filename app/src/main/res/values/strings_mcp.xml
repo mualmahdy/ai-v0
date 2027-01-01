@@ -5,4 +5,44 @@
     <string name="ext_mcp_token_save">حفظ</string>
     <string name="ext_mcp_terminal">الطرفية المعزولة</string>
     <string name="ext_mcp_run">تنفيذ</string>
+    <string name="ext_runner_trust">اعتماد كمشغّل معزول</string>
+    <string name="ext_runner_revoke">إلغاء الاعتماد</string>
+    <string name="ext_runner_trust_confirm">أثق بهذا المشغّل</string>
+    <string name="ext_runner_trust_body">العنوان: %1$s
+النقل: %2$s
+
+بعد الاعتماد تُرسل إلى هذا العنوان الشيفرة والملفات التي توافق عليها فقط. ما يلي قسمَين: ما تحقّق منه التطبيق بنفسه (الفحص والشهادة) وما يعلنه المشغّل عن آليات العزل.</string>
+    <string name="ext_terminal_files">ملفات تُرسل (مسارات مفصولة بفاصلة)</string>
+    <string name="ext_terminal_approve">وافق ونفّذ</string>
+    <string name="ext_runner_transport_tls">TLS مع تثبيت شهادة المشغّل</string>
+    <string name="ext_runner_transport_loopback">حلقة محلية (USB) — الرمز هو السر المشترك</string>
+    <string name="ext_runner_identity">الهوية</string>
+    <string name="ext_runner_backend">عزل النظام</string>
+    <string name="ext_runner_probe">فحص التطبيق للعزل</string>
+    <string name="ext_runner_probe_ok">ناجح (أجراه التطبيق بنفسه)</string>
+    <string name="ext_runner_probe_failed">فاشل</string>
+    <string name="ext_runner_enforcement">كيف تُفرض الحدود (من النواة):</string>
+    <string name="ext_runner_limits">الحدود</string>
+    <string name="ext_runner_toolchains">الأدوات</string>
+    <string name="ext_runner_trust_note">بعد الاعتماد يُرفض أي تشغيل إذا تغيّر العنوان أو الهوية أو الإصدار أو السياسة أو الشهادة أو نتيجة الفحص. ينتهي الاعتماد بعد 90 يوماً ويمكن إلغاؤه.</string>
+    <string name="run_card_runner">المشغّل: %1$s</string>
+    <string name="run_card_trust_verified">موثّق (فحص التطبيق للعزل ناجح)</string>
+    <string name="run_card_trust_rejected">غير موثوق: %1$s</string>
+    <string name="run_card_trust_none">لا يوجد مشغّل معزول موثوق</string>
+    <string name="run_card_trust_unknown">لم يُفحص المشغّل بعد</string>
+    <string name="run_card_phase_waiting">بانتظار موافقتك — لم يُرسل شيء</string>
+    <string name="run_card_phase_submitted">أُرسل إلى المشغّل (لم يصل بعد ما يؤكد بدء التنفيذ)</string>
+    <string name="run_card_phase_running">قيد التنفيذ</string>
+    <string name="run_card_phase_cancelling">يجري الإلغاء — يُؤكَّد بعد توقف شجرة العمليات</string>
+    <string name="run_card_phase_finished">انتهى</string>
+    <string name="run_card_phase_failed">فشل</string>
+    <string name="run_card_phase_timed_out">انتهت المهلة</string>
+    <string name="run_card_phase_cancelled">أُلغي وتأكّد توقف العمليات</string>
+    <string name="run_card_phase_refused">رُفض قبل التنفيذ</string>
+    <string name="run_card_phase_unknown">لا يوجد تشغيل</string>
+    <string name="run_card_exit">رمز الخروج %1$d</string>
+    <string name="run_card_run">التشغيل %1$s</string>
+    <string name="run_card_limits">الحدود لهذا التشغيل — ما أبلغ المشغّل به فعلاً:</string>
+    <string name="run_card_limits_missing">لا دليل من المشغّل عن بعض الحدود المطلوبة</string>
+    <string name="run_card_cancel">ألغِ هذا التشغيل</string>
 </resources>

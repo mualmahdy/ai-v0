@@ -1,6 +1,6 @@
 # العمل الجاري
 
-**لا توجد مرحلة جارية** حتى `main@0e4c3e1` (2026-12-30).
+**الجاري:** استكمال agent-sandbox على الفرع `fix/agent-sandbox-2` — انظر [AGENT-SANDBOX-REPORT.md](AGENT-SANDBOX-REPORT.md) و[العقد](../AI_V0_fix_agent_sandbox_completion_contract.md).
 
 عند بدء مرحلة جديدة:
 

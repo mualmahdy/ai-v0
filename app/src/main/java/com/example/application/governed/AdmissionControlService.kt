@@ -18,6 +18,9 @@ import com.example.domain.core.security.governance.ToolRiskProfile
 import com.example.domain.core.security.governance.WorkspacePathPolicy
 import com.example.domain.core.security.governance.WorkspacePathPolicyEngine
 import com.example.domain.core.security.governance.PathOperation
+import com.example.domain.core.security.governance.ApprovalResolution
+import com.example.domain.core.security.sandbox.SandboxApprovalScope
+import kotlinx.coroutines.withContext
 import com.example.domain.core.tools.ToolDeclaration
 import com.example.domain.core.tools.ToolInput
 import com.example.domain.ports.governed.AdmissionAuditPort
@@ -94,8 +97,12 @@ class AdmissionControlService(
     private val rateLimitCheck: RateLimitCheckPort,
     private val approvalGate: HumanApprovalGate,
     private val sandboxService: SandboxLifecycleService,
-    /** True when an external isolated runner can take run_code / run_tests. */
-    private val externalIsolationAvailable: suspend () -> Boolean = { false },
+    /**
+     * Plans a bound tool call against a user-trusted runner. There is no
+     * "some runner exists" flag: without a Ready plan the in-app sandbox rules
+     * apply, which deny on Android.
+     */
+    private val sandboxPlanner: com.example.domain.core.security.sandbox.SandboxPlanPort? = null,
     private val auditSink: AdmissionAuditPort,
     /** GAP-02 part 2: standing-consent (EXECUTE grant) check at stage 9. */
     private val consentGrantPort: ConsentGrantPort? = null,
@@ -276,6 +283,33 @@ class AdmissionControlService(
         }
         trace += AdmissionStageOutcome(AdmissionStage.RATE_LIMIT, true, AdmissionDecision.ALLOWED, "ضمن حدود المعدل.", clock() - rateStart)
 
+        var consumedApprovalId: String? = null
+        // -------- SANDBOX PLAN (before consent: the user approves content) --
+        val bound = request.toolName in com.example.domain.core.security.sandbox.SandboxProtocol.BOUND_TOOLS
+        var plan: com.example.domain.core.security.sandbox.SandboxPlan? = null
+        if (bound && sandboxPlanner != null) {
+            val planStart = clock()
+            val planned = try {
+                // A retry of already-approved content keeps that approval's run id (the scope must match).
+                val prior = request.approvalTokenId?.let { approvalGate.scopeOf(it)?.runId }
+                    ?: approvalGate.pendingScopeFor(request.executionId, request.toolName)?.runId
+                sandboxPlanner.plan(request.toolName, request.arguments, request.projectId ?: 0L, prior)
+            } catch (e: Exception) {
+                e.rethrowIfCancellation()
+                com.example.domain.core.security.sandbox.SandboxPlanResult.Refused("تعذّر تجهيز التشغيل")
+            }
+            when (planned) {
+                is com.example.domain.core.security.sandbox.SandboxPlanResult.Ready -> plan = planned.plan
+                is com.example.domain.core.security.sandbox.SandboxPlanResult.Refused -> {
+                    trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, false, AdmissionDecision.DENIED, planned.reason, clock() - planStart)
+                    val result = buildDenied(request, trace, AdmissionStage.SANDBOX_ADMISSION, planned.reason, risk)
+                    auditAdmission(request, result)
+                    return result
+                }
+                com.example.domain.core.security.sandbox.SandboxPlanResult.NoRunner -> Unit
+            }
+        }
+
         // -------- 9. HUMAN APPROVAL ---------------------------------------
         // GAP-02 part 2 (ADR-2c unified consent): stage 9 is THE single
         // consent authority. Three ways to satisfy it, in honesty order:
@@ -287,15 +321,30 @@ class AdmissionControlService(
         //   (3) PAUSE — a new approval request is persisted
         //       (NEEDS_HUMAN_APPROVAL) and the governance surface renders
         //       it for the user.
+        //   (3b) WAIT (bound sandbox tools, contract §A6) — inside a running tool call the
+        //       admission persists the request, surfaces it and suspends until the user decides,
+        //       then consumes the very token it requested: the model's turn is not replayed.
         val approvalStart = clock()
-        val needsApproval = declaration.requiresHumanConsent ||
+        // A bound tool with no trusted runner has nothing to consent to: stage 10 denies it.
+        val needsApproval = !(bound && plan == null && sandboxPlanner != null) && (plan != null ||
+            declaration.requiresHumanConsent ||
             ceiling.securityDecision == SecurityDecision.REQUIRE_CONSENT ||
             budgetOutcome.verdict == BudgetAuthorizationVerdict.APPROVAL_REQUIRED ||
-            risk == RiskLevel.HIGH || risk == RiskLevel.CRITICAL
+            risk == RiskLevel.HIGH || risk == RiskLevel.CRITICAL)
+        // A sandbox approval is bound to the full scope of this call; nothing of it may move elsewhere.
+        val scope = plan?.let {
+            SandboxApprovalScope(
+                principalId = request.principalId, workspaceId = request.workspaceId.orEmpty(),
+                projectId = request.projectId ?: 0L, executionId = request.executionId, toolName = request.toolName,
+                toolCallId = request.toolCallId, runId = it.runId, runnerId = it.runnerId, runnerPolicyDigest = it.runnerPolicyDigest,
+                contentBinding = it.binding, manifestDigest = it.manifestDigest, resourceLimits = it.limits.canonical()
+            )
+        }
 
         if (needsApproval) {
             val standingConsent = try {
-                consentGrantPort?.hasStandingConsent(request) ?: false
+                // Bound tools are approved per content: a grant on the tool name never applies.
+                !bound && (consentGrantPort?.hasStandingConsent(request) ?: false)
             } catch (e: Exception) {
                 e.rethrowIfCancellation()
                 // Standing-consent lookup failure must fail CLOSED toward
@@ -305,41 +354,68 @@ class AdmissionControlService(
             if (standingConsent) {
                 trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, true, AdmissionDecision.ALLOWED, "استُوفيت الموافقة بمنح EXECUTE دائم صريح (رضا مسجل — دون استهلاك رمز).", clock() - approvalStart)
             } else {
-            val token = request.approvalTokenId
-            if (token == null) {
-                val approval = approvalGate.requestApproval(
-                    executionId = request.executionId,
-                    toolName = request.toolName,
-                    riskLevel = risk.name,
-                    // The user must see WHAT will run before consenting.
-                    prompt = if (!profile.requiresSandbox) ceiling.explanation else {
-                        val preview = (request.arguments["code"] ?: request.arguments["target"])
-                            ?.toString().orEmpty()
-                        ceiling.explanation + if (preview.isBlank()) "" else "\n\n" + preview.take(1500) +
-                            if (preview.length > 1500) "\n… (+${preview.length - 1500})" else ""
-                    },
-                    justification = budgetOutcome.reason
-                )
-                trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.NEEDS_HUMAN_APPROVAL, "طلب موافقة بشرية: ${approval.approvalId}", clock() - approvalStart)
-                val result = AdmissionResult(
-                    requestId = request.requestId,
-                    decision = AdmissionDecision.NEEDS_HUMAN_APPROVAL,
-                    stageTrace = trace.toList(),
-                    riskLevel = risk,
-                    approvalRequestId = approval.approvalId,
-                    approvalPrompt = approval.prompt
-                )
-                auditAdmission(request, result)
-                return result
-            }
-            val consumed = approvalGate.tryConsumeToken(token, request.executionId, request.toolName)
-            if (!consumed) {
-                trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.DENIED, "رمز الموافقة غير صالح أو مستهلك أو منتهي.", clock() - approvalStart)
-                val result = buildDenied(request, trace, AdmissionStage.HUMAN_APPROVAL, "INVALID_APPROVAL_TOKEN", risk)
-                auditAdmission(request, result)
-                return result
-            }
-            trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, true, AdmissionDecision.ALLOWED, "رمز موافقة صالح تم استهلاكه لمرة واحدة.", clock() - approvalStart)
+                val binding = plan?.binding
+                // A token approved for different content is no token at all: ask again.
+                var token = request.approvalTokenId?.takeIf { binding == null || approvalGate.isBoundTo(it, binding) }
+                    ?: binding?.let { approvalGate.armedApprovalFor(request.toolName, it) }
+                var waited = false
+                if (token == null) {
+                    val waiter = kotlin.coroutines.coroutineContext[ApprovalWaitContext.Key]
+                    val approval = approvalGate.requestApproval(
+                        executionId = request.executionId,
+                        toolName = request.toolName,
+                        riskLevel = risk.name,
+                        // The user must see WHAT will run before consenting.
+                        prompt = plan?.prompt ?: legacyPrompt(request, ceiling),
+                        justification = budgetOutcome.reason,
+                        binding = binding,
+                        scope = scope
+                    )
+                    if (waiter == null || scope == null) {
+                        trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.NEEDS_HUMAN_APPROVAL, "طلب موافقة بشرية: ${approval.approvalId}", clock() - approvalStart)
+                        val result = AdmissionResult(
+                            requestId = request.requestId,
+                            decision = AdmissionDecision.NEEDS_HUMAN_APPROVAL,
+                            stageTrace = trace.toList(),
+                            riskLevel = risk,
+                            approvalRequestId = approval.approvalId,
+                            approvalPrompt = approval.prompt,
+                            sandboxBinding = binding,
+                            sandboxRunId = plan?.runId,
+                            sandboxRunnerId = plan?.runnerId,
+                            sandboxRunnerPolicyDigest = plan?.runnerPolicyDigest
+                        )
+                        auditAdmission(request, result)
+                        return result
+                    }
+                    // Wait for THIS request inside the call; the tool call resumes with the same content and run id.
+                    waiter.onRequested(approval.approvalId, approval.prompt)
+                    val decision = try {
+                        approvalGate.awaitDecision(approval.approvalId)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        withContext(kotlinx.coroutines.NonCancellable) { approvalGate.cancel(approval.approvalId, "execution-cancelled") }
+                        throw e
+                    }
+                    waiter.onResolved(approval.approvalId, decision)
+                    if (decision != ApprovalResolution.APPROVED) {
+                        val why = if (decision == ApprovalResolution.REJECTED) "رفض المستخدم" else "انتهت صلاحية طلب الموافقة دون قرار"
+                        trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.DENIED, why, clock() - approvalStart)
+                        val result = buildDenied(request, trace, AdmissionStage.HUMAN_APPROVAL, "HUMAN_APPROVAL_$decision", risk)
+                        auditAdmission(request, result)
+                        return result
+                    }
+                    token = approval.approvalId
+                    waited = true
+                }
+                val consumed = approvalGate.tryConsumeToken(token, request.executionId, request.toolName, binding, scope)
+                if (!consumed) {
+                    trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, false, AdmissionDecision.DENIED, "رمز الموافقة غير صالح أو مستهلك أو منتهي أو يخص نطاقاً آخر.", clock() - approvalStart)
+                    val result = buildDenied(request, trace, AdmissionStage.HUMAN_APPROVAL, "INVALID_APPROVAL_TOKEN", risk)
+                    auditAdmission(request, result)
+                    return result
+                }
+                trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, true, AdmissionDecision.ALLOWED, if (waited) "وافق المستخدم داخل التنفيذ؛ استُهلك رمز الموافقة لمرة واحدة." else "رمز موافقة صالح تم استهلاكه لمرة واحدة.", clock() - approvalStart)
+                consumedApprovalId = token
             }
         } else {
             trace += AdmissionStageOutcome(AdmissionStage.HUMAN_APPROVAL, true, AdmissionDecision.ALLOWED, "لا تتطلب موافقة بشرية.", clock() - approvalStart)
@@ -348,9 +424,9 @@ class AdmissionControlService(
         // -------- 10. SANDBOX ADMISSION -----------------------------------
         val sandboxStart = clock()
         var sandboxSessionId: String? = null
-        if (profile.requiresSandbox && externalIsolationAvailable()) {
-            // Isolation is provided by the external runner, not by this process.
-            trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, true, AdmissionDecision.ALLOWED, "يُنفَّذ في المشغّل المعزول الخارجي.", clock() - sandboxStart)
+        if (profile.requiresSandbox && plan != null) {
+            // Isolation is provided by the trusted external runner, not by this process.
+            trace += AdmissionStageOutcome(AdmissionStage.SANDBOX_ADMISSION, true, AdmissionDecision.ALLOWED, "يُنفَّذ في المشغّل الخارجي الموثوق.", clock() - sandboxStart)
         } else if (profile.requiresSandbox) {
             val provisioned = sandboxService.provision(
                 workspaceId = request.workspaceId ?: "__global__",
@@ -381,10 +457,22 @@ class AdmissionControlService(
             decision = AdmissionDecision.ALLOWED,
             stageTrace = trace.toList(),
             riskLevel = risk,
-            sandboxSessionId = sandboxSessionId
+            sandboxSessionId = sandboxSessionId,
+            sandboxBinding = plan?.binding,
+            sandboxRunId = plan?.runId,
+            sandboxRunnerId = plan?.runnerId,
+            sandboxRunnerPolicyDigest = plan?.runnerPolicyDigest,
+            consumedApprovalId = consumedApprovalId
         )
         auditAdmission(request, result)
         return result
+    }
+
+    /** What a non-sandbox tool shows: the ceiling explanation and every argument value (bounded). */
+    private fun legacyPrompt(request: ToolAdmissionRequest, ceiling: SecurityCeilingEvaluation): String {
+        val preview = request.arguments.entries.filter { it.key != "hunks" }
+            .joinToString("\n") { (k, v) -> "$k: ${v?.toString().orEmpty().take(400)}" }.take(1500)
+        return ceiling.explanation + if (preview.isBlank()) "" else "\n\n" + preview
     }
 
     // ------------------------------------------------------------------ //
@@ -553,7 +641,9 @@ class AdmissionControlService(
             "rename_file" to ToolRiskProfile("rename_file", RiskLevel.MEDIUM, isDestructive = true, isWorkspaceBound = true),
             "delete_file" to ToolRiskProfile("delete_file", RiskLevel.HIGH, isDestructive = true, isIrreversible = true, isWorkspaceBound = true),
             "run_code" to ToolRiskProfile("run_code", RiskLevel.CRITICAL, requiresSandbox = true),
-            "run_tests" to ToolRiskProfile("run_tests", RiskLevel.CRITICAL, requiresSandbox = true)
+            "run_tests" to ToolRiskProfile("run_tests", RiskLevel.CRITICAL, requiresSandbox = true),
+            "run_terminal" to ToolRiskProfile("run_terminal", RiskLevel.CRITICAL, requiresSandbox = true),
+            "apply_run_outputs" to ToolRiskProfile("apply_run_outputs", RiskLevel.HIGH, isDestructive = true, isWorkspaceBound = true)
         )
     }
 }

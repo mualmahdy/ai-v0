@@ -529,7 +529,7 @@ class AppContainer(context: Context) {
     // (The FileSystemTool CLASS remains for the tests that pin streaming
     // argument assembly and scope binding.)
     val governedCodingToolAdapters: List<GovernedCodingToolAdapter> by lazy {
-        CodingToolchainService.Companion.declarations.keys.map { governedToolName ->
+        (CodingToolchainService.Companion.declarations.keys - CodingToolchainService.USER_ONLY_TOOLS).map { governedToolName ->
             GovernedCodingToolAdapter(
                 toolchain = codingToolchainService,
                 governedToolName = governedToolName,
@@ -1264,7 +1264,9 @@ class AppContainer(context: Context) {
     }
 
     val humanApprovalGate: HumanApprovalGate by lazy {
-        HumanApprovalGate(store = humanApprovalStore)
+        // The approval lifecycle (requested / approved / rejected / expired / consumed / refused /
+        // cancelled) is audited through the same sink as admission decisions.
+        HumanApprovalGate(store = humanApprovalStore, audit = admissionAuditPort)
     }
 
     val admissionAuditPort: AdmissionAuditPort by lazy {
@@ -1384,7 +1386,9 @@ class AppContainer(context: Context) {
             rateLimitCheck = { scopeKey -> rateLimitGovernor.tryAcquire(scopeKey) },
             approvalGate = humanApprovalGate,
             sandboxService = sandboxLifecycleService,
-            externalIsolationAvailable = { extensionManager.sandboxRunner() != null },
+            sandboxPlanner = com.example.domain.core.security.sandbox.SandboxPlanPort { tool, arguments, projectId, runId ->
+                sandboxPlanBuilder.plan(tool, arguments, projectId, runId)
+            },
             auditSink = admissionAuditPort,
             // GAP-02 part 2 (ADR-2c): standing-consent check at stage 9 —
             // device-user-aware (the "allow always" surface grants to the
@@ -1408,35 +1412,85 @@ class AppContainer(context: Context) {
     }
 
     /**
-     * D-FIW-1 (FIW Stage 5 + continuation round 2): the PRODUCTION
-     * isolated-runner port instance — the honest-unavailable adapter. Wired
-     * into [codingToolchainService] below so every run_code/run_tests
-     * submission rides the REAL contract: an explicit refusal + the
-     * scope-bound audit trail, never a fabricated run and never a silent
-     * bypass through an ungoverned path. A future real runner replaces this
-     * binding with ZERO interface change.
+     * One MCP session to a runner endpoint. [pin] (the approved runner's certificate key, for https)
+     * is enforced by the transport; without it the handshake still records the key the server
+     * presented so that approving the runner can pin it.
      */
-    val isolatedExecutionRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort by lazy {
-        val refusing = com.example.infrastructure.tools.HonestUnavailableRunnerAdapter(database)
-        com.example.infrastructure.tools.McpSandboxRunnerAdapter(
-            storage = workspaceStorage,
-            newSession = {
-                extensionManager.sandboxRunner()?.let { server ->
-                    com.example.infrastructure.mcp.McpSession(
-                        endpoint = server.endpointUri,
-                        transport = com.example.infrastructure.mcp.OkHttpMcpTransport(
-                            server.endpointUri,
-                            governedHttpClientFactory.create(connectTimeoutSeconds = 6, readTimeoutSeconds = 75),
-                            egressControl
-                        ),
-                        bearerToken = {
-                            val stored = secureCredentialStorage.getSecret(ExtensionManager.mcpTokenAlias(server.id))
-                            (stored as? com.example.domain.core.Outcome.Success)?.value
-                        }
-                    )
-                }
+    private fun openRunnerConnection(
+        server: com.example.domain.core.extension.McpServerDescriptor,
+        pin: String?
+    ): com.example.infrastructure.tools.RunnerConnection {
+        val base = governedHttpClientFactory.create(connectTimeoutSeconds = 6, readTimeoutSeconds = 80).newBuilder()
+        val recorder = com.example.infrastructure.network.TlsPinning.apply(base, server.endpointUri, pin)
+        val session = com.example.infrastructure.mcp.McpSession(
+            endpoint = server.endpointUri,
+            transport = com.example.infrastructure.mcp.OkHttpMcpTransport(
+                server.endpointUri,
+                // Longer than the runner's 70s ceiling.
+                base.build(),
+                egressControl
+            ),
+            bearerToken = {
+                val stored = secureCredentialStorage.getSecret(ExtensionManager.mcpTokenAlias(server.id))
+                (stored as? com.example.domain.core.Outcome.Success)?.value
+            }
+        )
+        return com.example.infrastructure.tools.RunnerConnection(session) { recorder.lastLeafPin.get() }
+    }
+
+    private fun openRunnerSession(server: com.example.domain.core.extension.McpServerDescriptor) =
+        openRunnerConnection(server, null).session
+
+    /** Which endpoints the USER trusts as sandbox runners (never inferred from tool names). */
+    val sandboxRunnerTrust: com.example.infrastructure.tools.SandboxRunnerTrust by lazy {
+        com.example.infrastructure.tools.SandboxRunnerTrust(
+            secrets = secureCredentialStorage,
+            servers = {
+                extensionManager.mcpServers.value.filter { !it.endpointUri.startsWith("inprocess://") }
             },
-            fallback = refusing,
+            openSession = ::openRunnerConnection
+        )
+    }
+
+    val sandboxOutputStaging: com.example.infrastructure.tools.SandboxOutputStaging by lazy {
+        com.example.infrastructure.tools.SandboxOutputStaging(workspaceStorage) { line ->
+            // Ids, hashes and outcomes only — never file content.
+            database.auditEventDao().insert(
+                com.example.infrastructure.persistence.entities.AuditEventEntity(
+                    actorType = "SYSTEM",
+                    actorId = "sandbox-output-staging",
+                    action = "SANDBOX_OUTPUT_APPLY",
+                    resourceType = "WORKSPACE",
+                    resourceId = "sandbox-outputs",
+                    sourceScopeType = "WORKSPACE",
+                    sourceScopeId = "",
+                    targetScopeType = "WORKSPACE",
+                    targetScopeId = "",
+                    policy = "AI-V0-SEC-SBX-02",
+                    result = line.substringBefore(' '),
+                    reason = line,
+                    workspaceId = null,
+                    projectId = null,
+                    occurredAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    val sandboxPlanBuilder: com.example.infrastructure.tools.SandboxPlanBuilder by lazy {
+        com.example.infrastructure.tools.SandboxPlanBuilder(workspaceStorage, sandboxRunnerTrust, sandboxOutputStaging)
+    }
+
+    /**
+     * The production isolated runner: the user-trusted external runner, or the
+     * honest refusal (with its audit trail) when none is trusted.
+     */
+    val mcpSandboxRunner: com.example.infrastructure.tools.McpSandboxRunnerAdapter by lazy {
+        com.example.infrastructure.tools.McpSandboxRunnerAdapter(
+            planner = sandboxPlanBuilder,
+            staging = sandboxOutputStaging,
+            openSession = ::openRunnerSession,
+            fallback = com.example.infrastructure.tools.HonestUnavailableRunnerAdapter(database),
             audit = { request, result ->
                 database.auditEventDao().insert(
                     com.example.infrastructure.persistence.entities.AuditEventEntity(
@@ -1461,6 +1515,24 @@ class AppContainer(context: Context) {
         )
     }
 
+    val isolatedExecutionRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort
+        get() = mcpSandboxRunner
+
+    val sandboxTerminalService: com.example.application.governed.SandboxTerminalService by lazy {
+        com.example.application.governed.SandboxTerminalService(
+            toolchain = codingToolchainService,
+            gate = humanApprovalGate,
+            scope = {
+                val workspaceId = workspaceRuntimeService.activeWorkspaceIdOrNull()
+                val projectId = workspaceRuntimeService.activeProjectIdOrNull()
+                if (workspaceId == null || projectId == null) null else workspaceId to projectId
+            },
+            userId = { localPrincipalId },
+            runner = mcpSandboxRunner,
+            closeSandbox = { mcpSandboxRunner.closeSession(it) }
+        )
+    }
+
     val codingToolchainService: CodingToolchainService by lazy {
         CodingToolchainService(
             admission = admissionControlService,
@@ -1468,7 +1540,8 @@ class AppContainer(context: Context) {
             // D-FIW-1 continuation: the production runner contract is wired
             // — an unavailable runner REFUSES through the contract (with the
             // audit row), which the toolchain surfaces honestly.
-            isolatedRunner = isolatedExecutionRunner
+            isolatedRunner = isolatedExecutionRunner,
+            runOutputs = sandboxOutputStaging
         )
     }
 
@@ -2731,11 +2804,8 @@ class ExtensionsViewModelFactory(
         if (modelClass.isAssignableFrom(com.example.presentation.viewmodel.ExtensionsViewModel::class.java)) {
             return com.example.presentation.viewmodel.ExtensionsViewModel(
                 extensionManager = appContainer.extensionManager,
-                projectFiles = {
-                    val projectId = appContainer.workspaceRuntimeService.activeProjectIdOrNull()
-                    if (projectId == null) emptyMap()
-                    else com.example.infrastructure.tools.snapshotProject(appContainer.workspaceStorage, projectId).files
-                }
+                runnerTrust = appContainer.sandboxRunnerTrust,
+                terminal = appContainer.sandboxTerminalService
             ) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")

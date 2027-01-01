@@ -1,0 +1,217 @@
+name: Sandbox runner security (contract AI-V0-SEC-SBX-02)
+
+# Proves the external runner's isolation ON A REAL LINUX KERNEL, never in a simulation:
+#   1. every test in tools/sandbox-runner/test_server.py runs against the actual bubblewrap +
+#      seccomp + rlimits paths, inside a DELEGATED cgroup v2 area so the tree-wide limits
+#      (memory.max, pids.max, cpu.max) are exercised. A skipped test fails the job: "the
+#      environment could not do it" is never reported as a pass.
+#   2. the real runner is started (plain + three TLS variants) and driven by the Android app's own
+#      client code (SandboxRunnerLiveTest): identity/policy, run + state + outputs + evidence,
+#      cancellation with process-tree confirmation, disconnect/resume, untrusted runner refusal,
+#      TLS with SPKI pinning (approved pin, wrong pin, another key from the same CA, untrusted CA).
+# Key facts are written as step annotations so the result is readable without signing in.
+
+on:
+  push:
+    branches: [ "main", "master", "fix/agent-sandbox-2" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Test-only values for an ephemeral CI runner; not secrets.
+  RUNNER_TOKEN: ci-only-token-not-a-secret-0123456789
+
+jobs:
+  runner-isolation:
+    name: "Python runner tests (real bubblewrap + cgroup v2)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: File integrity (sha256 of the files under test, as annotations)
+        run: |
+          for f in tools/sandbox-runner/server.py tools/sandbox-runner/test_server.py tools/sandbox-runner/gen_syscalls.py \
+                   tools/sandbox-runner/kernel/syscall_numbers.json .github/workflows/sandbox-runner.yml \
+                   app/src/test/java/com/example/application/governed/SandboxRunnerLiveTest.kt \
+                   app/src/test/java/com/example/application/governed/SandboxFixture.kt \
+                   app/src/main/java/com/example/infrastructure/network/TlsPinning.kt \
+                   app/src/androidTest/java/com/example/sandbox/IsolatedBrokerService.kt \
+                   app/src/androidTest/java/com/example/sandbox/IsolatedProcessSandboxTest.kt; do
+            echo "::notice title=sha256::$(sha256sum "$f" | cut -c1-64)  $f"
+          done
+
+      - name: Install bubblewrap and delegate a cgroup v2 area to the runner user
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          bwrap --version
+          # cgroup v2 delegation (Documentation/admin-guide/cgroup-v2.rst, "Delegation"): a subtree
+          # owned by the unprivileged runner user, with the memory, pids and cpu controllers enabled
+          # for its children. The runner refuses to start without it.
+          sudo mkdir -p /sys/fs/cgroup/aiv0-tests
+          sudo chown -R "$(id -u):$(id -g)" /sys/fs/cgroup/aiv0-tests
+          echo "root subtree_control before: $(cat /sys/fs/cgroup/cgroup.subtree_control)"
+          echo '+memory +pids +cpu' | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null 2>&1 \
+            || echo "::warning title=cgroup::could not write the root subtree_control (already enabled is fine)"
+          echo "delegated controllers: $(cat /sys/fs/cgroup/aiv0-tests/cgroup.controllers)"
+          echo "::notice title=cgroup::mount: $(grep cgroup2 /proc/mounts) | delegated controllers: $(cat /sys/fs/cgroup/aiv0-tests/cgroup.controllers)"
+          python3 --version
+
+      - name: Runner self test and unit tests (isolation, limits, refusal, cancellation, audit)
+        env:
+          AIV0_CGROUP_ROOT: /sys/fs/cgroup/aiv0-tests
+          TZ: UTC
+        run: |
+          cd tools/sandbox-runner
+          python3 - <<'PY'
+          import server
+          cg = server.CgroupV2("/sys/fs/cgroup/aiv0-tests")
+          clean = lambda s: s.replace("%", "%25").replace("\n", " ").replace("\r", " ")[:600]
+          print(f"::notice title=cgroup delegation::{clean(cg.detail)} | controllers={sorted(cg.controllers)}")
+          problems = server.check_sandbox(cg)
+          text = "every self-test check passed" if not problems else "; ".join(f"{k}: {v}" for k, v in problems.items())
+          print(f"::notice title=runner self test::{clean(text)}")
+          PY
+          python3 -m unittest -v test_server 2>&1 | tee unittest.log
+          echo "rc=${PIPESTATUS[0]}" > unittest.rc
+          grep -E "^(FAIL|ERROR):|^Ran |^OK|^FAILED|skipped" unittest.log | sed 's/%/%25/g' | while IFS= read -r line; do
+            echo "::$(echo "$line" | grep -q '^OK' && echo notice || echo error) title=unittest::${line:0:300}"
+          done
+          # A skipped cgroup test is a missing proof, not a pass.
+          if grep -q "skipped" unittest.log; then
+            echo "::error title=unittest::a runner test was skipped on CI; the isolation proof is incomplete"
+            exit 1
+          fi
+          test "$(cut -d= -f2 unittest.rc)" = "0"
+
+  app-to-runner:
+    name: "Android client against the real runner (SandboxRunnerLiveTest, TLS + SPKI)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Install bubblewrap and delegate cgroup areas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap openssl
+          bwrap --version
+          for d in plain tls tls-other tls-untrusted; do
+            sudo mkdir -p /sys/fs/cgroup/aiv0-$d
+            sudo chown -R "$(id -u):$(id -g)" /sys/fs/cgroup/aiv0-$d
+          done
+          echo '+memory +pids +cpu' | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null 2>&1 || true
+          echo "::notice title=cgroup::delegated controllers: $(cat /sys/fs/cgroup/aiv0-plain/cgroup.controllers)"
+
+      - name: Test certificates (ephemeral, test-only; one CA, two server keys, one untrusted CA)
+        run: |
+          mkdir -p certs && cd certs
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj "/CN=aiv0-ci-test-ca" >/dev/null 2>&1
+          openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj "/CN=localhost" >/dev/null 2>&1
+          printf "subjectAltName=DNS:localhost,IP:127.0.0.1\n" > san.ext
+          openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 2 -extfile san.ext >/dev/null 2>&1
+          openssl req -newkey rsa:2048 -nodes -keyout other.key -out other.csr -subj "/CN=localhost" >/dev/null 2>&1
+          openssl x509 -req -in other.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out other.crt -days 2 -extfile san.ext >/dev/null 2>&1
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout badca.key -out badca.crt -days 2 -subj "/CN=aiv0-ci-untrusted-ca" >/dev/null 2>&1
+          openssl req -newkey rsa:2048 -nodes -keyout untrusted.key -out untrusted.csr -subj "/CN=localhost" >/dev/null 2>&1
+          openssl x509 -req -in untrusted.csr -CA badca.crt -CAkey badca.key -CAcreateserial -out untrusted.crt -days 2 -extfile san.ext >/dev/null 2>&1
+          echo "pin=sha256/$(openssl x509 -in srv.crt -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "other-pin=sha256/$(openssl x509 -in other.crt -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64 -w0)" >> "$GITHUB_OUTPUT"
+          "$JAVA_HOME/bin/keytool" -importcert -noprompt -alias ca -file ca.crt -keystore truststore.p12 -storetype PKCS12 -storepass changeit >/dev/null 2>&1
+          ls -la
+        id: certs
+
+      - name: Start the real runners (plain, TLS with the approved key, TLS with another key, TLS from an untrusted CA)
+        env:
+          RUNNER_TOKEN: ci-only-token-not-a-secret-0123456789
+        run: |
+          ROOT="$PWD"
+          start() {  # name port [cert key] — one runner instance per delegated cgroup area
+            ( cd "$ROOT/tools/sandbox-runner" && \
+              AIV0_CGROUP_ROOT=/sys/fs/cgroup/aiv0-$1 AIV0_RUNNER_TOKEN="$RUNNER_TOKEN" AIV0_RUNNER_PORT=$2 \
+              AIV0_RUNNER_ID_FILE="$ROOT/.runner/id-$1" AIV0_RUNNER_AUDIT="$ROOT/.runner/audit-$1.jsonl" \
+              AIV0_RUNNER_TLS_CERT="${3:-}" AIV0_RUNNER_TLS_KEY="${4:-}" \
+              python3 server.py > "$ROOT/.runner/runner-$1.log" 2>&1 ) &
+            echo $! > "$ROOT/.runner/pid-$1"
+          }
+          mkdir -p "$ROOT/.runner"
+          start plain 8765
+          start tls 8766 "$ROOT/certs/srv.crt" "$ROOT/certs/srv.key"
+          start tls-other 8767 "$ROOT/certs/other.crt" "$ROOT/certs/other.key"
+          start tls-untrusted 8768 "$ROOT/certs/untrusted.crt" "$ROOT/certs/untrusted.key"
+          for i in $(seq 1 60); do
+            up=0; alive=0
+            for n in plain tls tls-other tls-untrusted; do
+              kill -0 "$(cat .runner/pid-$n)" 2>/dev/null && alive=$((alive+1))
+              grep -q "Sandbox runner on" ".runner/runner-$n.log" 2>/dev/null && up=$((up+1))
+            done
+            [ "$up" = 4 ] && break
+            [ "$alive" = 4 ] || break
+            sleep 1
+          done
+          status=0
+          for n in plain tls tls-other tls-untrusted; do
+            sed 's/%/%25/g' ".runner/runner-$n.log" | head -n 12 | while IFS= read -r line; do echo "::$(grep -q 'Sandbox runner on' <<<"$line" && echo notice || echo error) title=runner $n::${line:0:300}"; done
+            grep -q "Sandbox runner on" ".runner/runner-$n.log" || status=1
+          done
+          [ "$status" = 0 ] || { echo "::error title=runner::a runner refused to start (see the runner annotations above)"; exit 1; }
+
+      - name: Live test through the app's real client (fails if any live test is skipped)
+        env:
+          AIV0_LIVE_RUNNER_URL: http://127.0.0.1:8765/mcp
+          AIV0_LIVE_RUNNER_TOKEN: ci-only-token-not-a-secret-0123456789
+          AIV0_LIVE_TLS_URL: https://127.0.0.1:8766/mcp
+          AIV0_LIVE_TLS_PIN: ${{ steps.certs.outputs.pin }}
+          AIV0_LIVE_TLS_TRUSTSTORE: ${{ github.workspace }}/certs/truststore.p12
+          AIV0_LIVE_TLS_TRUSTSTORE_PASSWORD: changeit
+          AIV0_LIVE_TLS_OTHER_KEY_URL: https://127.0.0.1:8767/mcp
+          AIV0_LIVE_TLS_UNTRUSTED_URL: https://127.0.0.1:8768/mcp
+          TZ: UTC
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --tests 'com.example.application.governed.SandboxRunnerLiveTest' --no-daemon --console=plain 2>&1 | tail -n 60
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET, sys
+          ran = skipped = failed = 0
+          lines = []
+          for path in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(path).getroot()
+              for case in root.iter("testcase"):
+                  if "SandboxRunnerLiveTest" not in (case.get("classname") or ""):
+                      continue
+                  node = case.find("skipped")
+                  fault = case.find("failure") if case.find("failure") is not None else case.find("error")
+                  if node is not None:
+                      skipped += 1
+                      lines.append(f"SKIPPED {case.get('name')}: {node.get('message')}")
+                  elif fault is not None:
+                      failed += 1
+                      lines.append(f"FAILED {case.get('name')}: {(fault.get('message') or '')[:240]}")
+                  else:
+                      ran += 1
+          clean = lambda s: s.replace("%", "%25").replace("\n", " ").replace("\r", " ")[:400]
+          for line in lines:
+              print(f"::error title=live test::{clean(line)}")
+          print(f"::{'notice' if ran and not skipped and not failed else 'error'} title=live tests::ran={ran} skipped={skipped} failed={failed}")
+          if skipped or failed or ran == 0:
+              sys.exit("the live runner tests did not all run cleanly")
+          PY
+
+      - name: Runner logs and audit lines (ids and hashes only)
+        if: always()
+        run: |
+          for n in plain tls tls-other tls-untrusted; do echo "--- $n"; head -n 5 ".runner/runner-$n.log"; head -n 3 ".runner/audit-$n.jsonl" 2>/dev/null; done

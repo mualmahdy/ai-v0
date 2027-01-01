@@ -39,7 +39,15 @@ fun interface PrincipalAuthorizationPort {
     ): Boolean
 }
 
-/** Persisted record of a human approval request (one-shot token). */
+/**
+ * Persisted record of a human approval request (one-shot token).
+ *
+ * SCOPE BINDING (contract AI-V0-SEC-SBX-02 §A6): an approval is bound to the principal, workspace,
+ * project, execution, tool call, run, runner identity/policy, content binding, input manifest and
+ * resource limits it was requested for. A token may be consumed only when EVERY bound field matches
+ * the request that presents it; null fields belong to unbound (non-sandbox) approvals and are not
+ * checked.
+ */
 data class HumanApprovalRequest(
     val approvalId: String,
     val executionId: String,
@@ -51,11 +59,29 @@ data class HumanApprovalRequest(
     val expiresAtEpochMs: Long = requestedAtEpochMs + DEFAULT_TTL_MS,
     val resolution: ApprovalResolution = ApprovalResolution.PENDING,
     val resolvedBy: String? = null,
-    val resolvedAtEpochMs: Long? = null
+    val resolvedAtEpochMs: Long? = null,
+    /** The principal whose tool call this approves; consumption requires the same principal. */
+    val principalId: String? = null,
+    val workspaceId: String? = null,
+    val projectId: Long? = null,
+    val toolCallId: String? = null,
+    val runId: String? = null,
+    val runnerId: String? = null,
+    val runnerPolicyDigest: String? = null,
+    val contentBinding: String? = null,
+    val manifestDigest: String? = null,
+    val resourceLimits: String? = null,
+    /** Set atomically with the one-shot consumption; null while the token is unused. */
+    val consumedAtEpochMs: Long? = null
 ) {
     companion object {
         const val DEFAULT_TTL_MS: Long = 10L * 60 * 1000 // 10 minutes
     }
+
+    /** Whether this request carries a full sandbox scope (every bound field present). */
+    val isScopeBound: Boolean
+        get() = principalId != null && workspaceId != null && projectId != null && runId != null &&
+            runnerId != null && contentBinding != null && manifestDigest != null && resourceLimits != null
 }
 
 /**
@@ -85,6 +111,7 @@ interface HumanApprovalStorePort {
     suspend fun recentHistory(limit: Int = 200): List<HumanApprovalRequest> = emptyList()
     suspend fun resolve(approvalId: String, resolution: ApprovalResolution, resolvedBy: String): HumanApprovalRequest?
     suspend fun expireStale(nowEpochMs: Long): Int
+    /** ONE-SHOT: true only for the caller that turns an unconsumed token into a consumed one. */
     suspend fun markTokenConsumed(approvalId: String): Boolean
     suspend fun isTokenConsumed(approvalId: String): Boolean
 }

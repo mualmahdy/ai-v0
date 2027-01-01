@@ -59,7 +59,9 @@ data class ToolInput(
     val arguments: Map<String, Any?>,
     val executionId: String? = null,
     val principalId: String? = null,
-    val contextAttributes: Map<String, String> = emptyMap()
+    val contextAttributes: Map<String, String> = emptyMap(),
+    /** The model's tool-call id this input belongs to; sandbox approvals are bound to it. */
+    val toolCallId: String? = null
 )
 
 /**

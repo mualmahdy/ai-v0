@@ -55,7 +55,9 @@ class CodingToolchainService(
      * runner executes). Null (tests/legacy) keeps the hardcoded honest
      * refusal — never a fabricated execution either way.
      */
-    private val isolatedRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort? = null
+    private val isolatedRunner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort? = null,
+    /** Quarantined run outputs; applied only by `apply_run_outputs`. */
+    private val runOutputs: com.example.domain.core.security.sandbox.SandboxOutputPort? = null
 ) {
 
     /** Declarations of the governed coding tools (schema source of truth). */
@@ -73,7 +75,13 @@ class CodingToolchainService(
         arguments: Map<String, Any?>,
         projectId: Long,
         workspaceId: String,
-        approvalTokenId: String? = null
+        approvalTokenId: String? = null,
+        /** Terminal only. Runs never share a workspace: each run holds exactly its approved files. */
+        sandboxSessionKey: String? = null,
+        /** The model's tool-call id; sandbox approvals are bound to it. */
+        toolCallId: String? = null,
+        /** Appends what the runner reported per limit for the run to the tool result (the chat's run card). */
+        runFooter: Boolean = true
     ): Outcome<ToolOutput, ToolFailure> = withContext(Dispatchers.Default) {
 
         // ---- Build the admission request with path arguments -------------
@@ -88,7 +96,8 @@ class CodingToolchainService(
             workspaceId = workspaceId,
             projectId = projectId,
             pathArguments = pathArgs,
-            approvalTokenId = approvalTokenId
+            approvalTokenId = approvalTokenId,
+            toolCallId = toolCallId
         )
 
         // ---- THE ONLY GATE. No bypass. ------------------------------------
@@ -111,7 +120,13 @@ class CodingToolchainService(
             projectId = projectId,
             executionId = executionId,
             principalId = principalId,
-            workspaceId = workspaceId
+            workspaceId = workspaceId,
+            approvedBinding = admissionResult.sandboxBinding,
+            sandboxSessionKey = sandboxSessionKey,
+            runId = admissionResult.sandboxRunId,
+            runnerId = admissionResult.sandboxRunnerId,
+            runnerPolicyDigest = admissionResult.sandboxRunnerPolicyDigest,
+            runFooter = runFooter
         )
     }
 
@@ -121,7 +136,14 @@ class CodingToolchainService(
         projectId: Long,
         executionId: String = "",
         principalId: String = "",
-        workspaceId: String = ""
+        workspaceId: String = "",
+        approvedBinding: String? = null,
+        sandboxSessionKey: String? = null,
+        runId: String? = null,
+        runnerId: String? = null,
+        runnerPolicyDigest: String? = null,
+        /** Appends what the runner reported per limit for the run to the tool result (the chat's run card). */
+        runFooter: Boolean = true
     ): Outcome<ToolOutput, ToolFailure> {
         return when (toolName) {
             "list_files" -> listFiles(projectId, arguments["sub_directory"]?.toString())
@@ -132,7 +154,26 @@ class CodingToolchainService(
             "apply_patch" -> applyPatch(projectId, arguments)
             "rename_file" -> renameFile(projectId, arguments["from_path"]?.toString() ?: "", arguments["to_path"]?.toString() ?: "")
             "delete_file" -> deleteFile(projectId, arguments["path"]?.toString() ?: "")
-            "run_code", "run_tests" -> {
+            "apply_run_outputs" -> {
+                val outputs = runOutputs
+                    ?: return Outcome.Error(ToolFailure.CapabilityUnavailable(toolName, "لا توجد منطقة حجر للمخرجات."))
+                val applied = outputs.apply(
+                    arguments["run_id"]?.toString().orEmpty(), projectId, workspaceId, principalId, approvedBinding
+                )
+                applied.fold(
+                    onSuccess = { Outcome.Success(ToolOutput(content = it)) },
+                    onFailure = { e ->
+                        when (e) {
+                            is com.example.infrastructure.tools.ApplyException -> Outcome.Error(
+                                ToolFailure.InternalExecutionError(e.message.orEmpty()),
+                                diagnosticMessage = e.message.orEmpty()
+                            )
+                            else -> Outcome.Error(ToolFailure.SecurityDenied("RUN_OUTPUTS_REJECTED", e.message.orEmpty()))
+                        }
+                    }
+                )
+            }
+            "run_code", "run_tests", "run_terminal" -> {
                 // D-FIW-1 (FIW Stage 5 + continuation round 2): the submission
                 // rides the REAL isolated-runner contract when wired — the
                 // honest-unavailable adapter REFUSES pre-execution WITH the
@@ -160,14 +201,21 @@ class CodingToolchainService(
                                 ?: arguments["target"]?.toString() ?: "",
                             environmentSpec = arguments["environment"]?.toString()
                                 ?: arguments["language"]?.toString(),
-                            timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 60_000L,
+                            timeoutMs = (arguments["timeout_ms"] as? Number)?.toLong() ?: 30_000L,
                             requestedBy = principalId,
-                            code = arguments["code"]?.toString()
+                            code = arguments["code"]?.toString().takeIf { toolName == "run_code" },
+                            command = arguments["command"]?.toString().takeIf { toolName == "run_terminal" },
+                            approvedBinding = approvedBinding,
+                            sessionKey = sandboxSessionKey.takeIf { toolName == "run_terminal" },
+                            runId = runId,
+                            requiredEnforcement = com.example.domain.core.security.sandbox.SandboxProtocol.REQUIRED_ENFORCEMENT.toList(),
+                            runnerId = runnerId,
+                            runnerPolicyDigest = runnerPolicyDigest
                         )
                     )
                     when (submission) {
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Accepted ->
-                            awaitRun(runner, submission.runId)
+                            awaitRun(runner, submission.runId, runFooter)
                         is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerSubmission.Refused ->
                             Outcome.Error(
                                 ToolFailure.CapabilityUnavailable(
@@ -193,16 +241,28 @@ class CodingToolchainService(
     /** Follows one accepted run to its terminal event; non-zero exit is a failure the model must see. */
     private suspend fun awaitRun(
         runner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort,
-        runId: String
+        runId: String,
+        runFooter: Boolean
     ): Outcome<ToolOutput, ToolFailure> {
         val log = StringBuilder()
         var result: Outcome<ToolOutput, ToolFailure>? = null
+        fun failure(message: String) = Outcome.Error(
+            ToolFailure.InternalExecutionError("$message\n$log".trimEnd()),
+            diagnosticMessage = "$message\n$log".trimEnd()
+        )
+        try {
         runner.events(runId).collect { event ->
             when (event) {
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.LogLine ->
                     log.appendLine(event.line)
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Completed ->
-                    result = Outcome.Success(ToolOutput(content = log.toString().trimEnd()))
+                    result = Outcome.Success(
+                        ToolOutput(
+                            content = log.toString().trimEnd() + if (event.outputFiles.isEmpty()) "" else
+                                "\n\nملفات ناتجة في الحجر (لم تُطبَّق): ${event.outputFiles.joinToString()}\n" +
+                                    "لتطبيقها استدعِ apply_run_outputs مع run_id=$runId"
+                        )
+                    )
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Failed ->
                     result = Outcome.Error(
                         ToolFailure.InternalExecutionError("${event.message}\n$log".trimEnd()),
@@ -213,12 +273,41 @@ class CodingToolchainService(
                         ToolFailure.ExecutionTimeout(event.timeoutMs),
                         diagnosticMessage = "انتهت مهلة التشغيل.\n$log".trimEnd()
                     )
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.Cancelled ->
+                    result = failure("أُلغي التشغيل.")
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.ResourceLimit ->
+                    result = failure("أوقف المشغّل الأمر لتجاوزه حد الموارد: ${event.limit}")
                 is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.StatusUpdate -> Unit
+                is com.example.domain.ports.execution.IsolatedExecutionRunnerPort.RunnerEvent.CancelRequested ->
+                    log.appendLine("[طُلب الإلغاء — يجري إيقاف شجرة العمليات]")
             }
         }
-        return result ?: Outcome.Error(
-            ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The user stopped the execution: stop the command too (this run's id only).
+            withContext(kotlinx.coroutines.NonCancellable) { runner.cancel(runId) }
+            throw e
+        }
+        val outcome = result ?: return Outcome.Error(ToolFailure.InternalExecutionError("انتهى المشغّل دون نتيجة نهائية — لا يُفترض النجاح."))
+        // The run card footer: runner, state and every limit as the runner reported it for THIS run.
+        val footer = if (runFooter) runFooter(runner, runId) else null
+            ?: return outcome
+        return when (outcome) {
+            is Outcome.Success -> Outcome.Success(outcome.value.let { it.copy(content = it.content + "\n\n" + footer) })
+            // The failure keeps its category; only its diagnostic text gains the run facts.
+            is Outcome.Error -> outcome.copy(diagnosticMessage = outcome.diagnosticMessage.ifBlank { outcome.failure.toString() } + "\n\n" + footer)
+            is Outcome.Degraded -> outcome
+        }
+    }
+
+    /** What the runner reported about the run, or null when the runner kept no status for it. */
+    private suspend fun runFooter(runner: com.example.domain.ports.execution.IsolatedExecutionRunnerPort, runId: String): String? {
+        val view = runner.status(runId)?.let { it.toRunView() } ?: return null
+        val card = SandboxRunCards.of(
+            view = view, runner = null,
+            trust = if (view.runnerId != null) SandboxRunCard.Trust.VERIFIED else SandboxRunCard.Trust.NO_RUNNER,
+            trustReason = null, waitingForApproval = false
         )
+        return SandboxRunCards.summary(card) + (SandboxRunCards.problem(card)?.let { "\n$it" } ?: "")
     }
 
     // ---------------------- Tool implementations (REAL) ------------------ //
@@ -442,6 +531,16 @@ class CodingToolchainService(
     }
 
     companion object {
+        // Initialized BEFORE [declarations], which reads them.
+        /** Driven by the user only; never advertised to a model. */
+        val USER_ONLY_TOOLS: Set<String> = setOf("run_terminal")
+
+        private val inputFilesParam = ToolParameter(
+            "input_files", "array",
+            "المسارات النسبية للملفات التي تُنسخ إلى المشغّل. لا يُنسخ غيرها.",
+            isRequired = false, itemType = "string"
+        )
+
         /** Static declaration registry so admission can resolve schemas
          *  without constructing the (circularly dependent) service. */
         val declarations: Map<String, ToolDeclaration> = buildDeclarations()
@@ -571,10 +670,11 @@ class CodingToolchainService(
                 ),
                 "run_code" to ToolDeclaration(
                     name = "run_code",
-                    description = "ينفّذ شيفرة في المشغّل المعزول المتصل، مع نسخة من ملفات المشروع. بلا شبكة.",
+                    description = "ينفّذ شيفرة في المشغّل المعزول الموثوق، بلا شبكة. يرى فقط الملفات المذكورة في input_files.",
                     parameters = listOf(
                         ToolParameter("language", "string", "لغة الشيفرة", isRequired = true, enumValues = listOf("kotlin", "java", "python")),
-                        ToolParameter("code", "string", "الشيفرة المراد تنفيذها", isRequired = true)
+                        ToolParameter("code", "string", "الشيفرة المراد تنفيذها", isRequired = true),
+                        inputFilesParam
                     ),
                     networkRequirement = NetworkRequirement.LOCAL_ONLY,
                     sideEffects = SideEffectClassification.IRREVERSIBLE,
@@ -585,8 +685,11 @@ class CodingToolchainService(
                 ),
                 "run_tests" to ToolDeclaration(
                     name = "run_tests",
-                    description = "يشغّل اختبارات Python (unittest) للمشروع في المشغّل المعزول المتصل.",
-                    parameters = listOf(ToolParameter("target", "string", "هدف الاختبارات", isRequired = false)),
+                    description = "يشغّل اختبارات Python (unittest) فقط، في المشغّل الموثوق. اذكر ملفات الاختبار ومصدرها في input_files.",
+                    parameters = listOf(
+                        ToolParameter("target", "string", "هدف الاختبارات", isRequired = false),
+                        inputFilesParam.copy(isRequired = true)
+                    ),
                     networkRequirement = NetworkRequirement.LOCAL_ONLY,
                     sideEffects = SideEffectClassification.IRREVERSIBLE,
                     isSensitive = true,
@@ -595,6 +698,28 @@ class CodingToolchainService(
                     // (وليس SHELL_EXECUTION العام)؛ تظل غير متاحة بصدق حتى
                     // يوجد مشغّل معزول حقيقي.
                     providedCapabilities = setOf(CapabilityType.TEST_EXECUTION),
+                    locality = Locality.LOCAL_ON_DEVICE
+                ),
+                "run_terminal" to ToolDeclaration(
+                    name = "run_terminal",
+                    description = "أمر يكتبه المستخدم في الطرفية المعزولة.",
+                    parameters = listOf(ToolParameter("command", "string", "الأمر", isRequired = true), inputFilesParam),
+                    networkRequirement = NetworkRequirement.LOCAL_ONLY,
+                    sideEffects = SideEffectClassification.IRREVERSIBLE,
+                    isSensitive = true,
+                    requiresHumanConsent = true,
+                    providedCapabilities = setOf(CapabilityType.SHELL_EXECUTION),
+                    locality = Locality.LOCAL_ON_DEVICE
+                ),
+                "apply_run_outputs" to ToolDeclaration(
+                    name = "apply_run_outputs",
+                    description = "يطبّق على المشروع الملفات التي أنتجها تشغيل سابق وبقيت في الحجر.",
+                    parameters = listOf(ToolParameter("run_id", "string", "معرّف التشغيل", isRequired = true)),
+                    networkRequirement = NetworkRequirement.LOCAL_ONLY,
+                    sideEffects = SideEffectClassification.STATE_MUTATION,
+                    isSensitive = true,
+                    requiresHumanConsent = true,
+                    providedCapabilities = setOf(CapabilityType.FILE_WRITE),
                     locality = Locality.LOCAL_ON_DEVICE
                 )
             )

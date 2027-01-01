@@ -90,6 +90,8 @@ data class ToolAdmissionRequest(
      * local tools, which honestly carry no cash cost.
      */
     val remoteResourceId: String? = null,
+    /** Identity of the model's tool call this admission is for (bound to sandbox approvals). */
+    val toolCallId: String? = null,
     val requestedAtEpochMs: Long = System.currentTimeMillis()
 )
 
@@ -107,6 +109,14 @@ data class AdmissionResult(
     val approvalRequestId: String? = null,
     val approvalPrompt: String? = null,
     val sandboxSessionId: String? = null,
+    /** Content hash the approval was bound to; execution must match it exactly. */
+    val sandboxBinding: String? = null,
+    /** The approved run identity; the runner executes this id at most once. */
+    val sandboxRunId: String? = null,
+    val sandboxRunnerId: String? = null,
+    val sandboxRunnerPolicyDigest: String? = null,
+    /** The approval token this admission consumed (audit trail). */
+    val consumedApprovalId: String? = null,
     val admittedAtEpochMs: Long = System.currentTimeMillis()
 ) {
     val isAllowed: Boolean get() = decision == AdmissionDecision.ALLOWED

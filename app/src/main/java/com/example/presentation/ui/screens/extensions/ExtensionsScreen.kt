@@ -39,6 +39,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.application.governed.SandboxRunCard
 import com.example.domain.core.extension.SkillState
 import com.example.presentation.ui.components.EmptyState
 import com.example.presentation.ui.components.SectionHeader
@@ -82,7 +84,6 @@ fun ExtensionsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var tokenTarget by rememberSaveable { mutableStateOf<String?>(null) }
-    var terminalTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var addMcpOpen by rememberSaveable { mutableStateOf(false) }
     var runSkillTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var connectIntegrationTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -220,11 +221,21 @@ fun ExtensionsScreen(
                                     onClick = { tokenTarget = server.id },
                                     modifier = Modifier.testTag("btn_token_mcp_${server.id}")
                                 ) { Text(stringResource(R.string.ext_mcp_token)) }
-                                if (server.isEnabled && server.exposedTools.any { it.name == "run_command" }) {
+                                if (server.id in state.trustedRunnerIds) {
                                     TextButton(
-                                        onClick = { viewModel.clearTerminal(); terminalTarget = server.id },
+                                        onClick = { viewModel.revokeRunnerTrust(server.id) },
+                                        modifier = Modifier.testTag("btn_untrust_mcp_${server.id}")
+                                    ) { Text(stringResource(R.string.ext_runner_revoke)) }
+                                    TextButton(
+                                        onClick = { viewModel.openTerminal() },
+                                        enabled = server.isEnabled,
                                         modifier = Modifier.testTag("btn_terminal_mcp_${server.id}")
                                     ) { Text(stringResource(R.string.ext_mcp_terminal)) }
+                                } else if (server.isEnabled && server.exposedTools.any { it.name == "run_command" }) {
+                                    TextButton(
+                                        onClick = { viewModel.requestRunnerTrust(server.id) },
+                                        modifier = Modifier.testTag("btn_trust_mcp_${server.id}")
+                                    ) { Text(stringResource(R.string.ext_runner_trust)) }
                                 }
                             }
                         }
@@ -472,12 +483,13 @@ fun ExtensionsScreen(
         )
     }
 
-    terminalTarget?.let { serverId ->
-        McpTerminalDialog(
-            log = state.terminalLog,
-            busy = state.terminalBusy,
-            onRun = { viewModel.runTerminalCommand(serverId, it) },
-            onDismiss = { terminalTarget = null }
+    state.trustCandidate?.let { candidate ->
+        val server = state.mcpServers.firstOrNull { it.id == candidate.serverId }
+        RunnerTrustDialog(
+            candidate = candidate,
+            endpoint = server?.endpointUri.orEmpty(),
+            onConfirm = viewModel::confirmRunnerTrust,
+            onDismiss = viewModel::dismissRunnerTrust
         )
     }
 
@@ -581,14 +593,104 @@ private fun McpTokenDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     )
 }
 
+/**
+ * The run card of the sandbox terminal: runner type, trust state, the run's real state, every limit
+ * as requested-versus-verified, and a cancel button bound to THIS run's id. Every line comes from
+ * [card], which is derived from runtime state; nothing is shown as verified that the runner did not verify.
+ */
+@Composable
+internal fun RunCardStrip(card: SandboxRunCard, cancelling: Boolean, onCancel: (() -> Unit)?) {
+    Surface(
+        tonalElevation = 1.dp,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth().testTag("run_card")
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.run_card_runner, card.backend?.let { "${card.runnerType} ($it)" } ?: card.runnerType) +
+                    " · " + card.runnerId.orEmpty(),
+                style = MaterialTheme.typography.labelMedium
+            )
+            Text(
+                text = when (card.trust) {
+                    SandboxRunCard.Trust.VERIFIED -> stringResource(R.string.run_card_trust_verified)
+                    SandboxRunCard.Trust.REJECTED -> stringResource(R.string.run_card_trust_rejected, card.trustReason.orEmpty())
+                    SandboxRunCard.Trust.NO_RUNNER -> stringResource(R.string.run_card_trust_none)
+                    SandboxRunCard.Trust.UNKNOWN -> stringResource(R.string.run_card_trust_unknown)
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = if (card.trust == SandboxRunCard.Trust.VERIFIED) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.error
+            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = when (card.phase) {
+                        SandboxRunCard.Phase.WAITING_APPROVAL -> stringResource(R.string.run_card_phase_waiting)
+                        SandboxRunCard.Phase.SUBMITTED -> stringResource(R.string.run_card_phase_submitted)
+                        SandboxRunCard.Phase.RUNNING -> stringResource(R.string.run_card_phase_running)
+                        SandboxRunCard.Phase.CANCELLING -> stringResource(R.string.run_card_phase_cancelling)
+                        SandboxRunCard.Phase.FINISHED -> stringResource(R.string.run_card_phase_finished)
+                        SandboxRunCard.Phase.FAILED -> stringResource(R.string.run_card_phase_failed)
+                        SandboxRunCard.Phase.TIMED_OUT -> stringResource(R.string.run_card_phase_timed_out)
+                        SandboxRunCard.Phase.CANCELLED -> stringResource(R.string.run_card_phase_cancelled)
+                        SandboxRunCard.Phase.REFUSED -> stringResource(R.string.run_card_phase_refused)
+                        SandboxRunCard.Phase.UNKNOWN -> stringResource(R.string.run_card_phase_unknown)
+                    } + (card.exitCode?.let { " · " + stringResource(R.string.run_card_exit, it) } ?: ""),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (card.phase.isTerminal && card.phase != SandboxRunCard.Phase.FINISHED && card.phase != SandboxRunCard.Phase.CANCELLED)
+                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).testTag("run_card_phase")
+                )
+                if (onCancel != null) {
+                    TextButton(
+                        onClick = onCancel,
+                        enabled = card.phase.canCancel && !cancelling && card.runId != null,
+                        modifier = Modifier.testTag("btn_cancel_run")
+                    ) { Text(stringResource(R.string.run_card_cancel), maxLines = 1) }
+                }
+            }
+            card.runId?.let { Text(stringResource(R.string.run_card_run, it), style = MaterialTheme.typography.labelSmall) }
+            // The refusal / failure / connection reason exactly as the runtime reported it.
+            com.example.application.governed.SandboxRunCards.problem(card)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("run_card_reason"))
+            }
+            if (card.limits.any { it.state != "unavailable" || it.mechanism != null }) {
+                Text(stringResource(R.string.run_card_limits), style = MaterialTheme.typography.labelSmall)
+                for (limit in card.limits) {
+                    val verdict = com.example.application.governed.SandboxRunCards.limitVerdict(limit)
+                    val value = limit.verified ?: limit.requested
+                    Text(
+                        text = limit.limit + (limit.mechanism?.let { m -> " ($m)" } ?: "") + ": $verdict" + (value?.let { v -> " ($v)" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (limit.state == com.example.application.governed.SandboxRunCards.VERIFIED) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("run_card_limit_${limit.limit}")
+                    )
+                }
+                if (!card.limitsComplete) {
+                    Text(stringResource(R.string.run_card_limits_missing), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun McpTerminalDialog(
     log: String,
     busy: Boolean,
-    onRun: (String) -> Unit,
-    onDismiss: () -> Unit
+    approvalPrompt: String?,
+    card: SandboxRunCard?,
+    cancelling: Boolean = false,
+    onRun: (command: String, files: String) -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    onDismiss: () -> Unit,
+    onCancelRun: (() -> Unit)? = null
 ) {
     var command by rememberSaveable { mutableStateOf("") }
+    var files by rememberSaveable { mutableStateOf("") }
     val scroll = androidx.compose.foundation.rememberScrollState()
     androidx.compose.runtime.LaunchedEffect(log, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
     AlertDialog(
@@ -596,13 +698,15 @@ internal fun McpTerminalDialog(
         title = { Text(stringResource(R.string.ext_mcp_terminal), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                card?.let { RunCardStrip(it, cancelling, onCancelRun) }
                 // Shell text is always left-to-right, even in the Arabic UI.
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
                 ) {
                     androidx.compose.foundation.text.selection.SelectionContainer {
                         Text(
-                            text = log,
+                            // A pending consent takes the log's place until decided.
+                            text = approvalPrompt ?: log,
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.fillMaxWidth().height(260.dp)
@@ -610,9 +714,18 @@ internal fun McpTerminalDialog(
                         )
                     }
                     OutlinedTextField(
+                        value = files,
+                        onValueChange = { files = it },
+                        label = { Text(stringResource(R.string.ext_terminal_files)) },
+                        enabled = approvalPrompt == null,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().testTag("terminal_files")
+                    )
+                    OutlinedTextField(
                         value = command,
                         onValueChange = { command = it },
                         label = { Text("$") },
+                        enabled = approvalPrompt == null,
                         textStyle = androidx.compose.ui.text.TextStyle(
                             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                         ),
@@ -622,12 +735,23 @@ internal fun McpTerminalDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onRun(command); command = "" },
-                enabled = !busy && command.isNotBlank()
-            ) { Text(stringResource(R.string.ext_mcp_run)) }
+            if (approvalPrompt == null) {
+                TextButton(
+                    onClick = { onRun(command, files); command = "" },
+                    enabled = !busy && command.isNotBlank(),
+                    modifier = Modifier.testTag("terminal_run")
+                ) { Text(stringResource(R.string.ext_mcp_run)) }
+            } else {
+                TextButton(onClick = onApprove, modifier = Modifier.testTag("terminal_approve")) {
+                    Text(stringResource(R.string.ext_terminal_approve), fontWeight = FontWeight.Bold)
+                }
+            }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
+        dismissButton = {
+            TextButton(onClick = if (approvalPrompt == null) onDismiss else onReject) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
     )
 }
 
@@ -735,4 +859,70 @@ private fun ConnectIntegrationDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
+}
+
+/**
+ * The runner trust decision (contract §A1): what is VERIFIED by the app (its own probe, the
+ * certificate pin, the kernel mechanisms) is shown apart from what the runner merely declares.
+ */
+@Composable
+internal fun RunnerTrustDialog(
+    candidate: com.example.presentation.viewmodel.ExtensionsViewModel.RunnerCandidate,
+    endpoint: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val runner = candidate.runner
+    val transport = when {
+        com.example.infrastructure.tools.SandboxRunnerTrust.isHttps(endpoint) -> stringResource(R.string.ext_runner_transport_tls)
+        else -> stringResource(R.string.ext_runner_transport_loopback)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.ext_runner_trust), fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.ext_runner_trust_body, endpoint, transport), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
+                RunnerFact(stringResource(R.string.ext_runner_identity), "${runner.runnerId.take(12)} · ${runner.runnerVersion}")
+                RunnerFact(stringResource(R.string.ext_runner_backend), "${runner.backendName} ${runner.backendVersion}")
+                RunnerFact(stringResource(R.string.ext_runner_probe), if (candidate.probe.passed) stringResource(R.string.ext_runner_probe_ok) else stringResource(R.string.ext_runner_probe_failed))
+                candidate.probe.problems.take(3).forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.ext_runner_enforcement), style = MaterialTheme.typography.titleSmall)
+                com.example.domain.core.security.sandbox.SandboxProtocol.REQUIRED_ENFORCEMENT.sorted().forEach { key ->
+                    val mechanism = runner.enforcement[key]
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(key, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        Text(
+                            mechanism ?: "—",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (mechanism == null || mechanism == "none") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                RunnerFact(stringResource(R.string.ext_runner_limits), "${runner.memoryBytes / (1024 * 1024)}MB · ${runner.maxProcesses} · ${runner.maxDiskBytes / (1024 * 1024)}MB")
+                RunnerFact(stringResource(R.string.ext_runner_toolchains), runner.toolchains.entries.sortedBy { it.key }.joinToString { "${it.key} ${it.value}" })
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.ext_runner_trust_note), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag("btn_confirm_runner_trust")) {
+                Text(stringResource(R.string.ext_runner_trust_confirm), fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
+}
+
+@Composable
+private fun RunnerFact(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall)
+    }
 }

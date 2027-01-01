@@ -67,12 +67,13 @@ class RoomHumanApprovalStore(
             if (current.resolution != ApprovalResolution.PENDING.name) {
                 return@withContext current.toDomain()
             }
-            val now = System.currentTimeMillis()
-            dao.resolve(approvalId, resolution.name, resolvedBy, now)
+            // Compare-and-set on PENDING: a decision racing another decision applies only to the first.
+            val applied = dao.resolveIfPending(approvalId, resolution.name, resolvedBy, System.currentTimeMillis()) == 1
+            if (!applied) return@withContext dao.find(approvalId)?.toDomain()
             current.copy(
                 resolution = resolution.name,
                 resolvedBy = resolvedBy,
-                resolvedAtEpochMs = now
+                resolvedAtEpochMs = System.currentTimeMillis()
             ).toDomain()
         }
     }
@@ -81,15 +82,10 @@ class RoomHumanApprovalStore(
         dao.expireStale(nowEpochMs)
     }
 
-    override suspend fun markTokenConsumed(approvalId: String): Boolean = mutationMutex.withLock {
-        withContext(Dispatchers.IO) {
-            // ONE-SHOT semantics: an already-consumed token never authorizes
-            // again (returns false — same contract as the in-memory store).
-            if (dao.isTokenConsumed(approvalId) > 0) return@withContext false
-            val exists = dao.find(approvalId) != null
-            if (exists) dao.markTokenConsumed(approvalId)
-            exists
-        }
+    override suspend fun markTokenConsumed(approvalId: String): Boolean = withContext(Dispatchers.IO) {
+        // ONE-SHOT semantics at the DATABASE level: the UPDATE's WHERE clause is the compare-and-set,
+        // so two callers racing on the same token (even across store instances) get exactly one true.
+        dao.markTokenConsumed(approvalId, System.currentTimeMillis()) == 1
     }
 
     override suspend fun isTokenConsumed(approvalId: String): Boolean = withContext(Dispatchers.IO) {
@@ -110,7 +106,18 @@ class RoomHumanApprovalStore(
         resolution = resolution.name,
         resolvedBy = resolvedBy,
         resolvedAtEpochMs = resolvedAtEpochMs,
-        isTokenConsumed = false
+        isTokenConsumed = false,
+        principalId = principalId,
+        workspaceId = workspaceId,
+        projectId = projectId,
+        toolCallId = toolCallId,
+        runId = runId,
+        runnerId = runnerId,
+        runnerPolicyDigest = runnerPolicyDigest,
+        contentBinding = contentBinding,
+        manifestDigest = manifestDigest,
+        resourceLimits = resourceLimits,
+        consumedAtEpochMs = consumedAtEpochMs
     )
 
     private fun HumanApprovalRequestEntity.toDomain(): HumanApprovalRequest = HumanApprovalRequest(
@@ -125,6 +132,17 @@ class RoomHumanApprovalStore(
         resolution = runCatching { ApprovalResolution.valueOf(resolution) }
             .getOrDefault(ApprovalResolution.PENDING),
         resolvedBy = resolvedBy,
-        resolvedAtEpochMs = resolvedAtEpochMs
+        resolvedAtEpochMs = resolvedAtEpochMs,
+        principalId = principalId,
+        workspaceId = workspaceId,
+        projectId = projectId,
+        toolCallId = toolCallId,
+        runId = runId,
+        runnerId = runnerId,
+        runnerPolicyDigest = runnerPolicyDigest,
+        contentBinding = contentBinding,
+        manifestDigest = manifestDigest,
+        resourceLimits = resourceLimits,
+        consumedAtEpochMs = consumedAtEpochMs
     )
 }

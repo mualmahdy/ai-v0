@@ -344,7 +344,7 @@ class Migration22to23Test {
 
     @Test
     fun `schema version is 24 and both new steps are registered continuously`() {
-        assertEquals(30, AppDatabase.SCHEMA_VERSION) // v30: D-FIW-7 continuation — the recoverable-move state table (workspace_move_states) — the chain grew again
+        assertEquals(31, AppDatabase.SCHEMA_VERSION) // v31 (approval scope binding) — was v30: D-FIW-7 continuation — the recoverable-move state table (workspace_move_states) — the chain grew again
         val allField = AppDatabase::class.java.getDeclaredField("ALL_MIGRATIONS")
         allField.isAccessible = true
         val migrations = allField.get(null) as Array<androidx.room.migration.Migration>

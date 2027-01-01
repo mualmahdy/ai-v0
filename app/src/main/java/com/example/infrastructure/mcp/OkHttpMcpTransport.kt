@@ -14,7 +14,8 @@ class OkHttpMcpTransport(
     client: OkHttpClient,
     private val egressControl: EgressControl
 ) : McpTransport {
-    private val client = client.newBuilder().followSslRedirects(false).build()
+    // No transparent re-send: a tools/call must reach the server at most once.
+    private val client = client.newBuilder().followSslRedirects(false).retryOnConnectionFailure(false).build()
 
     override suspend fun send(method: String, body: String?, headers: Map<String, String>): McpHttpReply =
         withContext(Dispatchers.IO) {

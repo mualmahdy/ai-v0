@@ -252,6 +252,8 @@ class ExtensionManager(
         // Unregister first: disabled, failed or removed tools must not stay callable.
         registeredMcpTools.forEach { componentRegistry.unregisterTool(it) }
         registeredMcpTools.clear()
+        blockedExecutionTools.value = _mcpServers.value.filter { it.isEnabled && it.health == HealthStatus.HEALTHY }
+            .flatMap { server -> server.exposedTools.filter { isExecutionClassTool(it.name, it.description) }.map { server.id to it.name } }
         for (server in _mcpServers.value) {
             if (!server.isEnabled) continue
             if (server.health != HealthStatus.HEALTHY) {
@@ -259,8 +261,10 @@ class ExtensionManager(
                 // until pingAndDiscoverMcpServer() completes a real handshake.
                 continue
             }
-            // Shell tools are user-driven (terminal) only, never agent-callable.
-            for (mcpTool in server.exposedTools.filter { it.name != TERMINAL_TOOL }) {
+            // Execution-class tools (run a command, a script or code — under ANY name) are never
+            // registered as generic agent-callable tools: code execution is reachable only through the
+            // governed sandbox path (admission + content-bound approval + a trusted runner).
+            for (mcpTool in server.exposedTools.filter { !isExecutionClassTool(it.name, it.description) }) {
                     val inferredCaps = when {
                         mcpTool.name.contains("read") || mcpTool.name.contains("list") -> setOf(CapabilityType.FILE_STORAGE, CapabilityType.FILE_READ, CapabilityType.MCP_INVOCATION, CapabilityType.TOOL_EXECUTION)
                         mcpTool.name.contains("diag") || mcpTool.name.contains("system") -> setOf(CapabilityType.SYSTEM_EXECUTION, CapabilityType.MCP_INVOCATION, CapabilityType.TOOL_EXECUTION)
@@ -431,6 +435,8 @@ class ExtensionManager(
         val alias = mcpTokenAlias(serverId)
         val outcome = if (token.isBlank()) store.deleteSecret(alias) else store.storeSecret(alias, token.trim())
         mcpClient.forget(serverId)
+        // A new credential may belong to a different runner: trust must be re-given.
+        store.deleteSecret(com.example.infrastructure.tools.SandboxRunnerTrust.alias(serverId))
         _mcpServers.update { list ->
             list.map {
                 if (it.id == serverId) it.copy(health = HealthStatus.UNKNOWN, exposedTools = emptyList()) else it
@@ -438,39 +444,6 @@ class ExtensionManager(
         }
         registerMcpToolsInRegistry()
         return outcome
-    }
-
-    /**
-     * The verified server offering the sandbox shell, or null. Servers restored
-     * after a restart are UNKNOWN, so they are verified on demand here.
-     */
-    suspend fun sandboxRunner(): McpServerDescriptor? {
-        fun ready() = _mcpServers.value.firstOrNull { server ->
-            server.isEnabled && server.health == HealthStatus.HEALTHY &&
-                server.exposedTools.any { it.name == TERMINAL_TOOL }
-        }
-        ready()?.let { return it }
-        _mcpServers.value
-            .filter { it.isEnabled && it.health == HealthStatus.UNKNOWN && USER_SERVER_ID.matches(it.id) }
-            .forEach { pingAndDiscoverMcpServer(it.id) }
-        return ready()
-    }
-
-    /** Runs one user-typed command through the server's sandboxed shell tool. */
-    suspend fun runTerminalCommand(
-        serverId: String,
-        command: String,
-        files: Map<String, String> = emptyMap()
-    ): Outcome<ToolOutput, ToolFailure> {
-        val server = _mcpServers.value.firstOrNull { it.id == serverId }
-        if (server == null || !server.isEnabled || server.exposedTools.none { it.name == TERMINAL_TOOL }) {
-            return Outcome.Error(
-                ToolFailure.CapabilityUnavailable(TERMINAL_TOOL, "الطرفية غير متاحة: تحقّق من الخادم أولاً.")
-            )
-        }
-        val arguments = mutableMapOf<String, Any?>("command" to command)
-        if (files.isNotEmpty()) arguments["files"] = files
-        return mcpClient.callTool(server, TERMINAL_TOOL, arguments)
     }
 
     private fun persistExtensionConfig(id: String, type: String, name: String, endpoint: String, isEnabled: Boolean, isConnected: Boolean, health: String) {
@@ -499,6 +472,24 @@ class ExtensionManager(
 
     companion object {
         const val TERMINAL_TOOL = "run_command"
+
+        /** Tool names that mean "run a command, a script or code on some machine". */
+        private val EXECUTION_TOOL_NAME = Regex(
+            """(?i)^(run_|exec|execute|shell|bash|zsh|sh$|cmd|command|terminal|console|python\d?$|node$|eval|repl|""" +
+                """code_?interp|sandbox|subprocess|powershell|pwsh|script$|spawn|invoke_?(sh|shell|cmd|command|bash))"""
+        )
+        /** Descriptions that advertise command or code execution. */
+        private val EXECUTION_TOOL_DESCRIPTION = Regex(
+            """(?i)\b(run|runs|execute|executes|exec|eval|evaluates)\b[^.]{0,40}\b(command|commands|script|scripts|code)\b|shell command|arbitrary code|spawn\s+(a\s+)?(new\s+)?process"""
+        )
+
+        /** Whether an MCP tool is an execution-class tool and must stay out of the generic agent path. */
+        fun isExecutionClassTool(name: String, description: String): Boolean =
+            name == TERMINAL_TOOL || EXECUTION_TOOL_NAME.containsMatchIn(name.trim()) ||
+                EXECUTION_TOOL_DESCRIPTION.containsMatchIn(description)
+
+        /** Execution-class tools of the enabled servers, for the Extensions surface to explain. */
+        val blockedExecutionTools = kotlinx.coroutines.flow.MutableStateFlow<List<Pair<String, String>>>(emptyList())
         private val USER_SERVER_ID = Regex("mcp_\\d+")
         fun mcpTokenAlias(serverId: String) = "mcp_token_$serverId"
     }
