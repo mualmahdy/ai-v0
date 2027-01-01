@@ -22,8 +22,8 @@ import javax.net.ssl.X509TrustManager
 object TlsPinning {
 
     /** Platform validation PLUS a record of the leaf certificate the server presented. */
-    class RecordingTrustManager : X509TrustManager {
-        private val platform = platformTrustManager()
+    class RecordingTrustManager(private val trustStore: KeyStore? = null) : X509TrustManager {
+        private val platform = platformTrustManager(trustStore)
         val lastLeafPin = AtomicReference<String?>()
 
         override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) = platform.checkClientTrusted(chain, authType)
@@ -48,8 +48,8 @@ object TlsPinning {
      * Installs the recording trust manager (so an approval can observe the certificate) and, when
      * [pin] is given, a pinner that rejects any other key for this endpoint.
      */
-    fun apply(builder: OkHttpClient.Builder, endpoint: String, pin: String?): RecordingTrustManager {
-        val recorder = RecordingTrustManager()
+    fun apply(builder: OkHttpClient.Builder, endpoint: String, pin: String?, trustStore: KeyStore? = null): RecordingTrustManager {
+        val recorder = RecordingTrustManager(trustStore)
         val context = SSLContext.getInstance("TLS")
         context.init(null, arrayOf(recorder), null)
         builder.sslSocketFactory(context.socketFactory, recorder)
@@ -60,9 +60,10 @@ object TlsPinning {
         return recorder
     }
 
-    private fun platformTrustManager(): X509TrustManager {
+    /** The platform's trust decision, or an explicit trust store (used by the live integration test). */
+    private fun platformTrustManager(trustStore: KeyStore?): X509TrustManager {
         val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        factory.init(null as KeyStore?)
+        factory.init(trustStore)
         return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
     }
 

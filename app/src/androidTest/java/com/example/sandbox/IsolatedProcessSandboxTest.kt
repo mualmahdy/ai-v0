@@ -1,16 +1,23 @@
 package com.example.sandbox
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,39 +31,43 @@ import java.util.concurrent.TimeUnit
  * ============================================================================
  * Contract AI-V0-SEC-SBX-02 — Path B (Android local sandbox) PROOF GATES
  * ============================================================================
- * Instrumentation only: must run on an emulator or a device. It measures what
- * Android itself enforces for an `isolatedProcess` service WITHOUT root, so the
- * Path B decision rests on observations rather than on claims:
+ * Instrumentation only: must run on an emulator or a device. It measures what Android itself
+ * enforces for an `isolatedProcess` service WITHOUT root, so the Path B decision rests on
+ * observations rather than on claims:
  *
- *  B2  the isolated process cannot read or list the app's private data;
- *  B3  it cannot open an internet socket (no INET group → EACCES/EPERM);
+ *  B1  the isolated process runs under another UID than the app;
+ *  B2  it cannot read or list the app's private data (files, databases);
+ *  B3  it cannot open an internet socket, although the package it belongs to holds INTERNET;
  *  B5  a file reaches it ONLY through a descriptor granted over Binder;
- *  B6  it cannot chroot/re-root itself;
- *  B1  it runs under a different UID than the app.
+ *  B6  it cannot escalate privileges (chown to root → EPERM);
+ *  IPC the client talks to it through an explicit transaction protocol (a BinderProxy is never
+ *      cast to a local class), data crosses both ways, and unbinding ends the process.
  *
- * What this test cannot prove (and no unprivileged Android mechanism can):
- *  B4  memory / CPU / process-count limits of a whole process tree (no cgroup
- *      delegation without root), network namespacing beyond the UID rule, and
- *      killing a forked process tree as a unit. These stay NOT VERIFIED and are
- *      the reason Path B is not adopted (see docs/active/AGENT-SANDBOX-COMPLETION.md).
+ * What this test cannot prove — and no unprivileged Android mechanism can: memory / CPU /
+ * process-count limits of a whole process tree (no cgroup delegation without root) and killing a
+ * forked tree as a unit. These gates stay NOT VERIFIED and are the reason Path B is NOT ADOPTED
+ * (docs/active/AGENT-SANDBOX-COMPLETION.md §5). Proving that an isolated process works is NOT
+ * proving that a secure sandbox for untrusted code exists.
  */
 @RunWith(AndroidJUnit4::class)
 class IsolatedProcessSandboxTest {
 
     private lateinit var app: Context
-    private lateinit var broker: IsolatedBrokerService.Broker
+    private var binder: IBinder? = null
     private var bound = false
     private val connected = CountDownLatch(1)
+    private val disconnected = CountDownLatch(1)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
-            broker = service as IsolatedBrokerService.Broker
+            binder = service        // a BinderProxy: only transact() is allowed on it
             bound = true
             connected.countDown()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
             bound = false
+            disconnected.countDown()
         }
     }
 
@@ -64,11 +75,10 @@ class IsolatedProcessSandboxTest {
     fun bindIsolatedService() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         app = instrumentation.targetContext
-        // The service is declared in the TEST manifest; binding goes through the test package.
-        val testContext: Context = instrumentation.context
+        val testContext: Context = instrumentation.context   // the service is declared in the TEST manifest
         val ok = testContext.bindService(Intent(testContext, IsolatedBrokerService::class.java), connection, Context.BIND_AUTO_CREATE)
         assertTrue("bindService refused the isolated service", ok)
-        assertTrue("isolated service never connected", connected.await(15, TimeUnit.SECONDS))
+        assertTrue("isolated service never connected", connected.await(20, TimeUnit.SECONDS))
     }
 
     @After
@@ -76,31 +86,58 @@ class IsolatedProcessSandboxTest {
         if (bound) InstrumentationRegistry.getInstrumentation().context.unbindService(connection)
     }
 
+    /** One explicit transaction: fixed code, defined parcel layout, no local Binder class involved. */
+    private fun <T> transact(code: Int, write: (Parcel) -> Unit = {}, read: (Parcel) -> T): T {
+        val target = checkNotNull(binder) { "not bound" }
+        val data = Parcel.obtain()
+        val reply = Parcel.obtain()
+        return try {
+            write(data)
+            assertTrue("transaction $code was not handled", target.transact(code, data, reply, 0))
+            read(reply)
+        } finally {
+            data.recycle()
+            reply.recycle()
+        }
+    }
+
+    private fun int(code: Int, write: (Parcel) -> Unit = {}): Int = transact(code, write) { it.readInt() }
+    private fun string(code: Int, write: (Parcel) -> Unit = {}): String? = transact(code, write) { it.readString() }
+
+    @Test
+    fun ipc_theClientReachesTheIsolatedProcessThroughTheTransactionProtocol() {
+        assertEquals(IsolatedBrokerService.protocol().size, 9)
+        assertEquals("echo-7f3a", string(IsolatedBrokerService.PING) { it.writeString("echo-7f3a") })
+        assertNotEquals(Process.myPid(), int(IsolatedBrokerService.PID))
+    }
+
     @Test
     fun b1_theServiceRunsUnderAnotherUid() {
         val appUid = Process.myUid()
-        val isolatedUid = broker.uid()
+        val isolatedUid = int(IsolatedBrokerService.UID)
         assertNotEquals(appUid, isolatedUid)
         // Isolated UIDs: 99000-99999 (legacy range) or 900000-989999 (Android 10+).
         assertTrue("uid $isolatedUid is not an isolated uid", isolatedUid in 99000..99999 || isolatedUid in 900000..989999)
-        assertNotEquals(Process.myPid(), broker.pid())
     }
 
     @Test
     fun b2_theIsolatedProcessCannotReadTheAppData() {
         val secret = File(app.filesDir, "path-b-probe.txt").apply { writeText("app-private-bytes") }
         try {
-            assertEquals("the isolated process read the app's file", false, broker.canRead(secret.absolutePath))
-            assertEquals("the isolated process listed the app's files dir", -1, broker.listCount(app.filesDir.absolutePath))
-            assertEquals("the isolated process read the app database", false, broker.canRead(app.getDatabasePath("probe.db").absolutePath))
+            assertEquals("the isolated process read the app's file", 0, int(IsolatedBrokerService.CAN_READ) { it.writeString(secret.absolutePath) })
+            assertEquals("the isolated process listed the app's files dir", -1, int(IsolatedBrokerService.LIST_COUNT) { it.writeString(app.filesDir.absolutePath) })
+            assertEquals("the isolated process read the app database", 0, int(IsolatedBrokerService.CAN_READ) { it.writeString(app.getDatabasePath("probe.db").absolutePath) })
         } finally {
             secret.delete()
         }
     }
 
     @Test
-    fun b3_theIsolatedProcessCannotOpenAnInternetSocket() {
-        val result = broker.internetSocket()
+    fun b3_theIsolatedProcessHasNoInternetEvenThoughItsPackageHoldsThePermission() {
+        // The TEST package (which hosts the service) declares INTERNET in its manifest; the isolated
+        // process must still be denied it: an isolated process holds no permission of its package.
+        assertEquals("the isolated process still holds INTERNET", 0, int(IsolatedBrokerService.HAS_PERMISSION) { it.writeString(Manifest.permission.INTERNET) })
+        val result = string(IsolatedBrokerService.INTERNET_SOCKET)
         assertTrue("internet socket result was $result", result == "EACCES" || result == "EPERM")
     }
 
@@ -109,9 +146,17 @@ class IsolatedProcessSandboxTest {
         val granted = File(app.cacheDir, "path-b-granted.txt").apply { writeText("granted-content") }
         try {
             // Same path, own UID: refused (see b2). Through a read-only descriptor: readable, nothing else is.
-            assertEquals(false, broker.canRead(granted.absolutePath))
+            assertEquals(0, int(IsolatedBrokerService.CAN_READ) { it.writeString(granted.absolutePath) })
             ParcelFileDescriptor.open(granted, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                assertEquals("granted-content", String(broker.readGranted(fd, 1024), Charsets.UTF_8))
+                val bytes = transact(IsolatedBrokerService.READ_GRANTED, {
+                    fd.writeToParcel(it, 0)
+                    it.writeInt(1024)
+                }) { parcel ->
+                    val out = ByteArray(parcel.readInt())
+                    parcel.readByteArray(out)
+                    out
+                }
+                assertEquals("granted-content", String(bytes, Charsets.UTF_8))
             }
         } finally {
             granted.delete()
@@ -120,13 +165,42 @@ class IsolatedProcessSandboxTest {
 
     @Test
     fun b6_theIsolatedProcessCannotEscalatePrivilege() {
-        // chown to root needs CAP_CHOWN; an isolated process holds no capability at all.
         val probe = File(app.cacheDir, "path-b-own.txt").apply { writeText("x") }
         try {
-            val result = broker.takeOwnership(probe.absolutePath)
+            val result = string(IsolatedBrokerService.TAKE_OWNERSHIP) { it.writeString(probe.absolutePath) }
             assertTrue("chown-to-root result was $result", result == "EPERM" || result == "EACCES")
         } finally {
             probe.delete()
         }
+    }
+
+    @Test
+    fun unbindingEndsTheIsolatedProcess() {
+        val pid = int(IsolatedBrokerService.PID)
+        InstrumentationRegistry.getInstrumentation().context.unbindService(connection)
+        bound = false
+        val deadline = System.currentTimeMillis() + 15_000
+        var alive = true
+        while (alive && System.currentTimeMillis() < deadline) {
+            alive = try {
+                Os.kill(pid, 0)
+                true
+            } catch (e: ErrnoException) {
+                // ESRCH: the process is gone. EPERM: it still exists under another uid.
+                OsConstants.errnoName(e.errno) != "ESRCH"
+            }
+            if (alive) Thread.sleep(200)
+        }
+        assertFalse("the isolated process $pid outlived its binding", alive)
+    }
+
+    @Test
+    fun bindingToAServiceThatDoesNotExistFailsInsteadOfConnecting() {
+        val missing = ComponentName(app, "com.example.sandbox.DoesNotExist")
+        val spy = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) = error("connected to a missing service")
+            override fun onServiceDisconnected(name: ComponentName) = Unit
+        }
+        assertFalse(app.bindService(Intent().setComponent(missing), spy, Context.BIND_AUTO_CREATE))
     }
 }
